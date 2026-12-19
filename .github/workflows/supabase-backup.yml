@@ -1,0 +1,151 @@
+# Scheduled Postgres backup of the Supabase `public` schema to Cloudflare R2.
+# Runs twice weekly at 06:15 UTC (off-peak, after the 04:00-05:45 UTC Worker
+# maintenance sweeps) and can be triggered manually before risky migrations.
+#
+# Required repository secrets:
+#   SUPABASE_BACKUP_DB_URL       - Supabase Session Pooler (IPv4) connection URI
+#   R2_ACCOUNT_ID                - Cloudflare account ID
+#   R2_BACKUP_BUCKET             - Private R2 bucket name (e.g. stubsets-backups)
+#   R2_BACKUP_ACCESS_KEY_ID      - R2 API token access key (Object Write on bucket)
+#   R2_BACKUP_SECRET_ACCESS_KEY  - R2 API token secret key
+#
+# Retention: configure an R2 Object Lifecycle Rule on the bucket (e.g. expire
+# objects under `supabase/` after 90 days) so the backup token never needs delete
+# permissions.
+name: Supabase backup to R2
+
+on:
+  schedule:
+    # Wednesday and Sunday at 06:15 UTC (~8-9 runs/month; keeps Supabase Free
+    # awake past the 7-day pause window while staying well within 5 GB egress).
+    - cron: '15 6 * * 0,3'
+  workflow_dispatch:
+    inputs:
+      max_db_mb:
+        description: 'Abort before pg_dump if estimated public table data exceeds this size (MB)'
+        required: false
+        default: '100'
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: supabase-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MAX_DB_MB: ${{ inputs.max_db_mb || '100' }}
+      DUMP_FILE: /tmp/stubsets-public.dump
+
+    steps:
+      - name: Validate required secrets
+        env:
+          SUPABASE_BACKUP_DB_URL: ${{ secrets.SUPABASE_BACKUP_DB_URL }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BACKUP_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
+          R2_BACKUP_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
+          R2_BACKUP_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
+        run: |
+          missing=()
+          for var in SUPABASE_BACKUP_DB_URL R2_ACCOUNT_ID R2_BACKUP_BUCKET R2_BACKUP_ACCESS_KEY_ID R2_BACKUP_SECRET_ACCESS_KEY; do
+            if [ -z "${!var}" ]; then
+              missing+=("$var")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required repository secrets: ${missing[*]}"
+            exit 1
+          fi
+          if ! [[ "$MAX_DB_MB" =~ ^[0-9]+$ ]] || [ "$MAX_DB_MB" -le 0 ]; then
+            echo "::error::max_db_mb must be a positive integer (got '$MAX_DB_MB')"
+            exit 1
+          fi
+
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common ca-certificates curl gnupg
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+          pg_dump --version
+
+      - name: Pre-flight egress size check
+        id: preflight
+        env:
+          SUPABASE_BACKUP_DB_URL: ${{ secrets.SUPABASE_BACKUP_DB_URL }}
+        run: |
+          set -euo pipefail
+          est_bytes=$(psql "$SUPABASE_BACKUP_DB_URL" -Atc "
+            SELECT COALESCE(SUM(pg_total_relation_size(relid) - pg_indexes_size(relid)), 0)
+            FROM pg_stat_user_tables
+            WHERE schemaname = 'public'
+              AND relname NOT IN ('lookup_jobs', 'source_response_cache', 'quota_ledger');
+          ")
+          est_mb=$(awk -v b="$est_bytes" 'BEGIN { printf "%.2f", b / 1048576 }')
+          max_bytes=$(( MAX_DB_MB * 1048576 ))
+          echo "Estimated uncompressed public data (heap + TOAST, excluding transient tables): ${est_mb} MB (ceiling: ${MAX_DB_MB} MB)"
+          echo "est_mb=${est_mb}" >> "$GITHUB_OUTPUT"
+          if [ "$est_bytes" -gt "$max_bytes" ]; then
+            echo "::error::Estimated dump size (${est_mb} MB) exceeds MAX_DB_MB (${MAX_DB_MB} MB). Aborting before pg_dump to protect Supabase Free egress."
+            exit 1
+          fi
+
+      - name: Dump public schema and verify archive
+        id: dump
+        env:
+          SUPABASE_BACKUP_DB_URL: ${{ secrets.SUPABASE_BACKUP_DB_URL }}
+        run: |
+          set -euo pipefail
+          timestamp=$(date -u +%Y-%m-%dT%H-%M-%SZ)
+          pg_dump "$SUPABASE_BACKUP_DB_URL" \
+            --schema=public \
+            --format=custom \
+            --compress=9 \
+            --no-owner \
+            --no-privileges \
+            --exclude-table-data=public.lookup_jobs \
+            --exclude-table-data=public.source_response_cache \
+            --exclude-table-data=public.quota_ledger \
+            --file="$DUMP_FILE"
+
+          test -s "$DUMP_FILE"
+          pg_restore --list "$DUMP_FILE" > /dev/null
+
+          dump_bytes=$(stat -c%s "$DUMP_FILE")
+          dump_mb=$(awk -v b="$dump_bytes" 'BEGIN { printf "%.2f", b / 1048576 }')
+          echo "Verified custom-format archive: ${dump_mb} MB"
+          echo "timestamp=${timestamp}" >> "$GITHUB_OUTPUT"
+          echo "dump_mb=${dump_mb}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload backup to Cloudflare R2
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BACKUP_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          set -euo pipefail
+          object_key="supabase/stubsets-public-${{ steps.dump.outputs.timestamp }}.dump"
+          aws s3 cp "$DUMP_FILE" "s3://${R2_BACKUP_BUCKET}/${object_key}" \
+            --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
+            --no-progress
+
+          {
+            echo "### Supabase backup uploaded to R2"
+            echo ""
+            echo "| Metric | Value |"
+            echo "| --- | --- |"
+            echo "| Object key | \`${object_key}\` |"
+            echo "| Estimated wire egress | ~${{ steps.preflight.outputs.est_mb }} MB (ceiling: ${MAX_DB_MB} MB) |"
+            echo "| Compressed archive size | ${{ steps.dump.outputs.dump_mb }} MB |"
+            echo "| Excluded table data | \`lookup_jobs\`, \`source_response_cache\`, \`quota_ledger\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up temporary dump
+        if: always()
+        run: rm -f "$DUMP_FILE"
