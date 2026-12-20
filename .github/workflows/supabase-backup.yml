@@ -27,7 +27,8 @@ on:
         default: '100'
         type: string
 
-permissions: {}
+permissions:
+  issues: write
 
 concurrency:
   group: supabase-backup
@@ -149,3 +150,35 @@ jobs:
       - name: Clean up temporary dump
         if: always()
         run: rm -f "$DUMP_FILE"
+
+      - name: Open or update failure issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="RED: Supabase backup failed"
+          open_num=$(gh issue list -R "$REPO" --state open --search "\"${title}\" in:title" --json number --jq '.[0].number // empty')
+          if [ -z "$open_num" ]; then
+            gh issue create -R "$REPO" \
+              --title "$title" \
+              --body "The scheduled Supabase backup to R2 failed: ${RUN_URL}. This issue closes automatically on the next successful backup run."
+          else
+            gh issue comment -R "$REPO" "$open_num" \
+              --body "Still failing on latest run: ${RUN_URL}"
+          fi
+
+      - name: Close failure issue on success
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="RED: Supabase backup failed"
+          gh issue list -R "$REPO" --state open --search "\"${title}\" in:title" --json number --jq '.[].number' \
+            | xargs -r -n1 -I{} gh issue close -R "$REPO" {} \
+              --comment "Supabase backup is green again (${{ steps.dump.outputs.dump_mb }} MB compressed): ${RUN_URL}"
