@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Tag } from 'lucide-react';
 import { eventsApi } from '../services/lineupApi';
 import type { LoggedEvent } from '../server/events/types';
-import { FORMATS } from '../shared/formats';
+import { FORMAT_GROUPS, FORMATS } from '../shared/formats';
 
 // "Set Format" for the shown rows (docs/specs/format-and-badges.md). One request per event, so each stays
 // inside the Worker's budget. Events with no edition are skipped; a member's change to a set Format is sent to the owner.
@@ -60,10 +60,14 @@ export const BulkFormat: React.FC<{ rows: LoggedEvent[]; onDone: () => void }> =
           className="min-h-9 w-full rounded-control border border-line-strong bg-surface-1 px-2 text-sm text-text"
         >
           <option value="">Pick a Format</option>
-          {FORMATS.map((f) => (
-            <option key={f.key} value={f.key}>
-              {f.label}
-            </option>
+          {FORMAT_GROUPS.map((g) => (
+            <optgroup key={g.key} label={g.label}>
+              {FORMATS.filter((f) => f.group === g.key).map((f) => (
+                <option key={f.key} value={f.key}>
+                  {f.label}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
         <button

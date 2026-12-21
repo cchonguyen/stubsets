@@ -2,45 +2,60 @@
 // Runs in the browser and on the server, so it imports nothing. Adding a value is a code change.
 
 export type Setting = 'indoor' | 'outdoor' | 'rooftop' | 'water';
+export type FormatGroup = 'shows' | 'nightlife' | 'outdoor' | 'special';
 
 export interface FormatDef {
   key: string;
   label: string;
+  group: FormatGroup;
   setting?: Setting; // the Setting this Format implies, when it implies one
 }
 
+export interface HouseRuleDef {
+  key: string;
+  label: string;
+}
+
+export const FORMAT_GROUPS: readonly { key: FormatGroup; label: string }[] = [
+  { key: 'shows', label: 'Festivals & concerts' },
+  { key: 'nightlife', label: 'Club & nightlife' },
+  { key: 'outdoor', label: 'Day & outdoor' },
+  { key: 'special', label: 'Special & other' },
+];
+
 export const FORMATS: readonly FormatDef[] = [
-  { key: 'festival', label: 'Festival' },
-  { key: 'camping_festival', label: 'Camping festival', setting: 'outdoor' },
-  { key: 'club_night', label: 'Club night', setting: 'indoor' },
-  { key: 'warehouse', label: 'Warehouse party', setting: 'indoor' },
-  { key: 'underground_rave', label: 'Underground rave' },
-  { key: 'concert', label: 'Concert' },
-  { key: 'theater', label: 'Theater show', setting: 'indoor' },
-  { key: 'arena', label: 'Arena or stadium show' },
-  { key: 'amphitheatre', label: 'Amphitheatre show', setting: 'outdoor' },
-  { key: 'open_air', label: 'Open-air party', setting: 'outdoor' },
-  { key: 'day_party', label: 'Day party' },
-  { key: 'pool_party', label: 'Pool party', setting: 'outdoor' },
-  { key: 'rooftop', label: 'Rooftop party', setting: 'rooftop' },
-  { key: 'boat', label: 'Boat party', setting: 'water' },
-  { key: 'block_party', label: 'Block party', setting: 'outdoor' },
-  { key: 'circuit_party', label: 'Circuit party' },
-  { key: 'afterparty', label: 'Afterparty' },
-  { key: 'pre_party', label: 'Pre-party' },
-  { key: 'showcase', label: 'Label or showcase night' },
-  { key: 'broadcast', label: 'Livestream or broadcast set' },
-  { key: 'listening_party', label: 'Album or listening party' },
-  { key: 'silent_disco', label: 'Silent disco' },
-  { key: 'convention', label: 'Convention or expo', setting: 'indoor' },
-  { key: 'private', label: 'Private event' },
-  { key: 'free_public', label: 'Free public event' },
+  { key: 'festival', label: 'Festival', group: 'shows' },
+  { key: 'camping_festival', label: 'Camping festival', group: 'shows', setting: 'outdoor' },
+  { key: 'concert', label: 'Concert', group: 'shows' },
+  { key: 'theater', label: 'Theater show', group: 'shows', setting: 'indoor' },
+  { key: 'arena', label: 'Arena or stadium show', group: 'shows' },
+  { key: 'amphitheatre', label: 'Amphitheatre show', group: 'shows', setting: 'outdoor' },
+  { key: 'club_night', label: 'Club night', group: 'nightlife', setting: 'indoor' },
+  { key: 'warehouse', label: 'Warehouse party', group: 'nightlife', setting: 'indoor' },
+  { key: 'underground_rave', label: 'Underground rave', group: 'nightlife' },
+  { key: 'circuit_party', label: 'Circuit party', group: 'nightlife' },
+  { key: 'afterparty', label: 'Afterparty', group: 'nightlife' },
+  { key: 'pre_party', label: 'Pre-party', group: 'nightlife' },
+  { key: 'open_air', label: 'Open-air party', group: 'outdoor', setting: 'outdoor' },
+  { key: 'day_party', label: 'Day party', group: 'outdoor' },
+  { key: 'pool_party', label: 'Pool party', group: 'outdoor', setting: 'outdoor' },
+  { key: 'rooftop', label: 'Rooftop party', group: 'outdoor', setting: 'rooftop' },
+  { key: 'boat', label: 'Boat party', group: 'outdoor', setting: 'water' },
+  { key: 'block_party', label: 'Block party', group: 'outdoor', setting: 'outdoor' },
+  { key: 'showcase', label: 'Label or showcase night', group: 'special' },
+  { key: 'charity', label: 'Charity or benefit', group: 'special' },
+  { key: 'listening_party', label: 'Album or listening party', group: 'special' },
+  { key: 'broadcast', label: 'Livestream or broadcast set', group: 'special' },
+  { key: 'silent_disco', label: 'Silent disco', group: 'special' },
+  { key: 'convention', label: 'Convention or expo', group: 'special', setting: 'indoor' },
+  { key: 'private', label: 'Private event', group: 'special' },
+  { key: 'free_public', label: 'Free public event', group: 'special' },
 ];
 
 export const SETTING_LABELS: Record<Setting, string> = { indoor: 'Indoor', outdoor: 'Outdoor', rooftop: 'Rooftop', water: 'On water' };
 
 // Facts about an edition that are not a Format.
-export const HOUSE_RULES: readonly FormatDef[] = [
+export const HOUSE_RULES: readonly HouseRuleDef[] = [
   { key: 'no_phones', label: 'No phones' },
   { key: 'age_21', label: '21+' },
   { key: 'age_18', label: '18+' },
