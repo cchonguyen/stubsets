@@ -24,7 +24,8 @@ export const SET_TYPES: readonly SetTypeDef[] = [
   { key: 'sunset', label: 'Sunset', group: 'when', words: /\bsunset\b/i },
   { key: 'opening', label: 'Opening', group: 'when', words: /\bopening\b/i },
   { key: 'closing', label: 'Closing', group: 'when', words: /\bclosing\b/i },
-  { key: 'extended', label: 'Extended', group: 'when', words: /\b(?:extended|all night long|open[\s-]to[\s-]close|marathon)\b/i },
+  { key: 'open_to_close', label: 'Open to Close', group: 'when', words: /\bopen[\s-]to[\s-]close\b/i },
+  { key: 'extended', label: 'Extended', group: 'when', words: /\b(?:extended|all night long|marathon)\b/i },
   { key: 'afterhours', label: 'After hours', group: 'when', words: /\bafter[\s-]?hours\b/i },
   { key: 'throwback', label: 'Throwback', group: 'what', words: /\b(?:throwback|classics?|decades|old[\s-]school)\b/i },
   { key: 'anniversary', label: 'Anniversary or album show', group: 'what', words: /\b(?:anniversary|\d+\s+years?\b|album\s+(?:in full|show|set))/i },
@@ -77,7 +78,7 @@ export function setDetail(raw: string | null | undefined, def: SetTypeDef): stri
 // The text a person's pick stores. DJ Set and Live keep their old wording; a Named show needs its name, so it has none.
 const PICK_WORDING: Record<string, string> = {
   dj: 'DJ Set', live: 'Live', hybrid: 'Hybrid Set', acoustic: 'Acoustic', vinyl: 'Vinyl Only', av: 'A/V',
-  opening: 'Opening Set', sunset: 'Sunset Set', sunrise: 'Sunrise Set', closing: 'Closing Set', extended: 'Extended Set',
+  opening: 'Opening Set', sunset: 'Sunset Set', sunrise: 'Sunrise Set', closing: 'Closing Set', open_to_close: 'Open to Close', extended: 'Extended Set',
   afterhours: 'After Hours Set', throwback: 'Throwback Set', anniversary: 'Anniversary', genre: '',
 };
 export function storedWordingFor(key: string): string | undefined {

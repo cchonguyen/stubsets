@@ -8,7 +8,7 @@ const LIVE: Array<[string, string | undefined, string?]> = [
   ['Acoustic', 'acoustic'], ['acoustic', 'acoustic'], ['Hybrid Set', 'hybrid'], ['Hybrid Warfare Set', 'hybrid'],
   ['All Vinyl Set', 'vinyl'], ['In The Round', 'av'], ['Face II Face A/V', 'av'], ['5D', 'av'], ['Laser Harp', 'av'],
   ['Sunrise Set', 'sunrise'], ['Daybreak session', 'sunrise'], ['sunset', 'sunset'], ['sunset set', 'sunset'], ['Sunset Set', 'sunset'],
-  ['Opening Ceremony', 'opening'], ['After Hours Set', 'afterhours'],
+  ['Opening Ceremony', 'opening'], ['After Hours Set', 'afterhours'], ['Open to Close', 'open_to_close'], ['Open-to-Close Set', 'open_to_close'], ['Extended Set', 'extended'],
   ['House Set', 'genre'], ['Techno Set', 'genre'], ['Trance Set', 'genre'], ['DnB', 'genre'], ['Hardstyle Set', 'genre'],
   ['T-Pain Bass Set', 'genre'], ['Wholesome Riddim Set', 'genre'], ['YeeDM Set', 'genre'], ['K-Pop Set', 'genre'], ['Grave Rave Set', 'genre'],
   ['Throwback Set', 'throwback'], ['Anjunabeats Classics', 'throwback'], ['Decades', 'throwback'],
@@ -37,9 +37,9 @@ test('blank and junk are no type', () => {
   for (const v of [undefined, null, '', '  ', '()']) assert.equal(setTypeOf(v as string), undefined);
 });
 
-test('the list has 16 types with unique keys', () => {
-  assert.equal(SET_TYPES.length, 16);
-  assert.equal(new Set(SET_TYPES.map((t) => t.key)).size, 16);
+test('the list has 17 types with unique keys', () => {
+  assert.equal(SET_TYPES.length, 17);
+  assert.equal(new Set(SET_TYPES.map((t) => t.key)).size, 17);
 });
 
 test('detail shows the genre or show name only', () => {
@@ -56,4 +56,5 @@ test('a pick stores wording that reads back as the same type', () => {
   }
   assert.equal(storedWordingFor('dj'), 'DJ Set');
   assert.equal(storedWordingFor('live'), 'Live');
+  assert.equal(storedWordingFor('open_to_close'), 'Open to Close');
 });
