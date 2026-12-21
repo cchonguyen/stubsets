@@ -638,3 +638,50 @@ test('guardrail: editions/suggest, needsYou, and supabaseStore SELECT * ratchets
   assert.ok(perfSelectStars.length <= 4, `performances SELECT * regressed (${perfSelectStars.length} > 4)`);
 });
 
+test('GET /api/events/:id/poll never selects lookup_jobs.candidate JSONB for active jobs', async () => {
+  const { fake, calls } = recordingDb();
+  fake.seed('logged_events', [
+    {
+      id: 'ev-poll-1',
+      name: 'Fest 2026',
+      year: 2026,
+      lineup_job_id: 'job-poll-1',
+      details: { status: 'matched' },
+      companions: [],
+      seen: [],
+      created_at: NOW.toISOString(),
+      updated_at: NOW.toISOString(),
+    },
+  ]);
+  fake.seed('lookup_jobs', [
+    {
+      id: 'job-poll-1',
+      kind: 'lineup',
+      edition_key: 'fest/2026',
+      event_id: 'ev-poll-1',
+      status: 'running',
+      stage: 'extract',
+      candidate: { performers: Array.from({ length: 150 }, (_, i) => ({ name: `Act ${i}`, quote: 'x'.repeat(250) })) },
+      created_at: NOW.toISOString(),
+      updated_at: NOW.toISOString(),
+    },
+  ]);
+
+  const store = new SupabaseLineupStore(fake.db as any);
+  const app = express();
+  app.use(express.json());
+  app.use('/api', eventsRouter({ store, now: () => NOW } as any, { kick: () => undefined }));
+
+  calls.length = 0;
+  fake.bytesRead.n = 0;
+  const res = await dispatch(app, { url: '/api/events/ev-poll-1/poll' });
+  assert.equal(res.status, 200);
+  const body = res.json<{ job: { id: string; status: string } | null; detailsStatus: string }>();
+  assert.equal(body.job?.id, 'job-poll-1');
+  assert.equal(body.job?.status, 'running');
+  const jobSelects = calls.filter((c) => c.table === 'lookup_jobs' && c.op === 'select').map((c) => String(c.arg));
+  assert.equal(jobSelects.length, 1);
+  assert.ok(!jobSelects[0].includes('candidate') && jobSelects[0] !== '*', `pollOne must not select candidate, got ${jobSelects[0]}`);
+  assert.ok(fake.bytesRead.n < 2_000, `expected < 2 KB on pollOne, got ${fake.bytesRead.n} bytes`);
+});
+

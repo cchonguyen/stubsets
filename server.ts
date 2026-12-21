@@ -20,11 +20,28 @@ import { handlePortraitAssetRequest } from './src/server/portraits/routes';
 import { createDiskPortraitStorage } from './src/server/portraits/storage';
 import { parseDailyBudget } from './src/server/portraits/spotify';
 
+function isRemoteSupabaseUrl(raw: string | undefined): boolean {
+  if (!raw?.trim()) return false;
+  try {
+    const host = new URL(raw).hostname.toLowerCase();
+    return host !== 'localhost' && host !== '127.0.0.1' && host !== '::1';
+  } catch {
+    return false;
+  }
+}
+
 async function main() {
   const lineupStore = await createStore();
-  await backfillEntities(lineupStore)
-    .then(() => backfillVenuePlaces(lineupStore))
-    .catch((err) => console.warn('Entity backfill failed:', err instanceof Error ? err.message : err));
+  const skipRemoteDevBg =
+    process.env.NODE_ENV !== 'production' &&
+    lineupStore.kind === 'supabase' &&
+    isRemoteSupabaseUrl(process.env.SUPABASE_URL) &&
+    process.env.DEV_REMOTE_BG_WORKERS !== 'on';
+  if (!skipRemoteDevBg) {
+    await backfillEntities(lineupStore)
+      .then(() => backfillVenuePlaces(lineupStore))
+      .catch((err) => console.warn('Entity backfill failed:', err instanceof Error ? err.message : err));
+  }
   const portraitStorage = createDiskPortraitStorage(process.env.DATA_DIR || path.resolve(process.cwd(), 'data'));
   const lineupDeps = {
     ...createDeps(lineupStore),
@@ -47,7 +64,11 @@ async function main() {
     spotifyDailyBudget: lineupDeps.spotifyDailyBudget,
     kickPortraits: (jobId) => worker.kick(jobId),
   });
-  worker.start();
+  if (skipRemoteDevBg) {
+    console.log('Dev remote-Supabase guard: skipping startup backfills and 20s LookupWorker poll (set DEV_REMOTE_BG_WORKERS=on to enable, or LINEUP_STORE=file for local dev).');
+  } else {
+    worker.start();
+  }
   console.log(`Lineup store: ${lineupStore.kind}; Gemini: ${lineupDeps.gemini ? lineupDeps.gemini.model : 'not configured'}`);
 
   // Same-origin /portraits/* asset route mirroring worker/index.ts (public, no auth).
