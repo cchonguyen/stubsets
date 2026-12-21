@@ -58,3 +58,40 @@ test('a pick stores wording that reads back as the same type', () => {
   assert.equal(storedWordingFor('live'), 'Live');
   assert.equal(storedWordingFor('open_to_close'), 'Open to Close');
 });
+
+test('resolveEvent keeps Who You Saw set type in sync with the linked edition lineup', async () => {
+  const { resolveEvent } = await import('../src/server/events/inherit.ts');
+  const event = {
+    id: 'ev-1',
+    input: 'Show',
+    name: 'Show',
+    editionId: 'ed-1',
+    seen: [
+      { key: 'prydz', name: 'Eric Prydz', from: 'lineup' as const, set: 'DJ Set' },
+      { key: 'tiesto', name: 'Tiësto', from: 'lineup' as const, set: 'Sunrise Set' },
+      { key: 'local', name: 'Local Opener', from: 'you' as const, set: 'Vinyl Only' },
+    ],
+    companions: [],
+    daysAttended: [],
+    sources: {},
+    details: { status: 'none' as const, candidates: [], notes: [] },
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+  };
+  const edition = {
+    id: 'ed-1',
+    key: 'show/2026',
+    year: 2026,
+    name: 'Show',
+    status: 'verified' as const,
+    updatedAt: '2026-01-01T00:00:00Z',
+    performances: [
+      { artistKey: 'prydz', name: 'Eric Prydz', set: 'Open to Close', sources: [], confidence: 1, status: 'confirmed' as const },
+      { artistKey: 'tiesto', name: 'Tiësto', sources: [], confidence: 1, status: 'confirmed' as const },
+    ],
+  };
+  const resolved = resolveEvent(event, edition);
+  assert.equal(resolved.seen[0].set, 'Open to Close');
+  assert.equal(resolved.seen[1].set, undefined);
+  assert.equal(resolved.seen[2].set, 'Vinyl Only');
+});

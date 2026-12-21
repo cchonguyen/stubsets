@@ -145,6 +145,28 @@ export function resolveEvent(
   else delete out.venueSetting;
   if (edition.houseRules?.length) out.editionHouseRules = edition.houseRules;
   else delete out.editionHouseRules;
+  // Keep Set Type in sync between the linked Lineup and Who You Saw: when an edition's lineup is loaded,
+  // every seen act on the lineup tracks the lineup performance's set (including clears) so they cannot drift.
+  if ('performances' in edition && Array.isArray(edition.performances) && out.seen?.length) {
+    const active = edition.performances.filter((p) => p.status !== 'cancelled');
+    const bySlot = new Map<string, string | undefined>();
+    const byKey = new Map<string, string | undefined>();
+    for (const p of active) {
+      if (p.slotId && !bySlot.has(`${p.artistKey}::${p.slotId}`)) bySlot.set(`${p.artistKey}::${p.slotId}`, p.set);
+      if (!byKey.has(p.artistKey)) byKey.set(p.artistKey, p.set);
+    }
+    out.seen = out.seen.map((s) => {
+      const slotKey = s.slotId ? `${s.key}::${s.slotId}` : '';
+      const onLineup = (slotKey && bySlot.has(slotKey)) || byKey.has(s.key);
+      if (!onLineup) return s;
+      const lineupSet = slotKey && bySlot.has(slotKey) ? bySlot.get(slotKey) : byKey.get(s.key);
+      if ((s.set ?? undefined) === (lineupSet ?? undefined)) return s;
+      const next = { ...s };
+      if (lineupSet) next.set = lineupSet;
+      else delete next.set;
+      return next;
+    });
+  }
   if (out.startDate) {
     if (out.startDate !== e.startDate) {
       out.year = Number(out.startDate.slice(0, 4));
