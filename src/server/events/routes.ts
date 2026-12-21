@@ -7,7 +7,7 @@ import { JobRunner } from '../lineup/service';
 import { DetailFinder, defaultFinders, dismissNearMatches, pickCandidate, researchCatalogFor, researchEvent } from './details';
 import { geminiReader, type ReaderInference } from './detailsGemini';
 import { cityPoint, citySuggestions, placeGuess } from './place';
-import { applyLinkedPatch, editionPlaceValue, ensureCaptured, recordOverrides, resolveEvent, resolveEvents, unlinkEvent } from './inherit';
+import { applyLinkedPatch, editionPlaceValue, ensureCaptured, loadVenueFormats, recordOverrides, resolveEvent, resolveEvents, unlinkEvent } from './inherit';
 import { applyPatch, clashfinderChoices, EventPatch, lineupSummary, newEvent, newEventFromEdition, sortEvents, withTypedArtist, startBulkLookups, startLineupLookup } from './service';
 import { enterTourOutcome, placeKey, splitArtistAndPlace } from '../tours/match';
 import { tourStopChoices, typedArtistKey } from '../lineup/routes';
@@ -154,7 +154,8 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
             ),
         deps.store.editionLineupFacts(linkedIds),
       ]);
-      const events = sortEvents(linkedIds.length ? resolveEvents(raw, headers) : raw);
+      const venueFormats = linkedIds.length ? await loadVenueFormats(deps.store, headers) : undefined;
+      const events = sortEvents(linkedIds.length ? resolveEvents(raw, headers, venueFormats) : raw);
       const lineups: Record<string, LineupSummary> = {};
       for (const s of summaries) {
         if (!s.eventId) continue;
@@ -402,7 +403,8 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
         .filter((name) => normalizeName(name).length >= 4)
         .map((name) => ({ name, sourceType: 'user' as const }));
       const suggestions = artistSuggestions(event, [...eventPerformers(event, job, edition), ...past]);
-      const resolved = resolveEvent(event, edition);
+      const venueFormats = edition ? await loadVenueFormats(deps.store, [edition]) : undefined;
+      const resolved = resolveEvent(event, edition, venueFormats);
       // Inferred values are a display aid: a failed lookup shows none and never fails the request.
       let inferred: Record<string, InferredField & { votes: number; standing: InferenceStanding }> = {};
       let inferredBilling: Record<string, InferredBilling> = {};
@@ -452,7 +454,8 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
       });
       if (!r.ok) return res.status(r.status).json({ error: r.error });
       if (!r.applied) return res.json({ proposed: true });
-      res.json({ proposed: false, event: resolveEvent(event, r.edition) });
+      const venueFormats = await loadVenueFormats(deps.store, [r.edition]);
+      res.json({ proposed: false, event: resolveEvent(event, r.edition, venueFormats) });
     } catch (err) {
       fail(res, err);
     }
@@ -566,7 +569,8 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
       if (edition && body.seen && stored.seen?.some((s) => s.from === 'you' && s.key)) {
         await recordWhoISawTicks(deps.store, edition, stored.seen ?? []).catch((err) => console.warn('member tick not recorded', err instanceof Error ? err.name : 'error'));
       }
-      res.json({ event: resolveEvent(stored, edition) });
+      const venueFormats = edition ? await loadVenueFormats(deps.store, [edition]) : undefined;
+      res.json({ event: resolveEvent(stored, edition, venueFormats) });
     } catch (err) {
       fail(res, err);
     }

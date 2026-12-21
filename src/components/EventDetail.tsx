@@ -1802,7 +1802,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
     formatLabel(event.editionFormat),
     ...(event.editionHouseRules ?? []).map((k) => HOUSE_RULES.find((r) => r.key === k)?.label).filter(Boolean),
   ].filter(Boolean).join(' · ');
-  const setting = settingOf(event.editionFormat);
+  const setting = settingOf(event.editionFormat, event.venueSetting);
   const formatGuessed = isGuessedFormat(event.editionFormatReason);
   const retrySaves = () => {
     const { track: rest, patches } = takeFailed(trackRef.current);
@@ -2526,9 +2526,9 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
               icon={Tag}
               label="Format"
               value={
-                formatShown ? (
+                formatShown || setting ? (
                   <span className={formatGuessed ? 'italic text-text-muted' : undefined} title={formatGuessed ? `Inferred: ${event.editionFormatReason?.reason}` : undefined}>
-                    {setting ? `${formatShown} · ${SETTING_LABELS[setting]}` : formatShown}
+                    {[formatShown, setting ? SETTING_LABELS[setting] : ''].filter(Boolean).join(' · ')}
                     {formatGuessed ? ' · Inferred' : ''}
                   </span>
                 ) : undefined

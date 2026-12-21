@@ -70,10 +70,12 @@ export const isFormatKey = (key: string | null | undefined): boolean => Boolean(
 export const isHouseRuleKey = (key: string | null | undefined): boolean => Boolean(key && RULE_KEYS.has(key));
 export const formatLabel = (key: string | null | undefined): string | undefined => (key ? BY_KEY.get(key)?.label : undefined);
 
-// Indoor or Outdoor from the Format first, then from the venue label group ("Indoor" or "Outdoor"); empty otherwise.
-export function settingOf(formatKey: string | null | undefined, venueLabelGroup?: string | null): Setting | undefined {
+const SETTING_KEYS = new Set<Setting>(['indoor', 'outdoor', 'rooftop', 'water']);
+
+// Setting from the Format when it implies one, otherwise from the venue's shared Setting (0086); empty otherwise.
+export function settingOf(formatKey: string | null | undefined, venueSetting?: string | null): Setting | undefined {
   const implied = formatKey ? BY_KEY.get(formatKey)?.setting : undefined;
   if (implied) return implied;
-  const g = venueLabelGroup?.trim().toLowerCase();
-  return g === 'indoor' || g === 'outdoor' ? g : undefined;
+  const g = venueSetting?.trim().toLowerCase() as Setting | undefined;
+  return g && SETTING_KEYS.has(g) ? g : undefined;
 }

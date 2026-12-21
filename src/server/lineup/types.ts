@@ -343,7 +343,7 @@ export interface Edition {
 
 // How an edition's Format was filled: who or what, why, from which inputs, and the page quote when one stated it.
 export interface FormatReason {
-  by: 'owner' | 'member' | 'name' | 'scale' | 'venue-label' | 'quote';
+  by: 'owner' | 'member' | 'name' | 'scale' | 'venue-label' | 'venue' | 'quote';
   reason: string;
   inputs?: string[];
   quote?: string;

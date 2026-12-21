@@ -39,8 +39,8 @@ export function formatOf(e: { editionFormat?: string }): string | undefined {
 export function isGuessedFormat(reason?: { by?: string } | null): boolean {
   return reason?.by === 'name' || reason?.by === 'scale' || reason?.by === 'venue-label';
 }
-export function settingLabelOf(e: { editionFormat?: string }): string | undefined {
-  const s = settingOf(e.editionFormat);
+export function settingLabelOf(e: { editionFormat?: string; venueSetting?: string }): string | undefined {
+  const s = settingOf(e.editionFormat, e.venueSetting);
   return s ? SETTING_LABELS[s] : undefined;
 }
 
