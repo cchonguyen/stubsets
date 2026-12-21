@@ -9,7 +9,7 @@
 //
 // Nothing here calls a model, writes an edition or invents a value. Review rows carry only ids, the field
 // name and the old and new public value; never a personal field.
-import type { Edition, EditionHeader, ReviewQueueItem } from '../lineup/types';
+import type { Edition, EditionHeader, ReviewQueueItem, VenueFormatInfo } from '../lineup/types';
 import type { LineupStore } from '../lineup/store/types';
 import type { CapturedFields, EventOverrides } from '../lineup/types';
 import type { LoggedEvent } from './types';
@@ -80,8 +80,23 @@ export function ensureCaptured(e: LoggedEvent): LoggedEvent {
   return e.captured ? e : { ...e, captured: capturedFrom(e) };
 }
 
+// Slim batched fetch of shared venue Format/Setting for any editions tied to a canonical venue (0086).
+export async function loadVenueFormats(
+  store: Pick<LineupStore, 'getVenueFormatMap'>,
+  editions: Array<Pick<EditionHeader, 'venueId'> | null | undefined>,
+): Promise<Map<string, VenueFormatInfo>> {
+  if (!store.getVenueFormatMap) return new Map();
+  const venueIds = [...new Set(editions.map((ed) => ed?.venueId).filter((id): id is string => Boolean(id)))];
+  if (!venueIds.length) return new Map();
+  return store.getVenueFormatMap(venueIds);
+}
+
 // What a reader sees. Without an edition (or when it is not loaded) the event's own values stand.
-export function resolveEvent(e: LoggedEvent, edition: EditionHeader | Edition | null | undefined): LoggedEvent {
+export function resolveEvent(
+  e: LoggedEvent,
+  edition: EditionHeader | Edition | null | undefined,
+  venueFormats?: Map<string, VenueFormatInfo>,
+): LoggedEvent {
   if (!e.editionId || !edition || edition.id !== e.editionId) return e;
   const out: LoggedEvent = { ...e };
   const overrides = e.overrides ?? {};
@@ -113,11 +128,21 @@ export function resolveEvent(e: LoggedEvent, edition: EditionHeader | Edition | 
   }
   // The edition's weather record is shared, so a linked event shows it. The event's own copy stays as the fallback.
   if (edition.weather) out.weather = edition.weather;
-  // The edition's shared Format and house rules (0081): shown on every linked event, never copied onto it.
-  if (edition.format) out.editionFormat = edition.format;
-  else delete out.editionFormat;
-  if (edition.formatReason) out.editionFormatReason = edition.formatReason;
-  else delete out.editionFormatReason;
+  // The edition's shared Format and house rules (0081), falling back to the venue's default Format/Setting (0086).
+  const vf = edition.venueId ? venueFormats?.get(edition.venueId) : undefined;
+  if (edition.format) {
+    out.editionFormat = edition.format;
+    if (edition.formatReason) out.editionFormatReason = edition.formatReason;
+    else delete out.editionFormatReason;
+  } else if (vf?.defaultFormat) {
+    out.editionFormat = vf.defaultFormat;
+    out.editionFormatReason = { by: 'venue', reason: 'From venue' };
+  } else {
+    delete out.editionFormat;
+    delete out.editionFormatReason;
+  }
+  if (vf?.setting) out.venueSetting = vf.setting;
+  else delete out.venueSetting;
   if (edition.houseRules?.length) out.editionHouseRules = edition.houseRules;
   else delete out.editionHouseRules;
   if (out.startDate) {
@@ -131,9 +156,13 @@ export function resolveEvent(e: LoggedEvent, edition: EditionHeader | Edition | 
   return out;
 }
 
-export const resolveEvents = (events: LoggedEvent[], editions: Array<EditionHeader | Edition>): LoggedEvent[] => {
+export const resolveEvents = (
+  events: LoggedEvent[],
+  editions: Array<EditionHeader | Edition>,
+  venueFormats?: Map<string, VenueFormatInfo>,
+): LoggedEvent[] => {
   const byId = new Map(editions.map((ed) => [ed.id, ed]));
-  return events.map((e) => resolveEvent(e, e.editionId ? byId.get(e.editionId) : undefined));
+  return events.map((e) => resolveEvent(e, e.editionId ? byId.get(e.editionId) : undefined, venueFormats));
 };
 
 export interface OverrideChange {

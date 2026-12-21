@@ -5,6 +5,7 @@ import { NOT_ACTIVE_HTML, renderSharePage, SHARE_HEADERS, UNAVAILABLE_HTML } fro
 import type { ShareSettings, ShareView } from './types';
 import { normalizeName } from '../lineup/normalizeName';
 import type { PortraitStorage } from '../portraits/storage';
+import { loadVenueFormats } from '../events/inherit';
 import { buildShareView } from './view';
 import { isPublicPath, oldAppLink, robotsTxt, SITE_ORIGIN, sitemapXml } from '../site/publicPaths';
 import type { EmailPreferenceStore } from '../email/store';
@@ -16,9 +17,27 @@ export async function sharePageHtml(store: LineupStore, settings: ShareSettings,
   const events = await store.listShareEvents();
   const editionIds = [...new Set(events.flatMap((e) => (e.editionId ? [e.editionId] : [])))];
   const lineups = editionIds.length ? await store.editionLineupFacts(editionIds) : {};
-  // The shared Format lives on the edition; the page shows it only when the owner turned Format on.
-  const formats = settings.showFormat && editionIds.length ? new Map((await store.getEditionHeaders(editionIds)).map((h) => [h.id, h.format ?? undefined])) : null;
-  const shown = formats ? events.map((e) => (e.editionId && formats.get(e.editionId) ? { ...e, editionFormat: formats.get(e.editionId) } : e)) : events;
+  // The shared Format lives on the edition (falling back to its venue's default Format/Setting); shown only when Format is on.
+  let shown = events;
+  if (settings.showFormat && editionIds.length) {
+    const headers = await store.getEditionHeaders(editionIds);
+    const venueFormats = await loadVenueFormats(store, headers);
+    const byEd = new Map(
+      headers.map((h) => {
+        const vf = h.venueId ? venueFormats.get(h.venueId) : undefined;
+        return [h.id, { editionFormat: h.format ?? vf?.defaultFormat, venueSetting: vf?.setting }];
+      }),
+    );
+    shown = events.map((e) => {
+      const info = e.editionId ? byEd.get(e.editionId) : undefined;
+      if (!info || (!info.editionFormat && !info.venueSetting)) return e;
+      return {
+        ...e,
+        ...(info.editionFormat ? { editionFormat: info.editionFormat } : {}),
+        ...(info.venueSetting ? { venueSetting: info.venueSetting } : {}),
+      };
+    });
+  }
   const view = buildShareView(shown, settings, now, lineups);
   // The preview image's address carries the link's code, so it opens only for people who have the link.
   const cardUrl = code && settings.previewPhotos && settings.previewImage ? `${SITE_ORIGIN}/s/${code}/card.png` : undefined;
