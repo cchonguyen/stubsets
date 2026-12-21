@@ -1047,9 +1047,10 @@ const ConcertAdd: React.FC<{
 const SeenActs: React.FC<{
   seen: Seen[];
   sets: Map<string, string>;
-  // Set types on the linked edition's lineup, by artist key (docs/specs/special-set-types.md). Yours win.
-  sharedSets?: Map<string, string>;
-  onSharedSet?: (act: Seen, set: string | null) => void;
+  // Set types on the linked edition's lineup, by artist key (and slotId). Presence means the act is on the lineup,
+  // and the lineup's value (including undefined when cleared) is authoritative so Lineup and Who You Saw never drift.
+  sharedSets?: Map<string, string | undefined>;
+  onSharedSet?: (act: { key: string; slotId?: string }, set: string | null) => Promise<boolean> | void;
   // Verified surprise guests on the linked edition's acts, offered one tap at a time (docs/specs/surprise-guests.md).
   sharedGuests?: Map<string, GuestOffer[]>;
   past: string[];
@@ -1060,7 +1061,7 @@ const SeenActs: React.FC<{
 }> = ({
   seen,
   sets,
-  sharedSets = new Map<string, string>(),
+  sharedSets = new Map<string, string | undefined>(),
   onSharedSet,
   sharedGuests = new Map<string, GuestOffer[]>(),
   past,
@@ -1086,21 +1087,30 @@ const SeenActs: React.FC<{
     setActive(-1);
   };
   const add = () => addNames(draft.split(',').map((s) => s.trim()).filter(Boolean));
+  const sharedSetFor = (s: { key: string; slotId?: string }) => {
+    const sk = s.slotId ? `${s.key}::${s.slotId}` : '';
+    if (sk && sharedSets.has(sk)) return { onLineup: true, set: sharedSets.get(sk) };
+    if (sharedSets.has(s.key)) return { onLineup: true, set: sharedSets.get(s.key) };
+    return { onLineup: false, set: undefined };
+  };
   // One act's name and what is stored about it. The whole row is the button that opens its editor.
-  const act = (s: SlotAct<Seen>) => (
-    <React.Fragment key={s.asSolo ? `${s.key}:solo` : s.key}>
-      <span className="text-sm font-medium text-text">{s.name}</span>
-      <SetPill set={s.set ?? sharedSets.get(s.key)} />
-      {s.role === 'headliner' && <Pill tone="highlight">Headliner</Pill>}
-      {!s.role && inferredBilling[s.key] && <InferredRole inferred={inferredBilling[s.key]} />}
-      {s.asSolo && <Pill>Solo</Pill>}
-      {!s.asSolo && s.guests?.length ? (
-        <span className="text-xs text-text-muted" title="Surprise guests: came out during this set. They don't count as seen.">
-          with <NameList names={s.guests.map((g) => g.name)} />
-        </span>
-      ) : null}
-    </React.Fragment>
-  );
+  const act = (s: SlotAct<Seen>) => {
+    const shared = sharedSetFor(s);
+    return (
+      <React.Fragment key={s.asSolo ? `${s.key}:solo` : s.key}>
+        <span className="text-sm font-medium text-text">{s.name}</span>
+        <SetPill set={shared.onLineup ? shared.set : s.set} />
+        {s.role === 'headliner' && <Pill tone="highlight">Headliner</Pill>}
+        {!s.role && inferredBilling[s.key] && <InferredRole inferred={inferredBilling[s.key]} />}
+        {s.asSolo && <Pill>Solo</Pill>}
+        {!s.asSolo && s.guests?.length ? (
+          <span className="text-xs text-text-muted" title="Surprise guests: came out during this set. They don't count as seen.">
+            with <NameList names={s.guests.map((g) => g.name)} />
+          </span>
+        ) : null}
+      </React.Fragment>
+    );
+  };
   // Favourite sets: turning this on marks the set as a favourite.
   type SeenWithMeta = Seen & { _instanceId: string; _index: number };
   const seenWithMeta: SeenWithMeta[] = seen.map((s, i) => ({
@@ -1244,7 +1254,8 @@ const SeenActs: React.FC<{
             act={editingAct}
             actIndex={editingAct._index}
             time={sets.get(editingAct.key)}
-            sharedSet={sharedSets.get(editingAct.key)}
+            onLineup={sharedSetFor(editingAct).onLineup}
+            sharedSet={sharedSetFor(editingAct).set}
             onSharedSet={onSharedSet}
             lineupGuests={guestOffers(sharedGuests, editingAct)}
             pastArtists={past}
@@ -1264,13 +1275,14 @@ const ActEditor: React.FC<{
   act: Seen;
   actIndex?: number;
   time?: string;
+  onLineup?: boolean;
   sharedSet?: string;
-  onSharedSet?: (act: Seen, set: string | null) => void;
+  onSharedSet?: (act: { key: string; slotId?: string }, set: string | null) => Promise<boolean> | void;
   lineupGuests?: GuestOffer[];
   pastArtists?: string[];
   onChange: (seen: SeenPatch) => void;
   onRemoved: () => void;
-}> = ({ seen, act, actIndex, time, sharedSet, onSharedSet, lineupGuests = [], pastArtists = [], onChange, onRemoved }) => {
+}> = ({ seen, act, actIndex, time, onLineup = false, sharedSet, onSharedSet, lineupGuests = [], pastArtists = [], onChange, onRemoved }) => {
   const toast = useToast();
   const [picking, setPicking] = useState(false);
   const [guestDraft, setGuestDraft] = useState('');
@@ -1314,11 +1326,14 @@ const ActEditor: React.FC<{
       <section className="space-y-2">
         <h4 className={sectionTitle}>Set</h4>
         <SetTypePicker
-          value={act.set ?? sharedSet}
-          shared={Boolean(onSharedSet)}
+          value={onLineup ? sharedSet : act.set}
+          shared={Boolean(onLineup && onSharedSet)}
           onPick={(set) => {
-            patchAct({ set });
-            onSharedSet?.(act, set);
+            if (onLineup && onSharedSet) {
+              void onSharedSet(act, set);
+            } else {
+              patchAct({ set });
+            }
           }}
         />
       </section>
@@ -1854,17 +1869,39 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
   // Stage and set time per act, from timed sources (Clashfinder). Days you
   // went narrow it when you gave them.
   const multiDay = Boolean(event.endDate && event.endDate !== event.startDate);
-  // Set types on the shared lineup (docs/specs/special-set-types.md): shown for every member, yours win.
-  const sharedSets = new Map<string, string>();
-  for (const p of lineupActs) if (p.set && !sharedSets.has(p.artistKey)) sharedSets.set(p.artistKey, p.set);
+  // Set types on the shared lineup (docs/specs/special-set-types.md): authoritative for every act on the lineup
+  // so Lineup and Who You Saw never drift.
+  const sharedSets = new Map<string, string | undefined>();
+  for (const p of lineupActs) {
+    if (p.slotId && !sharedSets.has(`${p.artistKey}::${p.slotId}`)) sharedSets.set(`${p.artistKey}::${p.slotId}`, p.set);
+    if (!sharedSets.has(p.artistKey)) sharedSets.set(p.artistKey, p.set);
+  }
   const sharedGuests = editionGuests(edition);
-  const writeSharedSet = async (act: Seen, set: string | null) => {
-    if (!event.editionId || !lineupActs.some((p) => p.artistKey === act.key)) return;
+  const writeSharedSet = async (act: { key: string; slotId?: string }, set: string | null): Promise<boolean> => {
+    if (!event.editionId || !lineupActs.some((p) => p.artistKey === act.key)) return false;
     try {
       const r = await eventsApi.setActSet(event.id, { artistKey: act.key, ...(act.slotId ? { slotId: act.slotId } : {}), set });
-      if (!r.personal && r.edition) setEdition(r.edition);
+      if (!r.personal && r.edition) {
+        setEdition(r.edition);
+      }
+      // Keep the persisted seen act in sync with the lineup (or personal fallback) so Table/Stats/Badges match.
+      const hasMatchingSeen = shownSeen.some((s) => s.key === act.key && (!act.slotId || s.slotId === act.slotId));
+      if (hasMatchingSeen) {
+        const nextSeen = toPatch(
+          shownSeen.map((s) => {
+            if (s.key !== act.key || (act.slotId && s.slotId !== act.slotId)) return s;
+            const copy = { ...s };
+            if (set) copy.set = set;
+            else delete copy.set;
+            return copy;
+          }),
+        );
+        void save({ seen: nextSeen });
+      }
+      return true;
     } catch (err) {
       toast({ message: err instanceof Error ? err.message : 'The shared lineup could not be updated.' });
+      return false;
     }
   };
   const sets = new Map<string, string>();
@@ -2733,6 +2770,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
               inferredBilling={inferredBilling}
               portraits={portraits}
               onSeenChange={(seen) => save({ seen })}
+              onSetType={edition ? (artistKey, slotId, set) => void writeSharedSet({ key: artistKey, slotId }, set) : undefined}
               concert={isConcert}
             />
           )}
