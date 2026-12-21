@@ -604,7 +604,7 @@ export class FileLineupStore implements LineupStore {
       .map((e) => this.toEditionHeader(state, e));
   }
 
-  async listEditionArtistRefs(opts: { editionIds?: string[]; verifiedOnly?: boolean } = {}): Promise<EditionArtistRef[]> {
+  async listEditionArtistRefs(opts: { editionIds?: string[]; artistKey?: string; verifiedOnly?: boolean } = {}): Promise<EditionArtistRef[]> {
     const state = await this.load();
     const idSet = opts.editionIds ? new Set(opts.editionIds) : null;
     if (idSet && idSet.size === 0) return [];
@@ -613,6 +613,7 @@ export class FileLineupStore implements LineupStore {
       if (idSet && !idSet.has(e.id)) continue;
       if (opts.verifiedOnly && !isVerifiedStatus(e.status)) continue;
       for (const p of e.performances) {
+        if (opts.artistKey && p.artistKey !== opts.artistKey) continue;
         out.push({ editionId: e.id, artistKey: p.artistKey, name: p.name, status: p.status });
       }
     }

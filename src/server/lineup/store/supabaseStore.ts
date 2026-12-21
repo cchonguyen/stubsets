@@ -925,7 +925,7 @@ export class SupabaseLineupStore implements LineupStore {
     });
   }
 
-  async listEditionArtistRefs(opts: { editionIds?: string[]; verifiedOnly?: boolean } = {}): Promise<EditionArtistRef[]> {
+  async listEditionArtistRefs(opts: { editionIds?: string[]; artistKey?: string; verifiedOnly?: boolean } = {}): Promise<EditionArtistRef[]> {
     const out: EditionArtistRef[] = [];
     const mapRow = (r: any): EditionArtistRef => ({
       editionId: r.edition_id,
@@ -942,6 +942,7 @@ export class SupabaseLineupStore implements LineupStore {
             .from('performances')
             .select(opts.verifiedOnly ? 'edition_id, artist_key, name, status, event_editions!inner(status)' : 'edition_id, artist_key, name, status')
             .in('edition_id', chunk);
+          if (opts.artistKey) q = q.eq('artist_key', opts.artistKey);
           if (opts.verifiedOnly) q = q.in('event_editions.status', ['verified', 'confirmed']);
           const page = (this.check(await q.order('edition_id').order('artist_key').range(from, from + 999), 'listEditionArtistRefs') ?? []) as any[];
           for (const r of page) out.push(mapRow(r));
@@ -954,6 +955,7 @@ export class SupabaseLineupStore implements LineupStore {
       let q: any = this.db
         .from('performances')
         .select(opts.verifiedOnly ? 'edition_id, artist_key, name, status, event_editions!inner(status)' : 'edition_id, artist_key, name, status');
+      if (opts.artistKey) q = q.eq('artist_key', opts.artistKey);
       if (opts.verifiedOnly) q = q.in('event_editions.status', ['verified', 'confirmed']);
       const page = (this.check(await q.order('edition_id').order('artist_key').range(from, from + 999), 'listEditionArtistRefs') ?? []) as any[];
       for (const r of page) out.push(mapRow(r));

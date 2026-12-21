@@ -1167,18 +1167,29 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
           return null;
         }
       };
-      const [canonical, headers, artistRefs, ownerNames, communityCounts, aliases, portrait] = await Promise.all([
-        store.listArtists(),
-        store.listEditionHeaders({ limit: 5000 }),
-        store.listEditionArtistRefs(),
+      const [artist, artistRefs, ownerNames, communityCounts, aliases, portrait] = await Promise.all([
+        store.getArtist(key),
+        store.listEditionArtistRefs({ artistKey: key }),
         store.listSeenArtistNames(),
         store.communityCounts(),
         store.getAliases(),
         getPortrait(),
       ]);
+      const matchingOwnerNames = ownerNames.filter((n) => normalizeName(n) === key);
+      if (!artist && !matchingOwnerNames.length) throw new ManageError('No such artist.', 404);
+      const editionIds = [...new Set(artistRefs.map((r) => r.editionId))];
+      const headers = editionIds.length ? await store.getEditionHeaders(editionIds) : [];
       const verifiedIds = new Set(headers.filter((h) => isVerifiedStatus(h.status)).map((h) => h.id));
       const verifiedRefs = artistRefs.filter((r) => verifiedIds.has(r.editionId));
-      const row = withAkas(unifyArtists({ canonical, ownerNames, artistRefs: verifiedRefs, communityCounts }), aliases).find((a) => a.key === key);
+      const row = withAkas(
+        unifyArtists({
+          canonical: artist ? [artist] : [],
+          ownerNames: matchingOwnerNames,
+          artistRefs: verifiedRefs,
+          communityCounts,
+        }),
+        aliases,
+      ).find((a) => a.key === key);
       if (!row) throw new ManageError('No such artist.', 404);
       return { artist: row, appearances: appearancesFromRefs(headers, artistRefs, key), portrait };
     }),

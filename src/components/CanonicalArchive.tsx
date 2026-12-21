@@ -196,6 +196,35 @@ const ArchiveLookalikes: React.FC = () => (
 // An artist row on the list kit: the name sorts and pages it, the summary is what it shows.
 type ArtistRow = ListItem & { artist: CanonicalArtistSummary };
 
+// Recompute portrait health counts in memory after a single-artist portrait edit
+// so Manage > Artists does not reload all artists and performances on every edit.
+function portraitHealthFromArtists(list: CanonicalArtistSummary[]): PortraitHealthCounts {
+  const counts: PortraitHealthCounts = {
+    eligibleWithMbid: 0,
+    ready: 0,
+    missing: 0,
+    failed: 0,
+    suppressed: 0,
+    manual: 0,
+    unfetched: 0,
+  };
+  for (const a of list) {
+    const p = a.portrait;
+    if (p) {
+      if (p.portraitStatus === 'ready') counts.ready++;
+      else if (p.portraitStatus === 'missing') counts.missing++;
+      else if (p.portraitStatus === 'failed') counts.failed++;
+      else if (p.portraitStatus === 'suppressed') counts.suppressed++;
+      if (p.portraitSource === 'manual') counts.manual++;
+    }
+    if (a.mbid) {
+      counts.eligibleWithMbid++;
+      if (!p) counts.unfetched++;
+    }
+  }
+  return counts;
+}
+
 const ArchiveArtists: React.FC<{
   query: string;
   mode: 'all' | 'photos';
@@ -208,6 +237,8 @@ const ArchiveArtists: React.FC<{
   sort = 'az',
 }) => {
   const [artists, setArtists] = useState<CanonicalArtistSummary[] | null>(null);
+  const artistsRef = useRef<CanonicalArtistSummary[] | null>(null);
+  artistsRef.current = artists;
   const [portraitHealth, setPortraitHealth] = useState<PortraitHealthCounts | null>(null);
   // "All" always shows every artist; "Needs a photo" starts on missing portraits.
   const [portraitFilter, setPortraitFilter] = useState<PortraitFilter>(
@@ -257,9 +288,30 @@ const ArchiveArtists: React.FC<{
   const handlePortraitUpdated = useCallback(
     (artistKey: string, next: ArtistPortrait | null) => {
       setDetail((prev) => (prev && prev.artist.key === artistKey ? { ...prev, portrait: next } : prev));
-      void loadList();
+      const current = artistsRef.current;
+      if (!current) return;
+      const updated = current.map((a) => {
+        if (a.key !== artistKey) return a;
+        if (!next) {
+          const { portrait: _drop, ...rest } = a;
+          return rest;
+        }
+        return {
+          ...a,
+          portrait: {
+            portraitStatus: next.portraitStatus,
+            ...(next.portraitSource ? { portraitSource: next.portraitSource } : {}),
+            ...(next.portraitKey ? { portraitKey: next.portraitKey } : {}),
+            ...(next.portraitKey96 ? { portraitKey96: next.portraitKey96 } : {}),
+            portraitLocked: next.portraitLocked,
+            ...(next.portraitError ? { portraitError: next.portraitError } : {}),
+          },
+        };
+      });
+      setArtists(updated);
+      setPortraitHealth(portraitHealthFromArtists(updated));
     },
-    [loadList],
+    [],
   );
 
   const handleBackToArtists = useCallback(() => {
