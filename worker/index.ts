@@ -219,8 +219,8 @@ async function runCron(env: Env): Promise<void> {
   // Backfill provisional shared editions from members' existing dated events (accepted notice v2 only),
   // a few per run, cursor per member in that member's settings. Multi-user only; counts are all that is logged.
   try {
-    // Daily (04:15 UTC): staggered on the 15-minute cron grid to keep idle DB load minimal.
-    const db = multiUserFromEnv(settings) && now.getUTCHours() === 4 && now.getUTCMinutes() === 15 ? getSupabaseClient() : null;
+    // Daily (03:30 UTC): staggered on the 30-minute cron grid to keep idle DB load minimal.
+    const db = multiUserFromEnv(settings) && now.getUTCHours() === 3 && now.getUTCMinutes() === 30 ? getSupabaseClient() : null;
     if (db) {
       const members = await supabaseMemberDirectory(db).listMembers();
       const trace = startTrace('backfill');
@@ -264,11 +264,11 @@ async function runCron(env: Env): Promise<void> {
       // Best effort: the budget may be spent.
     }
   }
-  // Daily (05:15 UTC): link each member's events (owner included) that match exactly one
+  // Daily (05:30 UTC): link each member's events (owner included) that match exactly one
   // verified edition by date, name and venue, then give a draft shared edition to the rest (docs/specs/series-sync.md).
   // Each link is recorded on the event and undone by Unlink.
   try {
-    const db = multiUserFromEnv(settings) && now.getUTCHours() === 5 && now.getUTCMinutes() === 15 ? getSupabaseClient() : null;
+    const db = multiUserFromEnv(settings) && now.getUTCHours() === 5 && now.getUTCMinutes() === 30 ? getSupabaseClient() : null;
     if (db) {
       const members = await supabaseMemberDirectory(db).listMembers();
       const report = await runAutoLink(deps.store, members, { now });
@@ -277,8 +277,8 @@ async function runCron(env: Env): Promise<void> {
   } catch (err) {
     console.error('Auto-link failed:', err instanceof Error ? err.message : String(err));
   }
-  // Daily (04:45 UTC): backfill shared editions from the owner's events and email imports.
-  if (now.getUTCHours() === 4 && now.getUTCMinutes() === 45) {
+  // Daily (04:30 UTC): backfill shared editions from the owner's events and email imports.
+  if (now.getUTCHours() === 4 && now.getUTCMinutes() === 30) {
     try {
       let store: typeof deps.store | null = deps.store;
       if (multiUserFromEnv(settings)) {
@@ -302,8 +302,8 @@ async function runCron(env: Env): Promise<void> {
   }
   // Research up to 5 events still 'pending' (rungs 1 and 2, no Brave, no reader), owner only, as many
   // as the subrequest budget allows (worst case 3 + 5 * 25 = 128; backfillResearch.ts).
-  // Runs once per hour at minute 30 on the 15-minute cron, never colliding with daily maintenance sweeps.
-  if (now.getUTCMinutes() === 30) {
+  // Runs every 4 hours at :30 (02:30, 06:30, 10:30, 14:30, 18:30, 22:30 UTC), never colliding with daily sweeps.
+  if (now.getUTCHours() % 4 === 2 && now.getUTCMinutes() === 30) {
     let pendingUsers: Set<string> | null = null;
     try {
       pendingUsers =
@@ -356,10 +356,10 @@ async function runCron(env: Env): Promise<void> {
       console.error('Member research backfill failed:', redactSecrets(err instanceof Error ? err.message : String(err)));
     }
   }
-  // Daily (05:45 UTC): enqueue canonical artist portrait resolution when eligible artists exist (docs/specs/artist-portraits.md §7.2).
+  // Daily (06:00 UTC): enqueue canonical artist portrait resolution when eligible artists exist (docs/specs/artist-portraits.md §7.2).
   if (
-    now.getUTCHours() === 5 &&
-    now.getUTCMinutes() === 45 &&
+    now.getUTCHours() === 6 &&
+    now.getUTCMinutes() === 0 &&
     env.PORTRAITS_BUCKET &&
     deps.spotifyClientId &&
     deps.spotifyClientSecret

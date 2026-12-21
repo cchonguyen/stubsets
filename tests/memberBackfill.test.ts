@@ -271,12 +271,12 @@ test('the cron runs the member backfill before the owner backfill, which spends 
   assert.ok(member < owner);
 });
 
-test('worker cron gates backfills on staggered daily and hourly 15-minute slots', async () => {
+test('worker cron gates backfills on staggered daily and 4-hour 30-minute slots', async () => {
   const { readFile } = await import('node:fs/promises');
   const src = await readFile(new URL('../worker/index.ts', import.meta.url), 'utf8');
-  assert.match(src, /now\.getUTCHours\(\)\s*===\s*4\s*&&\s*now\.getUTCMinutes\(\)\s*===\s*15[\s\S]*?runMemberBackfill/);
-  assert.match(src, /now\.getUTCHours\(\)\s*===\s*4\s*&&\s*now\.getUTCMinutes\(\)\s*===\s*45[\s\S]*?runCanonBackfill/);
-  assert.match(src, /now\.getUTCMinutes\(\)\s*===\s*30[\s\S]*?try\s*\{[\s\S]*?listPendingResearchUserIds[\s\S]*?runResearchBackfill/);
+  assert.match(src, /now\.getUTCHours\(\)\s*===\s*3\s*&&\s*now\.getUTCMinutes\(\)\s*===\s*30[\s\S]*?runMemberBackfill/);
+  assert.match(src, /now\.getUTCHours\(\)\s*===\s*4\s*&&\s*now\.getUTCMinutes\(\)\s*===\s*30[\s\S]*?runCanonBackfill/);
+  assert.match(src, /now\.getUTCHours\(\)\s*%\s*4\s*===\s*2\s*&&\s*now\.getUTCMinutes\(\)\s*===\s*30[\s\S]*?try\s*\{[\s\S]*?listPendingResearchUserIds[\s\S]*?runResearchBackfill/);
 });
 
 test('two members entering the same show with no venue make one edition, not one each (KREAM duplicate)', async () => {
