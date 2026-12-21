@@ -196,20 +196,11 @@ export const ManageView: React.FC<ManageViewProps> = ({ events, target, onOpenEv
     if (isOwner && !sample) refreshNeeds();
   }, [isOwner, sample, refreshNeeds]);
   // Owner only: where each of my artist names also sits in the shared catalog (origin badges).
-  // Lazy-loaded only when the Global Archive scope is opened, avoiding unnecessary egress on My records mount.
+  // Populated from CanonicalArchive's own artists load so opening Global Archive never fires a duplicate full-catalog fetch.
   const [origins, setOrigins] = useState<Map<string, CanonicalArtistSummary['origins']>>(new Map());
-  const originsLoaded = useRef(false);
-  useEffect(() => {
-    if (!isOwner || scope !== 'archive' || originsLoaded.current) return;
-    originsLoaded.current = true;
-    canonicalApi
-      .artists()
-      .then(({ artists }) => setOrigins(new Map(artists.map((a) => [a.key, a.origins]))))
-      .catch(() => {
-        originsLoaded.current = false;
-        setOrigins(new Map());
-      });
-  }, [isOwner, scope]);
+  const handleArchiveArtistsLoaded = useCallback((list: CanonicalArtistSummary[]) => {
+    setOrigins(new Map(list.map((a) => [a.key, a.origins])));
+  }, []);
 
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [notice, setNotice] = useState<{ text: string; undo?: string } | null>(null);
@@ -626,6 +617,7 @@ export const ManageView: React.FC<ManageViewProps> = ({ events, target, onOpenEv
             events={events}
             initialPortraitFilter={artistPortraitFilter}
             onEventsChanged={onEventsChanged}
+            onArtistsLoaded={handleArchiveArtistsLoaded}
             sort={effectiveSort}
             onActions={setActions}
           />
