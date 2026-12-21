@@ -9,6 +9,7 @@ import { acceptFormatSuggestion } from '../src/server/events/formatImport.ts';
 import { confirmLookup } from '../src/server/lineup/learning.ts';
 import { FileLineupStore } from '../src/server/lineup/store/fileStore.ts';
 import { entitiesRouter } from '../src/server/entities/routes.ts';
+import { eventsRouter } from '../src/server/events/routes.ts';
 import { withEntityLinks } from '../src/server/entities/linkingStore.ts';
 import { runAsMember } from '../src/server/auth/requestScope.ts';
 import express from 'express';
@@ -530,5 +531,108 @@ test('guardrail: GET /manage/canonical/artists/:key never scans full canonical_a
   assert.ok(!block.includes('store.listArtists('), 'artist detail route must use store.getArtist(key), not store.listArtists()');
   assert.ok(!block.includes('store.listEditionHeaders('), 'artist detail route must use store.getEditionHeaders(ids), not store.listEditionHeaders()');
   assert.ok(block.includes('listEditionArtistRefs({ artistKey: key })'), 'artist detail route must filter listEditionArtistRefs by artistKey');
+});
+
+test('PATCH /api/events/:id (seen-only linked update) never reads performances or full entity tables', async () => {
+  const { fake, calls } = recordingDb();
+  fake.seed('event_editions', [
+    {
+      id: 'ed-fest',
+      key: 'fest/2026',
+      name: 'Big Fest 2026',
+      year: 2026,
+      start_date: '2026-04-10',
+      status: 'verified',
+      updated_at: NOW.toISOString(),
+    },
+  ]);
+  fake.seed(
+    'performances',
+    Array.from({ length: 120 }, (_, i) => ({
+      id: `p-${i}`,
+      edition_id: 'ed-fest',
+      artist_key: `act ${i}`,
+      name: `Act ${i}`,
+      status: 'confirmed',
+      sources: [{ sourceType: 'promoter', sourceUrl: 'https://fest.example', quotedSpan: 'x'.repeat(500) }],
+    })),
+  );
+  fake.seed('logged_events', [
+    {
+      id: 'ev-1',
+      edition_id: 'ed-fest',
+      name: 'Big Fest 2026',
+      year: 2026,
+      start_date: '2026-04-10',
+      venue: 'Polo Club',
+      city: 'Indio',
+      companions: [],
+      seen: [
+        { key: 'act 0', name: 'Act 0', from: 'lineup', artistId: 'art-0' },
+        { key: 'act 1', name: 'Act 1', from: 'lineup', artistId: 'art-1' },
+      ],
+      details: { status: 'matched' },
+      created_at: NOW.toISOString(),
+      updated_at: NOW.toISOString(),
+    },
+  ]);
+
+  const store = withEntityLinks(new SupabaseLineupStore(fake.db as any));
+  const app = express();
+  app.use(express.json());
+  app.use('/api', eventsRouter({ store, now: () => NOW } as any, { kick: () => undefined }));
+
+  calls.length = 0;
+  fake.bytesRead.n = 0;
+  // Non-entity patch (rating) must not query performances or scan any entity tables.
+  const ratingRes = await dispatch(app, {
+    method: 'PATCH',
+    url: '/api/events/ev-1',
+    headers: { 'content-type': 'application/json' },
+    body: { rating: 5 },
+  });
+  assert.equal(ratingRes.status, 200);
+  const ratingTables = new Set(calls.map((c) => c.table));
+  assert.ok(!ratingTables.has('performances'), 'PATCH /events/:id (rating) must not query performances');
+  assert.ok(!ratingTables.has('entities') && !ratingTables.has('user_entities'), 'PATCH /events/:id (rating) must not scan entities');
+  assert.ok(!ratingTables.has('artist_aliases'), 'PATCH /events/:id (rating) must not scan artist_aliases');
+
+  // Lineup seen-only toggle must never query performances (even on a 120-act festival).
+  calls.length = 0;
+  const seenRes = await dispatch(app, {
+    method: 'PATCH',
+    url: '/api/events/ev-1',
+    headers: { 'content-type': 'application/json' },
+    body: { seen: [{ name: 'Act 0', from: 'lineup' }] },
+  });
+  assert.equal(seenRes.status, 200);
+  const seenTables = new Set(calls.map((c) => c.table));
+  assert.ok(!seenTables.has('performances'), 'PATCH /events/:id (seen lineup toggle) must not query performances');
+});
+
+test('guardrail: editions/suggest, needsYou, and supabaseStore SELECT * ratchets stay locked', async () => {
+  const { fake, calls } = recordingDb();
+  fake.seed('logged_events', [
+    { id: 'ev-1', edition_id: 'ed-1', weekend: 1, deleted_at: null, details: { huge: 'x'.repeat(2000) } },
+    { id: 'ev-2', edition_id: null, weekend: null, deleted_at: null, details: { huge: 'x'.repeat(2000) } },
+  ]);
+  const store = new SupabaseLineupStore(fake.db as any);
+  const logged = await store.listLoggedEditionWeekends();
+  assert.deepEqual(logged, [{ editionId: 'ed-1', weekend: 1 }]);
+  const evSelect = calls.find((c) => c.table === 'logged_events' && c.op === 'select');
+  assert.equal(evSelect?.arg, 'edition_id, weekend', 'editions/suggest must select only edition_id, weekend');
+
+  const needsYouText = await readFile(path.resolve('src/services/needsYou.ts'), 'utf8');
+  assert.ok(needsYouText.includes('canonicalApi.needsYou()'), 'loadNeedsYou must use lightweight /api/manage/needs-you');
+  assert.ok(!needsYouText.includes('sameArtistChecks'), 'loadNeedsYou must never download full same-artist catalog for badge counts');
+  assert.ok(!needsYouText.includes('entitiesApi.health'), 'loadNeedsYou must never download full entity health graph for badge counts');
+
+  const storeText = await readFile(path.resolve('src/server/lineup/store/supabaseStore.ts'), 'utf8');
+  const artistSelectStars = [...storeText.matchAll(/from\('canonical_artists'\)\s*\.select\('\*'\)/g)];
+  const portraitSelectStars = [...storeText.matchAll(/from\('canonical_artist_portraits'\)\s*\.select\('\*'\)/g)];
+  const perfSelectStars = [...storeText.matchAll(/from\('performances'\)\s*\.select\('\*'\)/g)];
+  assert.ok(artistSelectStars.length <= 2, `canonical_artists SELECT * regressed (${artistSelectStars.length} > 2)`);
+  assert.ok(portraitSelectStars.length <= 2, `canonical_artist_portraits SELECT * regressed (${portraitSelectStars.length} > 2)`);
+  assert.ok(perfSelectStars.length <= 4, `performances SELECT * regressed (${perfSelectStars.length} > 4)`);
 });
 
