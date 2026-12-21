@@ -49,6 +49,8 @@ export interface SourceDocument {
   body: string;
 }
 
+import type { Setting } from '../../shared/formats';
+
 export interface PerformerClaim {
   id: string;
   jobId: string;
@@ -451,7 +453,15 @@ export interface CanonicalVenue {
   city?: string;
   region?: string;
   country?: string;
+  defaultFormat?: string; // key from src/shared/formats.ts (0086)
+  setting?: Setting; // 'indoor' | 'outdoor' | 'rooftop' | 'water' (0086)
   createdAt: string;
+}
+
+export interface VenueFormatInfo {
+  id: string;
+  defaultFormat?: string;
+  setting?: Setting;
 }
 
 export interface VenueAlias {

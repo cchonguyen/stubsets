@@ -1,7 +1,7 @@
 import type { ReaderRefreshSources } from '../readerRefresh';
 import { SupabaseClient } from '@supabase/supabase-js';
 import type { ActSetRow, AiCallRow, GenreChangeQuery, GenreVocabChangeQuery, GenreVocabWriteMeta, GenreVocabWriteRow, GenreWriteMeta, GenreWriteRow, IngestTraceRow, MergeSummary } from './types';
-import type { CanonicalVenue, EditionChange, EditionInference, InferenceStatus, InferenceVote, NewEditionInference, ReviewQueueItem, ReviewQueueKind } from '../types';
+import type { CanonicalVenue, EditionChange, EditionInference, InferenceStatus, InferenceVote, NewEditionInference, ReviewQueueItem, ReviewQueueKind, VenueFormatInfo } from '../types';
 import { ArtistIdTakenError, assertNoPersonalFields, ExternalIdConflictError, venueIdFor } from './types';
 import {
   ArtistIdentity,
@@ -3145,6 +3145,61 @@ export class SupabaseLineupStore implements LineupStore {
     return (rows ?? []).map(rowToVenue);
   }
 
+  async getVenueFormatMap(ids: string[]): Promise<Map<string, VenueFormatInfo>> {
+    const out = new Map<string, VenueFormatInfo>();
+    const unique = [...new Set(ids.filter(Boolean))];
+    if (!unique.length) return out;
+    const CHUNK = 150;
+    for (let i = 0; i < unique.length; i += CHUNK) {
+      const res = await this.db
+        .from('canonical_venues')
+        .select('id, default_format, setting')
+        .in('id', unique.slice(i, i + CHUNK));
+      if (res.error) {
+        if (/default_format|setting/i.test(res.error.message ?? '') && /does not exist|schema cache/i.test(res.error.message ?? '')) {
+          return out;
+        }
+        this.check(res, 'getVenueFormatMap (apply 0086_venue_format_setting.sql)');
+      }
+      for (const r of (res.data as any[] | null) ?? []) {
+        if (r.default_format || r.setting) {
+          out.set(r.id, {
+            id: r.id,
+            ...(r.default_format ? { defaultFormat: r.default_format } : {}),
+            ...(r.setting ? { setting: r.setting } : {}),
+          });
+        }
+      }
+    }
+    return out;
+  }
+
+  async updateVenueFormat(
+    venueId: string,
+    patch: { defaultFormat?: string | null; setting?: CanonicalVenue['setting'] | null },
+  ): Promise<CanonicalVenue | null> {
+    const body: Record<string, unknown> = {};
+    if ('defaultFormat' in patch) body.default_format = patch.defaultFormat ?? null;
+    if ('setting' in patch) body.setting = patch.setting ?? null;
+    if (!Object.keys(body).length) {
+      const row = this.check(
+        await this.db.from('canonical_venues').select('id, name, city, region, country, default_format, setting, created_at').eq('id', venueId).maybeSingle(),
+        'updateVenueFormat',
+      );
+      return row ? rowToVenue(row) : null;
+    }
+    const row = this.check(
+      await this.db
+        .from('canonical_venues')
+        .update(body)
+        .eq('id', venueId)
+        .select('id, name, city, region, country, default_format, setting, created_at')
+        .maybeSingle(),
+      'updateVenueFormat (apply 0086_venue_format_setting.sql)',
+    );
+    return row ? rowToVenue(row) : null;
+  }
+
   // One transaction: tour_commit (migration 0065) writes the batch, links, artists and change rows together.
   async commitTourBatch(batch: TourCommitBatch): Promise<TourCommitCounts> {
     const { data, error } = await this.db.rpc('tour_commit', { p_batch: batch });
@@ -3494,6 +3549,8 @@ const rowToVenue = (r: any): CanonicalVenue => ({
   city: r.city ?? undefined,
   region: r.region ?? undefined,
   country: r.country ?? undefined,
+  ...(r.default_format ? { defaultFormat: r.default_format } : {}),
+  ...(r.setting ? { setting: r.setting } : {}),
   createdAt: r.created_at,
 });
 

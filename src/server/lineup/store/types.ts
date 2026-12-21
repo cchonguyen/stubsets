@@ -5,6 +5,7 @@ import {
   BlocklistEntry,
   Correction,
   CanonicalVenue,
+  VenueFormatInfo,
   Edition,
   EditionArtistRef,
   EditionChange,
@@ -670,6 +671,10 @@ export interface LineupStore {
   venueIdsInUse?(ids: string[]): Promise<Set<string>>;
   // Every shared venue record, for the venue name suggestions while typing (venueSuggest.ts). Shared records only.
   listCanonicalVenues(): Promise<CanonicalVenue[]>;
+  // Slim batched lookup of defaultFormat and setting for referenced venue_ids (0086).
+  getVenueFormatMap?(ids: string[]): Promise<Map<string, VenueFormatInfo>>;
+  // Owner-only update of a shared venue's defaultFormat and/or setting (0086).
+  updateVenueFormat?(venueId: string, patch: { defaultFormat?: string | null; setting?: CanonicalVenue['setting'] | null }): Promise<CanonicalVenue | null>;
   // Idempotent on (alias, venue). A source's external ID already held by another venue throws ExternalIdConflictError.
   addVenueAlias(venueId: string, aliasNormalized: string, source?: string, externalId?: string): Promise<void>;
   findEditionByExternalId(source: string, externalId: string): Promise<Edition | null>;

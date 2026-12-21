@@ -25,6 +25,7 @@ import {
   SourceDocument,
   SourceStat,
   SourceType,
+  VenueFormatInfo,
 } from '../types';
 import { LoggedEvent } from '../../events/types';
 import { splitEventCity } from '../../events/regions';
@@ -2595,6 +2596,41 @@ export class FileLineupStore implements LineupStore {
   async listCanonicalVenues() {
     const state = await this.load();
     return Object.values(state.venues ?? {}).map((v) => clone(v));
+  }
+
+  async getVenueFormatMap(ids: string[]): Promise<Map<string, VenueFormatInfo>> {
+    const state = await this.load();
+    const out = new Map<string, VenueFormatInfo>();
+    for (const id of new Set(ids.filter(Boolean))) {
+      const v = state.venues?.[id];
+      if (v && (v.defaultFormat || v.setting)) {
+        out.set(id, {
+          id,
+          ...(v.defaultFormat ? { defaultFormat: v.defaultFormat } : {}),
+          ...(v.setting ? { setting: v.setting } : {}),
+        });
+      }
+    }
+    return out;
+  }
+
+  async updateVenueFormat(
+    venueId: string,
+    patch: { defaultFormat?: string | null; setting?: CanonicalVenue['setting'] | null },
+  ): Promise<CanonicalVenue | null> {
+    const state = await this.load();
+    const v = state.venues?.[venueId];
+    if (!v) return null;
+    if ('defaultFormat' in patch) {
+      if (patch.defaultFormat) v.defaultFormat = patch.defaultFormat;
+      else delete v.defaultFormat;
+    }
+    if ('setting' in patch) {
+      if (patch.setting) v.setting = patch.setting;
+      else delete v.setting;
+    }
+    await this.save();
+    return clone(v);
   }
 
   async addVenueAlias(venueId: string, aliasNormalized: string, source?: string, externalId?: string) {
