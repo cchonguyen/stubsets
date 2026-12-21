@@ -48,6 +48,7 @@ import type { MilestoneSaved, Prefs, TipsSaved } from '../server/auth/prefs';
 import type { ArtistPortraitView, MemberPortraitsResponse } from '../server/portraits/memberRoutes';
 import { dehydrateBody, hydrateEvent, type PeopleBook, type PeopleServer } from './vaultPeople';
 import { allowedInSample, reportBlockedWrite, sampleSource, SAMPLE_WRITE_MESSAGE, SampleRefused, type SampleSource } from './sampleMode';
+import { clientApiCache, invalidatedPrefixesFor, persistentTtlFor } from './clientCache';
 
 export type {
   ArtistPortrait,
@@ -181,11 +182,15 @@ const GET_CACHE_TTLS: ReadonlyArray<[string, number]> = [
   ['/api/manage/canonical/portraits/health', 15_000],
 ];
 
-const getCache = new Map<string, { data: unknown; expiresAt: number }>();
 const inFlightGets = new Map<string, Promise<unknown>>();
 
 export function clearApiCache(): void {
-  getCache.clear();
+  clientApiCache.clear();
+  inFlightGets.clear();
+}
+
+export function setApiCacheUserScope(scope: string | null): void {
+  clientApiCache.setUserScope(scope);
   inFlightGets.clear();
 }
 
@@ -206,9 +211,10 @@ async function request<T>(url: string, rawInit?: RequestInit): Promise<T> {
   if (sample && !allowedInSample(method, new URL(url, 'http://localhost').pathname)) return answerFromSample<T>(sample, method, url);
 
   const ttl = method === 'GET' && rawInit?.cache !== 'no-store' ? cacheTtlFor(url) : 0;
-  if (ttl > 0) {
-    const cached = getCache.get(url);
-    if (cached && cached.expiresAt > Date.now()) return cached.data as T;
+  const persistTtl = method === 'GET' && rawInit?.cache !== 'no-store' ? persistentTtlFor(url) : 0;
+  if (ttl > 0 || persistTtl > 0) {
+    const cachedRaw = clientApiCache.get(url);
+    if (cachedRaw !== undefined) return incoming(cachedRaw) as T;
     if (!rawInit?.signal) {
       const pending = inFlightGets.get(url);
       if (pending) return pending as Promise<T>;
@@ -234,13 +240,12 @@ async function request<T>(url: string, rawInit?: RequestInit): Promise<T> {
         email: data.email,
       });
     }
-    const out = incoming(data) as T;
-    if (method !== 'GET') clearApiCache();
-    else if (ttl > 0) getCache.set(url, { data: out, expiresAt: Date.now() + ttl });
-    return out;
+    if (method !== 'GET') clientApiCache.invalidate(invalidatedPrefixesFor(url));
+    else if (ttl > 0 || persistTtl > 0) clientApiCache.set(url, data, ttl, persistTtl);
+    return incoming(data) as T;
   };
 
-  if (ttl > 0 && !rawInit?.signal) {
+  if ((ttl > 0 || persistTtl > 0) && !rawInit?.signal) {
     const p = run().finally(() => {
       if (inFlightGets.get(url) === p) inFlightGets.delete(url);
     });
