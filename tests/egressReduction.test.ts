@@ -608,6 +608,8 @@ test('PATCH /api/events/:id (seen-only linked update) never reads performances o
   assert.equal(seenRes.status, 200);
   const seenTables = new Set(calls.map((c) => c.table));
   assert.ok(!seenTables.has('performances'), 'PATCH /events/:id (seen lineup toggle) must not query performances');
+  assert.ok(!seenTables.has('entities') && !seenTables.has('user_entities'), 'PATCH /events/:id (unchanged seen acts) must not scan entities');
+  assert.ok(!seenTables.has('artist_aliases'), 'PATCH /events/:id (unchanged seen acts) must not scan artist_aliases');
 });
 
 test('guardrail: editions/suggest, needsYou, and supabaseStore SELECT * ratchets stay locked', async () => {

@@ -500,6 +500,27 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
       // `import: true` (list import, Sheets): an event not yet edited takes these values as what was first imported.
       const { event: patched, changes } = applyLinkedPatch(event, edition, body, deps.now(), { recapture: body.import === true });
       let updated = patched;
+      if (body.seen && event.seen?.length && updated.seen?.length) {
+        const priorIds = new Map(event.seen.filter((s) => s.artistId).map((s) => [`${s.key}\u0000${s.name}`, s.artistId!]));
+        const priorGuestIds = new Map(
+          event.seen.flatMap((s) => (s.guests ?? []).filter((g) => g.artistId).map((g) => [`${g.key}\u0000${g.name}`, g.artistId!] as const)),
+        );
+        updated = {
+          ...updated,
+          seen: updated.seen.map((s) => {
+            const artistId = s.artistId ?? priorIds.get(`${s.key}\u0000${s.name}`);
+            const guests = s.guests?.map((g) => {
+              const gId = g.artistId ?? priorGuestIds.get(`${g.key}\u0000${g.name}`);
+              return gId ? { ...g, artistId: gId } : g;
+            });
+            return {
+              ...s,
+              ...(artistId ? { artistId } : {}),
+              ...(guests ? { guests } : {}),
+            };
+          }),
+        };
+      }
       if (body.series !== undefined) {
         const seriesSlug = await eventSeriesSlug(deps.store, patched, edition).catch((err) => {
           console.warn('shared series not found', err instanceof Error ? err.name : 'error');
