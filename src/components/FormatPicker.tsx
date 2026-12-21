@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Check, X } from 'lucide-react';
-import { FORMATS, HOUSE_RULES } from '../shared/formats';
+import { FORMAT_GROUPS, FORMATS, HOUSE_RULES } from '../shared/formats';
 
 // Pick one shared Format from the fixed list and any house rules (docs/specs/format-and-badges.md).
 // The list is searchable; tapping the picked Format again clears it (the server decides who may clear).
@@ -29,20 +29,31 @@ export const FormatPicker: React.FC<{
         aria-label="Search Formats"
         className="w-full rounded-control border border-line bg-surface px-2 py-1 text-sm text-text placeholder:text-text-muted"
       />
-      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Format">
-        {shown.map((f) => (
-          <button
-            key={f.key}
-            role="radio"
-            aria-checked={format === f.key}
-            disabled={busy}
-            onClick={() => onFormat(format === f.key ? null : f.key)}
-            className={chip(format === f.key)}
-          >
-            {format === f.key && <Check className="h-3 w-3" />}
-            {f.label}
-          </button>
-        ))}
+      <div className="space-y-2" role="radiogroup" aria-label="Format">
+        {FORMAT_GROUPS.map((g) => {
+          const items = shown.filter((f) => f.group === g.key);
+          if (!items.length) return null;
+          return (
+            <div key={g.key} className="space-y-1">
+              <div className="text-xs text-text-muted">{g.label}</div>
+              <div className="flex flex-wrap gap-1.5">
+                {items.map((f) => (
+                  <button
+                    key={f.key}
+                    role="radio"
+                    aria-checked={format === f.key}
+                    disabled={busy}
+                    onClick={() => onFormat(format === f.key ? null : f.key)}
+                    className={chip(format === f.key)}
+                  >
+                    {format === f.key && <Check className="h-3 w-3" />}
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
         {shown.length === 0 && <span className="text-sm text-text-muted">No Format matches.</span>}
       </div>
       <div>

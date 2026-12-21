@@ -20,7 +20,9 @@ Goal: the app fills Format and works out badges from data it already has; the pe
 
 ### The list (fixed keys, shown words)
 
-festival (Festival), camping_festival (Camping festival), club_night (Club night), warehouse (Warehouse party), underground_rave (Underground rave), concert (Concert), theater (Theater show), arena (Arena or stadium show), amphitheatre (Amphitheatre show), open_air (Open-air party), day_party (Day party), pool_party (Pool party), rooftop (Rooftop party), boat (Boat party), block_party (Block party), circuit_party (Circuit party), afterparty (Afterparty), pre_party (Pre-party), showcase (Label or showcase night), broadcast (Livestream or broadcast set), listening_party (Album or listening party), silent_disco (Silent disco), convention (Convention or expo), private (Private event), free_public (Free public event).
+festival (Festival), camping_festival (Camping festival), concert (Concert), theater (Theater show), arena (Arena or stadium show), amphitheatre (Amphitheatre show), club_night (Club night), warehouse (Warehouse party), underground_rave (Underground rave), circuit_party (Circuit party), afterparty (Afterparty), pre_party (Pre-party), open_air (Open-air party), day_party (Day party), pool_party (Pool party), rooftop (Rooftop party), boat (Boat party), block_party (Block party), showcase (Label or showcase night), charity (Charity or benefit), listening_party (Album or listening party), broadcast (Livestream or broadcast set), silent_disco (Silent disco), convention (Convention or expo), private (Private event), free_public (Free public event).
+
+Grouped into four categories in the picker and bulk menu: Festivals & concerts, Club & nightlife, Day & outdoor, Special & other.
 
 The list lives in one code file (`src/shared/formats.ts`). Adding a value is a code change, not a migration.
 
@@ -37,7 +39,7 @@ Indoor, Outdoor, Rooftop or On water, worked out at read time, never stored: fro
 1. **Owner or member choice** on the event page or a bulk set. Owner: always wins. Member: fills an empty Format; on a filled one it becomes a proposal under Needs you.
 2. **Quoted page wording** (Muse free-week export, later any guarded reader read): a fetched page states it, with a verbatim quote and URL. Offered as one-tap suggestions in Needs you; a bulk "Accept all" accepts them. Accepted = verified.
 3. **Rules in code** (`src/server/events/formatGuess.ts`, built in 70.1), each with a stated reason and named inputs:
-   - Event name words (whole-word, case-insensitive): afterparty, after party, pre-party, pool party, block party, boat party, cruise, rooftop, warehouse, silent disco, listening party, showcase, Boiler Room (broadcast), circuit party, day party, expo, convention. Checked first, so an afterparty with 6 acts is not a Festival.
+   - Event name words (whole-word, case-insensitive): afterparty, after party, pre-party, pool party, block party, boat party, cruise, rooftop, warehouse, silent disco, listening party, showcase, charity, benefit, fundraiser, Boiler Room (broadcast), circuit party, day party, expo, convention. Checked first, so an afterparty with 6 acts is not a Festival.
    - Festival: the edition's scale is festival (`scale.ts`); Camping festival only from rule 2.
    - Venue label (owner's labels): Nightclub: Club night; Warehouse Party: Warehouse party; Underground Rave: Underground rave; Arena/Stadium: Arena or stadium show; Amphitheatre: Amphitheatre show; Concert Hall: Concert; Cruise: Boat party; Rooftop: Rooftop party; Pool Party: Pool party; Block Party: Block party; Circuit Party: Circuit party; Afterparty: Afterparty.
    - No rule fires: Format stays empty. No capacity rule (0 of 56 venues have a capacity).

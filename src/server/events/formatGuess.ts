@@ -31,6 +31,7 @@ const NAME_WORDS: Array<[RegExp, string]> = [
   [/\brooftop\b/i, 'rooftop'],
   [/\bwarehouse\b/i, 'warehouse'],
   [/\bshowcase\b/i, 'showcase'],
+  [/\b(?:charity|benefit|fundraiser)\b/i, 'charity'],
   [/\b(?:expo|convention)\b/i, 'convention'],
 ];
 
