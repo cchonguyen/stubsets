@@ -21,6 +21,7 @@ import { parseEventInput } from './parse';
 import { isAhead } from './attendance';
 import { normalizeName } from '../lineup/normalizeName';
 import { removeUnusedSeries } from '../entities/manage';
+import { needsEntityRelink, putEventUnlinked } from '../entities/linkingStore';
 import { findSeries } from '../lineup/seriesResolve';
 import { sharedSeriesName } from '../../services/series';
 import type { LineupStore } from '../lineup/store/types';
@@ -490,7 +491,11 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
     try {
       const event = await load(req.params.id, res);
       if (!event) return;
-      let edition = event.editionId ? await deps.store.getEdition(event.editionId) : null;
+      let edition: EditionHeader | null = event.editionId
+        ? deps.store.getEditionHeader
+          ? await deps.store.getEditionHeader(event.editionId)
+          : await deps.store.getEdition(event.editionId)
+        : null;
       const body = (req.body ?? {}) as EventPatch & { import?: boolean };
       // `import: true` (list import, Sheets): an event not yet edited takes these values as what was first imported.
       const { event: patched, changes } = applyLinkedPatch(event, edition, body, deps.now(), { recapture: body.import === true });
@@ -503,7 +508,13 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
         const { seriesSlug: _old, ...rest } = patched;
         updated = seriesSlug ? { ...rest, seriesSlug } : rest;
       }
-      let stored = await saveEvent(updated);
+      let stored: LoggedEvent;
+      if (needsEntityRelink(event, updated)) {
+        stored = await saveEvent(updated);
+      } else {
+        await putEventUnlinked(deps.store, updated);
+        stored = updated;
+      }
       await recordOverrides(deps.store, stored, changes);
       // The series it had may now be used by no event (a part-typed name, or a changed one): remove that record, logged and undoable.
       if (body.series !== undefined && event.series && normalizeName(event.series) !== normalizeName(stored.series ?? '')) {
@@ -523,7 +534,7 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
         }
       }
       // The event is already saved; a failed shared write must not fail the save. The tick is retried on the next save.
-      if (edition && body.seen) {
+      if (edition && body.seen && stored.seen?.some((s) => s.from === 'you' && s.key)) {
         await recordWhoISawTicks(deps.store, edition, stored.seen ?? []).catch((err) => console.warn('member tick not recorded', err instanceof Error ? err.name : 'error'));
       }
       res.json({ event: resolveEvent(stored, edition) });

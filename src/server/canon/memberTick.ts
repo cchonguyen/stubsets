@@ -4,7 +4,7 @@
 // event id and no personal field. The change record carries the system actor and a fixed reason only.
 // One member's tick never verifies an act (autoVerify.ts: member_entry is not a usable source); two members' do, below.
 import type { LineupStore } from '../lineup/store/types';
-import type { EditionPerformance, Edition } from '../lineup/types';
+import type { EditionPerformance, Edition, EditionHeader } from '../lineup/types';
 import type { SeenAct } from '../events/types';
 import { AUTO_VERIFY_KEY, AUTO_VERIFY_PREVIOUS_KEY, GUEST_CHANGE_KEY, MEMBER_TICK_KEY, writeEdition, type GuestChange } from './editions';
 
@@ -59,11 +59,16 @@ export async function recordMemberTick(store: LineupStore, input: MemberTickInpu
 // Who I Saw on a linked event: each act you saw (not a lineup-sourced act) that the edition does not list yet
 // becomes a candidate. Acts already listed are left alone, so a tick never changes an existing act's status.
 // Sequential writes keep the edition's change log in order. Returns the keys it added.
-export async function recordWhoISawTicks(store: LineupStore, edition: Edition, seen: SeenAct[]): Promise<string[]> {
-  const listed = new Set(edition.performances.map((p) => p.artistKey));
+export async function recordWhoISawTicks(store: LineupStore, edition: Edition | EditionHeader, seen: SeenAct[]): Promise<string[]> {
+  const customSeen = seen.filter((s) => s.from === 'you' && s.key);
+  if (customSeen.length === 0) return [];
+  const listed =
+    'performances' in edition && Array.isArray(edition.performances)
+      ? new Set(edition.performances.map((p) => p.artistKey))
+      : new Set((await store.listEditionArtistRefs({ editionIds: [edition.id] })).map((r) => r.artistKey));
   const added: string[] = [];
-  for (const s of seen) {
-    if (s.from !== 'you' || !s.key || listed.has(s.key)) continue;
+  for (const s of customSeen) {
+    if (listed.has(s.key)) continue;
     const r = await recordMemberTick(store, {
       editionId: edition.id,
       artistKey: s.key,

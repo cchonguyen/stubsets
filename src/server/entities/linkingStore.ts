@@ -11,8 +11,47 @@ const LINKED = Symbol('entity links');
 // putEvents for the first backfill: new venues are not put in a city by one
 // event, since their events may disagree (backfillVenuePlaces decides).
 const BACKFILL_PUT = Symbol('backfill put');
+// Direct putEvent when no entity-linked fields changed (avoids 4-table entity scan per save).
+const UNLINKED_PUT = Symbol('unlinked put');
 
 export const isLinking = (store: LineupStore): boolean => Boolean((store as any)[LINKED]);
+
+const cleanOpt = (v: string | null | undefined): string => (v ?? '').trim();
+
+/**
+ * True when an event update changed any entity-linked field (venue, city, region,
+ * country, series, companions) or left any seen act/guest without a linked artistId.
+ */
+export function needsEntityRelink(before: LoggedEvent, after: LoggedEvent): boolean {
+  if (
+    cleanOpt(before.venue) !== cleanOpt(after.venue) ||
+    cleanOpt(before.city) !== cleanOpt(after.city) ||
+    cleanOpt(before.region) !== cleanOpt(after.region) ||
+    cleanOpt(before.country) !== cleanOpt(after.country) ||
+    cleanOpt(before.series) !== cleanOpt(after.series)
+  ) {
+    return true;
+  }
+  const bComp = before.companions ?? [];
+  const aComp = after.companions ?? [];
+  if (bComp.length !== aComp.length || bComp.some((c, i) => c !== aComp[i])) return true;
+  const beforeSeenByKey = new Map((before.seen ?? []).map((s) => [`${s.key}\u0000${s.name}`, s]));
+  for (const act of after.seen ?? []) {
+    if (!act.artistId) return true;
+    const prev = beforeSeenByKey.get(`${act.key}\u0000${act.name}`);
+    if (!prev || prev.artistId !== act.artistId) return true;
+    for (const g of act.guests ?? []) {
+      if (!g.artistId) return true;
+    }
+  }
+  return false;
+}
+
+export async function putEventUnlinked(store: LineupStore, event: LoggedEvent): Promise<void> {
+  const direct = (store as any)[UNLINKED_PUT] as ((ev: LoggedEvent) => Promise<void>) | undefined;
+  if (direct) return direct(event);
+  await store.putEvent(event);
+}
 
 // The store with dual-write (0014): every event save points the event's
 // names at records first, adding records for names not seen before, so all
@@ -70,6 +109,7 @@ export function withEntityLinks(store: LineupStore): LineupStore {
       // (user_entities), as the single-owner app does into the shared ones.
       if (prop === 'forUser' && target.forUser) return (scope: UserScope) => withEntityLinks(target.forUser!(scope));
       if (prop === BACKFILL_PUT) return async (events: LoggedEvent[]) => target.putEvents(await link(events, false));
+      if (prop === UNLINKED_PUT) return async (event: LoggedEvent) => target.putEvents([event]);
       if (prop === 'putEvent') return async (event: LoggedEvent) => target.putEvents(await link([event]));
       if (prop === 'putEvents') return async (events: LoggedEvent[]) => target.putEvents(await link(events));
       const value = Reflect.get(target, prop, receiver);
