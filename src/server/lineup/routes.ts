@@ -430,11 +430,14 @@ export function lineupRouter(deps: PipelineDeps, runner: JobRunner): Router {
     try {
       const q = typeof req.query.q === 'string' ? req.query.q : '';
       if (!isEditionSuggestQuery(q)) return res.json({ editions: [] });
-      const live = await deps.store.listEvents();
-      const excludeIds = [...new Set(live.map((e) => e.editionId).filter((id): id is string => Boolean(id)))];
+      const live = deps.store.listLoggedEditionWeekends
+        ? await deps.store.listLoggedEditionWeekends()
+        : (await deps.store.listEvents())
+            .filter((e) => Boolean(e.editionId))
+            .map((e) => ({ editionId: e.editionId!, weekend: e.weekend ?? null }));
+      const excludeIds = [...new Set(live.map((e) => e.editionId))];
       const loggedWeekendsByEdition: Record<string, Array<number | null>> = {};
       for (const e of live) {
-        if (!e.editionId) continue;
         (loggedWeekendsByEdition[e.editionId] ??= []).push(e.weekend ?? null);
       }
       const editions = await deps.store.suggestEditions(q, { excludeIds, limit: 5, loggedWeekendsByEdition });

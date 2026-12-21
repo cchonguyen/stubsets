@@ -214,11 +214,23 @@ const pairId = (a: string, b: string): string => (a < b ? `${a}\u0000${b}` : `${
 
 // Plans the lineup links from the shared data. Writes nothing.
 async function planLineupLinks(store: LineupStore): Promise<{ preview: LineupLinksPreview; after: GenreVocabWriteRow[] }> {
-  const [vocab, rows, map, editions] = await Promise.all([
+  const [vocab, rows, map, perfs] = await Promise.all([
     store.getGenreVocabulary(),
     store.listArtistGenres(),
     store.getSetting<GenreMapEntry[]>(GENRE_MAP_SETTING),
-    store.listEditions(LINEUP_EDITIONS_LIMIT),
+    typeof store.listPerformanceBills === 'function'
+      ? store.listPerformanceBills()
+      : store.listEditions(LINEUP_EDITIONS_LIMIT).then((editions) =>
+          editions.flatMap((e) =>
+            (e.performances ?? []).map((p) => ({
+              editionId: e.id,
+              artistKey: p.artistKey,
+              stages: p.stages ?? [],
+              status: p.status,
+              slotId: p.slotId,
+            })),
+          ),
+        ),
   ]);
   const genreMap = map ?? [];
   const byKey = new Map(vocab.genres.map((g) => [g.key, g]));
@@ -248,10 +260,7 @@ async function planLineupLinks(store: LineupStore): Promise<{ preview: LineupLin
     }
   }
 
-  const perfs: CooccurPerformance[] = editions.flatMap((e) =>
-    (e.performances ?? []).map((p) => ({ editionId: e.id, artistKey: p.artistKey, stages: p.stages ?? [], status: p.status, slotId: p.slotId })),
-  );
-  const result = lineupCooccur(billsFrom(perfs), genresOf, { curated: skip });
+  const result = lineupCooccur(billsFrom(perfs as CooccurPerformance[]), genresOf, { curated: skip });
   // Only links whose both genres are genre rows in the vocabulary are kept.
   const links = result.links.filter((l) => isGenre(l.source) && isGenre(l.target));
 

@@ -1738,6 +1738,87 @@ export class SupabaseLineupStore implements LineupStore {
     return out;
   }
 
+  async listArtistNames(): Promise<Array<{ key: string; name: string }>> {
+    const out: Array<{ key: string; name: string }> = [];
+    for (let from = 0; ; from += 1000) {
+      const rows = this.check(
+        await this.db.from('canonical_artists').select('key, name').order('key').range(from, from + 999),
+        'listArtistNames',
+      );
+      for (const r of (rows ?? []) as Array<{ key: string; name: string }>) out.push({ key: r.key, name: r.name });
+      if (!rows || rows.length < 1000) break;
+    }
+    return out;
+  }
+
+  async listLoggedEditionWeekends(): Promise<Array<{ editionId: string; weekend: number | null }>> {
+    const out: Array<{ editionId: string; weekend: number | null }> = [];
+    for (let from = 0; ; from += 1000) {
+      const rows = this.check(
+        await this.mine(
+          this.own('logged_events')
+            .select('edition_id, weekend')
+            .is('deleted_at', null)
+            .not('edition_id', 'is', null)
+            .order('id')
+            .range(from, from + 999),
+        ),
+        'listLoggedEditionWeekends',
+      );
+      for (const r of (rows ?? []) as Array<{ edition_id: string; weekend: number | null }>) {
+        if (r.edition_id) out.push({ editionId: r.edition_id, weekend: r.weekend ?? null });
+      }
+      if (!rows || rows.length < 1000) break;
+    }
+    return out;
+  }
+
+  async listPerformanceBills(): Promise<Array<{ editionId: string; artistKey: string; stages: string[]; status?: string; slotId?: string }>> {
+    const out: Array<{ editionId: string; artistKey: string; stages: string[]; status?: string; slotId?: string }> = [];
+    for (let from = 0; ; from += 1000) {
+      const rows = this.check(
+        await this.db
+          .from('performances')
+          .select('edition_id, artist_key, stages, status, slot_id')
+          .order('edition_id')
+          .order('artist_key')
+          .range(from, from + 999),
+        'listPerformanceBills',
+      );
+      for (const r of (rows ?? []) as any[]) {
+        out.push({
+          editionId: r.edition_id,
+          artistKey: r.artist_key,
+          stages: Array.isArray(r.stages) ? r.stages : [],
+          ...(r.status ? { status: r.status } : {}),
+          ...(r.slot_id ? { slotId: r.slot_id } : {}),
+        });
+      }
+      if (!rows || rows.length < 1000) break;
+    }
+    return out;
+  }
+
+  async countOpenReviewItems(): Promise<number> {
+    const { count, error } = await this.db.from('review_queue').select('id', { count: 'exact', head: true }).eq('status', 'open');
+    if (error) throw dbError(error, `Supabase countOpenReviewItems failed: ${error.message}`);
+    return count ?? 0;
+  }
+
+  async countNeedsReviewCanonicalJobs(): Promise<number> {
+    const { count, error } = await this.mine(
+      this.own('lookup_jobs').select('id', { count: 'exact', head: true }).is('event_id', null).eq('status', 'needs_review'),
+    );
+    if (error) throw dbError(error, `Supabase countNeedsReviewCanonicalJobs failed: ${error.message}`);
+    return count ?? 0;
+  }
+
+  async countArtistIdCollisions(): Promise<number> {
+    const { count, error } = await this.db.from('artist_id_collisions').select('artist_key', { count: 'exact', head: true });
+    if (error) throw dbError(error, `Supabase countArtistIdCollisions failed: ${error.message}`);
+    return count ?? 0;
+  }
+
   async listArtistIdCollisions(): Promise<[string, string][]> {
     const rows = this.check(await this.db.from('artist_id_collisions').select('artist_key, other_key'), 'listArtistIdCollisions');
     return ((rows ?? []) as any[]).map((r) => [r.artist_key, r.other_key]);
