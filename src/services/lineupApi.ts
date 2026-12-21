@@ -1047,6 +1047,13 @@ export const canonicalApi = {
   formatFillPlan: () => request<import('../server/events/formatFill').FormatFillPlan>('/api/manage/canonical/format-fill'),
   formatFillApply: (editionIds: string[]) =>
     request<import('../server/events/formatFill').FormatFillResult>('/api/manage/canonical/format-fill', post({ editionIds })),
+  venueFormatFor: (name: string) =>
+    request<{ venues: import('../server/lineup/types').CanonicalVenue[] }>(`/api/manage/canonical/venue-format?${new URLSearchParams({ name }).toString()}`),
+  setVenueFormat: (venueId: string, patch: { defaultFormat?: string | null; setting?: import('../shared/formats').Setting | null }) =>
+    request<{ venue: import('../server/lineup/types').CanonicalVenue }>('/api/manage/canonical/venue-format', post({ venueId, ...patch })),
+  venueFormatSeedPlan: () => request<import('../server/canon/venueFormatSeed').VenueFormatSeedPlan>('/api/manage/canonical/venue-format-seed'),
+  venueFormatSeedApply: (body: { venueIds?: string[]; cleanupStandaloneSettingLabels?: boolean }) =>
+    request<import('../server/canon/venueFormatSeed').VenueFormatSeedResult>('/api/manage/canonical/venue-format-seed', post(body)),
   venueFillApply: (body: { editionIds?: string[]; picks?: Array<{ editionId: string; location: VenueLocation }> }) =>
     request<VenueFillResult>('/api/manage/canonical/venue-fill', post(body)),
   venueMergePlan: () => request<{ groups: import('../server/canon/venueMerge').VenueGroup[] }>('/api/manage/canonical/venue-merges'),

@@ -1050,6 +1050,69 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
+  // Shared venue default Format and Setting (0086, docs/specs/format-and-badges.md).
+  router.get('/manage/canonical/venue-format', ownerOnly as any, async (req, res) => {
+    try {
+      const name = typeof req.query.name === 'string' ? req.query.name.trim() : '';
+      if (!name) return res.status(400).json({ error: 'name is required.' });
+      const venues = await store.listVenuesByAlias(normalizeName(name));
+      res.json({ venues });
+    } catch (err) {
+      logServerError('entitiesRouter', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/manage/canonical/venue-format', ownerOnly as any, async (req, res) => {
+    try {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const venueId = typeof b.venueId === 'string' ? b.venueId.trim() : '';
+      if (!venueId) return res.status(400).json({ error: 'venueId is required.' });
+      const { isFormatKey } = await import('../../shared/formats');
+      const SETTINGS = new Set(['indoor', 'outdoor', 'rooftop', 'water']);
+      const patch: { defaultFormat?: string | null; setting?: 'indoor' | 'outdoor' | 'rooftop' | 'water' | null } = {};
+      if ('defaultFormat' in b) {
+        if (b.defaultFormat === null || b.defaultFormat === '') patch.defaultFormat = null;
+        else if (typeof b.defaultFormat === 'string' && isFormatKey(b.defaultFormat)) patch.defaultFormat = b.defaultFormat;
+        else return res.status(400).json({ error: 'That is not a Format on the list.' });
+      }
+      if ('setting' in b) {
+        if (b.setting === null || b.setting === '') patch.setting = null;
+        else if (typeof b.setting === 'string' && SETTINGS.has(b.setting)) patch.setting = b.setting as 'indoor' | 'outdoor' | 'rooftop' | 'water';
+        else return res.status(400).json({ error: 'That is not a valid Setting.' });
+      }
+      if (!store.updateVenueFormat) return res.status(501).json({ error: 'Venue format update is not supported by this store.' });
+      const venue = await store.updateVenueFormat(venueId, patch);
+      if (!venue) return res.status(404).json({ error: 'That venue was not found.' });
+      res.json({ venue });
+    } catch (err) {
+      logServerError('entitiesRouter', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.get('/manage/canonical/venue-format-seed', ownerOnly as any, async (_req, res) => {
+    try {
+      const { planVenueFormatSeed } = await import('../canon/venueFormatSeed');
+      res.json(await planVenueFormatSeed(store));
+    } catch (err) {
+      logServerError('entitiesRouter', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/manage/canonical/venue-format-seed', ownerOnly as any, async (req, res) => {
+    try {
+      const { applyVenueFormatSeed } = await import('../canon/venueFormatSeed');
+      const b = (req.body ?? {}) as { venueIds?: unknown; cleanupStandaloneSettingLabels?: unknown };
+      const venueIds = Array.isArray(b.venueIds) ? b.venueIds.filter((x): x is string => typeof x === 'string') : undefined;
+      res.json(await applyVenueFormatSeed(store, { venueIds, cleanupStandaloneSettingLabels: Boolean(b.cleanupStandaloneSettingLabels) }));
+    } catch (err) {
+      logServerError('entitiesRouter', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
   // Bulk fill of editions' empty city, state and country from their own "City, ST" text and their venue's one known
   // location (docs/specs/venue-location-fill.md). Preview, then apply; each write is logged and can be undone.
   router.get('/manage/canonical/venue-fill', ownerOnly as any, async (_req, res) => {
