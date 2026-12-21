@@ -1682,16 +1682,32 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
     if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
     flashTimer.current = window.setTimeout(() => setFlashing([]), 1000);
   };
+  const SEEN_DEBOUNCE_MS = 700;
+  const [optimisticSeen, setOptimisticSeen] = useState<LoggedEvent['seen'] | null>(null);
+  const pendingSeenRef = useRef<EventPatch['seen'] | null>(null);
+  const seenTimerRef = useRef<number | null>(null);
+  const shownSeen = optimisticSeen ?? event.seen;
+  useEffect(() => {
+    setOptimisticSeen(null);
+    pendingSeenRef.current = null;
+    if (seenTimerRef.current !== null) {
+      window.clearTimeout(seenTimerRef.current);
+      seenTimerRef.current = null;
+    }
+  }, [event.id]);
+
   const sendPatch = (patch: EventPatch): Promise<boolean> => {
     update(beginSave);
     const sent = eventsApi.update(event.id, patch).then(
       (updated) => {
         onChange(updated);
+        if (patch.seen !== undefined && pendingSeenRef.current === null) setOptimisticSeen(null);
         update((t) => succeedSave(t, Date.now()));
         flash(Object.keys(patch));
         return true;
       },
       () => {
+        if (patch.seen !== undefined && pendingSeenRef.current === null) setOptimisticSeen(null);
         update((t) => failSave(t, patch));
         return false;
       },
@@ -1700,7 +1716,61 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
     void sent.finally(() => pendingSaves.current.delete(sent));
     return sent;
   };
-  const save = (patch: EventPatch) => sendPatch(patch);
+  const flushSeen = (): Promise<boolean> => {
+    if (seenTimerRef.current !== null) {
+      window.clearTimeout(seenTimerRef.current);
+      seenTimerRef.current = null;
+    }
+    const next = pendingSeenRef.current;
+    if (next === null) return Promise.resolve(true);
+    pendingSeenRef.current = null;
+    return sendPatch({ seen: next });
+  };
+  const flushSeenRef = useRef(flushSeen);
+  flushSeenRef.current = flushSeen;
+  useEffect(() => () => {
+    void flushSeenRef.current();
+  }, []);
+  const save = (patch: EventPatch): Promise<boolean> => {
+    const keys = Object.keys(patch);
+    if (keys.length === 1 && patch.seen !== undefined) {
+      const existingByName = new Map(shownSeen.map((s) => [s.name.trim().toLowerCase(), s]));
+      const nextOptimistic: LoggedEvent['seen'] = patch.seen.map((item) => {
+        const prev = existingByName.get(item.name.trim().toLowerCase());
+        return {
+          ...(prev ?? {}),
+          key: prev?.key || item.name.trim().toLowerCase(),
+          name: item.name,
+          from: item.from ?? prev?.from ?? 'you',
+          ...(item.role ? { role: item.role } : {}),
+          ...(item.roleFrom ? { roleFrom: item.roleFrom } : {}),
+          ...(item.alias ? { alias: item.alias } : {}),
+          ...(item.b2b?.length ? { b2b: item.b2b } : {}),
+          ...(item.set ? { set: item.set } : {}),
+          ...(item.favourite ? { favourite: true } : {}),
+          ...(item.slotId ? { slotId: item.slotId } : {}),
+          ...(item.guests?.length
+            ? {
+                guests: item.guests.map((g) => ({
+                  key: g.name.trim().toLowerCase(),
+                  name: g.name,
+                  from: g.from ?? 'you',
+                })),
+              }
+            : {}),
+        };
+      });
+      setOptimisticSeen(nextOptimistic);
+      pendingSeenRef.current = patch.seen;
+      if (seenTimerRef.current !== null) window.clearTimeout(seenTimerRef.current);
+      seenTimerRef.current = window.setTimeout(() => {
+        void flushSeenRef.current();
+      }, SEEN_DEBOUNCE_MS);
+      return Promise.resolve(true);
+    }
+    void flushSeen();
+    return sendPatch(patch);
+  };
   // Shared Format and house rules live on the linked edition, not the event (docs/specs/format-and-badges.md).
   const [formatBusy, setFormatBusy] = useState(false);
   const [formatNote, setFormatNote] = useState<string | null>(null);
@@ -1734,6 +1804,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
   // Closing first blurs the field being typed in, so its save starts and is waited for. A failed save keeps the detail open.
   const requestClose = async () => {
     (document.activeElement as HTMLElement | null)?.blur?.();
+    await flushSeen();
     await Promise.all([...pendingSaves.current]);
     if (trackRef.current.failed.length > 0) return;
     onClose();
@@ -1741,6 +1812,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
   // Moving to another event waits for saves in flight, as closing does, and stays here when one failed.
   const goTo = async (id: string) => {
     (document.activeElement as HTMLElement | null)?.blur?.();
+    await flushSeen();
     await Promise.all([...pendingSaves.current]);
     if (trackRef.current.failed.length > 0) return;
     onOpen(id);
@@ -2569,13 +2641,13 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
         <section id="who-you-saw" hidden={rightTab !== 'seen'} className={tabbedCard}>
           <div className="flex items-center justify-between gap-2">
             <h3 className={cardTitle}>
-              Who you saw{event.seen.length > 0 && <span className="font-normal text-text-muted"> · {event.seen.length}</span>}
+              Who you saw{shownSeen.length > 0 && <span className="font-normal text-text-muted"> · {shownSeen.length}</span>}
             </h3>
             <SectionHelp label="Who you saw">
               Each act is a row. Tap the row to set its billing, set type and B2B partners. Tap the heart to mark a favorite set. Acts you add here count as seen.
             </SectionHelp>
           </div>
-          <SeenActs seen={event.seen} sets={sets} sharedSets={sharedSets} sharedGuests={sharedGuests} onSharedSet={edition ? (a, v) => void writeSharedSet(a, v) : undefined} past={pastArtists} pastSets={pastSetsList} inferredBilling={inferredBilling} portraits={portraits} onChange={(seen) => save({ seen })} />
+          <SeenActs seen={shownSeen} sets={sets} sharedSets={sharedSets} sharedGuests={sharedGuests} onSharedSet={edition ? (a, v) => void writeSharedSet(a, v) : undefined} past={pastArtists} pastSets={pastSetsList} inferredBilling={inferredBilling} portraits={portraits} onChange={(seen) => save({ seen })} />
           <SeenGenres event={event} />
           {offered.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -2584,7 +2656,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
                 <button
                   key={s.key}
                   onClick={() =>
-                    save({ seen: [...toPatch(event.seen), { name: s.name, from: 'you', role: s.role, roleFrom: s.role ? 'you' : undefined }] })
+                    save({ seen: [...toPatch(shownSeen), { name: s.name, from: 'you', role: s.role, roleFrom: s.role ? 'you' : undefined }] })
                   }
                   title={
                     s.sourceType === 'user'
@@ -2613,9 +2685,9 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
               past={pastArtists}
               offered={offered}
               onAdd={(name, role) =>
-                event.seen.some((s) => s.name.trim().toLowerCase() === name.trim().toLowerCase())
+                shownSeen.some((s) => s.name.trim().toLowerCase() === name.trim().toLowerCase())
                   ? undefined
-                  : save({ seen: [...toPatch(event.seen), { name, from: 'you', role, roleFrom: role ? 'you' : undefined }] })
+                  : save({ seen: [...toPatch(shownSeen), { name, from: 'you', role, roleFrom: role ? 'you' : undefined }] })
               }
               onLookup={() => setLookupOpen(true)}
             />
@@ -2646,7 +2718,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
             <LineupTable
               key={event.id}
               lineupActs={lineupActs}
-              seen={event.seen}
+              seen={shownSeen}
               sets={sets}
               starts={starts}
               daysAttended={event.daysAttended}
