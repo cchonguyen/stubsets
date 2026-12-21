@@ -1260,16 +1260,20 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
           return [];
         }
       };
-      const [canonical, artistRefs, ownerNames, communityCounts, aliases, portraits] = await Promise.all([
+      const loadEditionCounts = async () =>
+        typeof store.verifiedArtistEditionCounts === 'function'
+          ? { editionCounts: await store.verifiedArtistEditionCounts() }
+          : { artistRefs: await store.listEditionArtistRefs({ verifiedOnly: true }) };
+      const [canonical, countsInput, ownerNames, communityCounts, aliases, portraits] = await Promise.all([
         store.listArtists(),
-        store.listEditionArtistRefs({ verifiedOnly: true }),
+        loadEditionCounts(),
         store.listSeenArtistNames(),
         store.communityCounts(),
         store.getAliases(),
         listPortraits(),
       ]);
       const portraitByKey = new Map(portraits.map((p) => [p.artistKey, p]));
-      const artists = withAkas(unifyArtists({ canonical, ownerNames, artistRefs, communityCounts }), aliases).map((a) => {
+      const artists = withAkas(unifyArtists({ canonical, ownerNames, ...countsInput, communityCounts }), aliases).map((a) => {
         const p = portraitByKey.get(a.key);
         if (!p) return a;
         return {

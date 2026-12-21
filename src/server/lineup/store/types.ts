@@ -434,6 +434,8 @@ export interface LineupStore {
     opts?: number | { limit?: number; startDate?: string; seriesSlug?: string; year?: number; status?: CanonicalEditionStatusFilter },
   ): Promise<EditionHeader[]>;
   listEditionArtistRefs(opts?: { editionIds?: string[]; artistKey?: string; verifiedOnly?: boolean }): Promise<EditionArtistRef[]>;
+  // Verified/confirmed performance counts per artist key (RPC when applied, else slim fallback).
+  verifiedArtistEditionCounts?(): Promise<Map<string, number>>;
   // Every shared act with a set note (docs/specs/special-set-types.md), with its first source quote. Few rows.
   listActSets?(): Promise<ActSetRow[]>;
   // The Global Archive: filters and counts the full catalog before returning
