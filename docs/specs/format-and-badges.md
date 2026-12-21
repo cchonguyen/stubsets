@@ -32,7 +32,11 @@ A separate optional multi-value edition field for facts that are not a Format: N
 
 ### Setting
 
-Indoor, Outdoor, Rooftop or On water, worked out at read time, never stored: from the Format when it implies one (club night: Indoor; rooftop: Rooftop; boat: On water; open-air, block party, pool party: Outdoor), otherwise from the venue's label group (Indoor or Outdoor) where the viewer has one. Empty otherwise.
+Indoor, Outdoor, Rooftop or On water, worked out at read time, never stored on the edition: from the Format when it implies one (club night: Indoor; rooftop: Rooftop; boat: On water; open-air, block party, pool party, amphitheatre, camping festival: Outdoor), otherwise from the linked canonical venue's shared `setting` (`canonical_venues.setting`, migration 0086). Empty otherwise.
+
+### Venue default Format (migration 0086)
+
+Shared canonical venues can hold an optional `default_format` and `setting` (edited in Manage > Venues or seeded once from Manage venue labels in Manage > Tools > Fill Formats). Linked editions with no Format inherit their venue's `default_format` live at read time (labelled "From venue"); an edition's own Format always wins.
 
 ### How Format gets filled (in order; first that applies wins; never over an owner or typed value)
 

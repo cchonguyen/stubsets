@@ -1,6 +1,8 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { ArrowLeft, GitMerge, Plus, Sparkles, Table2, X } from 'lucide-react';
-import { entitiesApi, collaborationsApi, genresApi, sharedVenueNamesOnce, type CollaborationItem, type GenresList, LoggedEvent } from '../services/lineupApi';
+import { canonicalApi, entitiesApi, collaborationsApi, genresApi, sharedVenueNamesOnce, type CollaborationItem, type GenresList, LoggedEvent } from '../services/lineupApi';
+import { FORMAT_GROUPS, FORMATS, SETTING_LABELS, type Setting } from '../shared/formats';
+import type { CanonicalVenue } from '../server/lineup/types';
 import { genresByArtist } from '../services/genres';
 import type { Entity, HistoryEntry, LinkRole } from '../server/entities/types';
 import { whenLabel } from '../services/format';
@@ -22,6 +24,105 @@ import { entityLabel, KINDS, ManageData } from './ManageView';
 import { RecordLink } from './manage/RecordLink';
 import { ArtistGenresEditor } from './ArtistGenresEditor';
 import { buildManageUrl, entityUrl, isModifiedClick } from '../services/manageNav';
+
+const SharedVenueFormat: React.FC<{ venueName: string }> = ({ venueName }) => {
+  const [venues, setVenues] = useState<CanonicalVenue[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    canonicalApi
+      .venueFormatFor(venueName)
+      .then((r) => {
+        if (live) setVenues(r.venues);
+      })
+      .catch(() => {
+        if (live) setVenues([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [venueName]);
+
+  if (!venues || venues.length === 0) return null;
+
+  const save = async (venueId: string, patch: { defaultFormat?: string | null; setting?: Setting | null }) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await canonicalApi.setVenueFormat(venueId, patch);
+      setVenues((prev) => prev?.map((v) => (v.id === venueId ? r.venue : v)) ?? null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save venue format.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <h3 className={sectionTitle}>Setting &amp; default Format</h3>
+      {error && <p role="alert" className="text-xs text-bad">{error}</p>}
+      {venues.map((v) => (
+        <div key={v.id} className="space-y-2 rounded-card border border-line bg-surface-2 p-2.5">
+          {venues.length > 1 && (
+            <p className="text-xs font-medium text-text">
+              {[v.name, v.city, v.region].filter(Boolean).join(', ')}
+            </p>
+          )}
+          <div className="space-y-1">
+            <span className="text-xs text-text-muted">Setting</span>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Venue setting">
+              {(['indoor', 'outdoor', 'rooftop', 'water'] as const).map((s) => {
+                const on = v.setting === s;
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    disabled={busy}
+                    onClick={() => void save(v.id, { setting: on ? null : s })}
+                    className={`rounded-full px-2.5 py-1 text-xs transition-colors disabled:opacity-50 ${
+                      on ? 'bg-accent-fill text-on-accent' : 'bg-surface-3 text-text hover:bg-neutral-soft'
+                    }`}
+                  >
+                    {SETTING_LABELS[s]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <label className="block space-y-1">
+            <span className="text-xs text-text-muted">Default Format</span>
+            <select
+              aria-label="Default Format"
+              disabled={busy}
+              value={v.defaultFormat ?? ''}
+              onChange={(e) => void save(v.id, { defaultFormat: e.target.value || null })}
+              className={control}
+            >
+              <option value="">None</option>
+              {FORMAT_GROUPS.map((g) => (
+                <optgroup key={g.key} label={g.label}>
+                  {FORMATS.filter((f) => f.group === g.key).map((f) => (
+                    <option key={f.key} value={f.key}>
+                      {f.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        </div>
+      ))}
+      <p className="text-xs text-text-muted">
+        Shows tied to this venue inherit its default Format and Setting unless the edition sets its own.
+      </p>
+    </div>
+  );
+};
 
 // One record in the Manage tab: its events, Rename everywhere, Merge into
 // another, AKAs, and its links (a venue's place, a series' hosts).
@@ -357,6 +458,8 @@ export const ManageEntry: React.FC<ManageEntryProps> = ({
           <Picker options={live('place')} placeholder={place ? 'Move to another place…' : 'Find the city…'} label="Pick a place" onPick={(p) => void link(p, 'in', true)} />
         </div>
       )}
+
+      {entity.kind === 'venue' && !isSampleMode() && <SharedVenueFormat venueName={entity.name} />}
 
       {(entity.kind === 'artist' || entity.kind === 'person' || entity.kind === 'series') && (
         <Insights entity={entity} data={data} events={events} allEvents={allEvents} busy={busy} onOpen={onOpen} onOpenEvent={onOpenEvent} link={link} />
