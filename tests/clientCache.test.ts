@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ClientApiCache, invalidatedPrefixesFor, persistentTtlFor, type StorageLike } from '../src/services/clientCache.ts';
+
+function memoryStorage(): StorageLike & { dump(): Record<string, string> } {
+  const map = new Map<string, string>();
+  return {
+    get length() {
+      return map.size;
+    },
+    key(index: number) {
+      return [...map.keys()][index] ?? null;
+    },
+    getItem(key: string) {
+      return map.get(key) ?? null;
+    },
+    setItem(key: string, value: string) {
+      map.set(key, value);
+    },
+    removeItem(key: string) {
+      map.delete(key);
+    },
+    dump() {
+      return Object.fromEntries(map.entries());
+    },
+  };
+}
+
+test('ClientApiCache persists read-heavy endpoints across reloads within TTL and expires afterwards', () => {
+  const storage = memoryStorage();
+  let t = 1_000_000;
+  const cache1 = new ClientApiCache(() => storage, () => t);
+  cache1.setUserScope('member:alice@example.com');
+  cache1.set('/api/events', { events: [{ id: 'ev-1', companions: [], personIds: ['p-enc-1'] }] }, 15_000);
+
+  // Simulate full page reload with a brand-new in-memory ClientApiCache instance.
+  const cache2 = new ClientApiCache(() => storage, () => t + 5 * 60_000);
+  cache2.setUserScope('member:alice@example.com');
+  assert.deepEqual(cache2.get('/api/events'), { events: [{ id: 'ev-1', companions: [], personIds: ['p-enc-1'] }] });
+
+  // After the 15-min persistent TTL expires, it returns undefined and removes the stale key.
+  t += 16 * 60_000;
+  const cache3 = new ClientApiCache(() => storage, () => t);
+  cache3.setUserScope('member:alice@example.com');
+  assert.equal(cache3.get('/api/events'), undefined);
+  assert.equal(storage.length, 0);
+});
+
+test('ClientApiCache enforces strict user isolation and never persists when scope is null', () => {
+  const storage = memoryStorage();
+  const cache = new ClientApiCache(() => storage, () => 1_000_000);
+
+  // Unauthenticated / sample mode (null scope): never writes to persistent storage.
+  cache.set('/api/events', { events: ['sample'] }, 15_000);
+  assert.equal(storage.length, 0);
+
+  // Alice signs in and caches events.
+  cache.setUserScope('member:alice@example.com');
+  cache.set('/api/events', { events: ['alice-event'] }, 15_000);
+  assert.equal(storage.length, 1);
+
+  // Bob signs in on the same browser: Alice's persisted entries are wiped immediately.
+  cache.setUserScope('member:bob@example.com');
+  assert.equal(storage.length, 0);
+  assert.equal(cache.get('/api/events'), undefined);
+});
+
+test('ClientApiCache never persists /api/me, /api/vault, or polling routes', () => {
+  assert.equal(persistentTtlFor('/api/me'), 0);
+  assert.equal(persistentTtlFor('/api/vault'), 0);
+  assert.equal(persistentTtlFor('/api/events/poll?ids=1'), 0);
+  assert.equal(persistentTtlFor('/api/events/1/poll'), 0);
+  assert.ok(persistentTtlFor('/api/events') >= 10 * 60_000);
+  assert.ok(persistentTtlFor('/api/artist-genres') >= 15 * 60_000);
+  assert.ok(persistentTtlFor('/api/portraits?editionId=ed-1') >= 20 * 60_000);
+});
+
+test('ClientApiCache targeted mutation invalidation preserves unrelated cached routes', () => {
+  const storage = memoryStorage();
+  const cache = new ClientApiCache(() => storage, () => 1_000_000);
+  cache.setUserScope('member:alice@example.com');
+  cache.set('/api/events', { events: [1] }, 15_000);
+  cache.set('/api/artist-genres', { genres: [2] }, 60_000);
+  cache.set('/api/me/prefs', { tips: {} }, 60_000);
+  cache.set('/api/manage/canonical/artists', { artists: [3] }, 60_000);
+
+  // Editing an event invalidates /api/events but keeps /api/artist-genres, /api/me/prefs, and /api/manage/canonical/artists warm.
+  cache.invalidate(invalidatedPrefixesFor('/api/events/ev-1'));
+  assert.equal(cache.get('/api/events'), undefined);
+  assert.deepEqual(cache.get('/api/artist-genres'), { genres: [2] });
+  assert.deepEqual(cache.get('/api/me/prefs'), { tips: {} });
+  assert.deepEqual(cache.get('/api/manage/canonical/artists'), { artists: [3] });
+
+  // Updating a portrait invalidates /api/portraits but keeps /api/manage/canonical/artists warm.
+  cache.set('/api/portraits?editionId=ed-1', { portraits: {} }, 60_000);
+  cache.invalidate(invalidatedPrefixesFor('/api/manage/canonical/artists/daft%20punk/portrait/refetch'));
+  assert.equal(cache.get('/api/portraits?editionId=ed-1'), undefined);
+  assert.deepEqual(cache.get('/api/manage/canonical/artists'), { artists: [3] });
+});

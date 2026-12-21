@@ -4,7 +4,7 @@ import { SampleGateProvider } from './components/SampleGate';
 import { Button } from './components/ui/Button';
 import { PosterHeading } from './components/ui/PosterHeading';
 import { PostIt } from './components/ui/PostIt';
-import { meApi } from './services/lineupApi';
+import { meApi, setApiCacheUserScope } from './services/lineupApi';
 import { activateSample, startMode, type Start } from './services/sampleMode';
 import { nextQuotaResetLabels } from './shared/quotaReset';
 
@@ -64,12 +64,18 @@ export function Boot() {
     startMode(path, () => meApi.get())
       .then(async (start) => {
         if (start.kind === 'error') {
+          setApiCacheUserScope(null);
           if (start.code === 'db_quota_exceeded') writeCachedQuotaNotice(start.message);
           if (live) setBoot({ phase: 'error', message: start.message, code: start.code });
           return;
         }
         clearCachedQuotaNotice();
-        if (start.kind === 'sample') await activateSample(start);
+        if (start.kind === 'member') {
+          setApiCacheUserScope(start.me.email ? `member:${start.me.email}` : `role:${start.me.role}`);
+        } else {
+          setApiCacheUserScope(null);
+          await activateSample(start);
+        }
         if (live) setBoot({ phase: 'ready', start });
       })
       .catch((err: unknown) => {
