@@ -56,6 +56,7 @@ test('P0.1: GET /api/canon/lineup-offers uses batched getEditions once for 60 ID
 
     let getEditionCalls = 0;
     let getEditionsCalls = 0;
+    let getEditionHeadersCalls = 0;
     const spyStore = Object.assign(Object.create(store), {
       getEdition: async (id: string) => {
         getEditionCalls++;
@@ -65,6 +66,10 @@ test('P0.1: GET /api/canon/lineup-offers uses batched getEditions once for 60 ID
         getEditionsCalls++;
         return store.getEditions(list);
       },
+      getEditionHeaders: async (list: string[]) => {
+        getEditionHeadersCalls++;
+        return store.getEditionHeaders(list);
+      },
     }) as FileLineupStore;
 
     const app = express();
@@ -73,7 +78,8 @@ test('P0.1: GET /api/canon/lineup-offers uses batched getEditions once for 60 ID
 
     const res = await dispatch(app, { method: 'GET', url: `/api/canon/lineup-offers?editionIds=${ids.join(',')}` });
     assert.equal(res.status, 200);
-    assert.equal(getEditionsCalls, 1, 'should batch via getEditions');
+    assert.equal(getEditionHeadersCalls, 1, 'should batch via slim getEditionHeaders');
+    assert.equal(getEditionsCalls, 0, 'must not fetch full performances via getEditions');
     assert.equal(getEditionCalls, 0, 'must not do N+1 getEdition calls');
     assert.deepEqual(res.json().offers, [{ editionId: 'ed-0', artistKey: 'tsha', artistName: 'Tsha' }]);
   });

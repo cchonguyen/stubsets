@@ -422,12 +422,21 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     try {
       const ids = [...new Set(String(req.query?.editionIds ?? '').split(',').map((id) => id.trim()).filter(Boolean))].slice(0, 500);
       if (!ids.length) return res.json({ offers: [] });
-      const [editions, artists, blocked] = await Promise.all([
-        store.getEditions(ids),
-        store.listArtists(),
+      const [headers, refs, catalog, blocked] = await Promise.all([
+        store.getEditionHeaders(ids),
+        store.listEditionArtistRefs({ editionIds: ids }),
+        typeof store.listArtistNames === 'function'
+          ? store.listArtistNames()
+          : store.listArtists().then((list) => list.map((a) => ({ key: a.key, name: a.name }))),
         namedPlaceRemainders(store),
       ]);
-      const catalog = artists.map((a) => ({ key: a.key, name: a.name }));
+      const refsByEdition = new Map<string, Array<{ artistKey: string }>>();
+      for (const r of refs) {
+        const list = refsByEdition.get(r.editionId);
+        if (list) list.push({ artistKey: r.artistKey });
+        else refsByEdition.set(r.editionId, [{ artistKey: r.artistKey }]);
+      }
+      const editions = headers.map((h) => ({ id: h.id, name: h.name, performances: refsByEdition.get(h.id) ?? [] }));
       res.json({ offers: offersForEditions(editions, catalog, blocked) });
     } catch (err) {
       logServerError('entitiesRouter', err);
@@ -781,6 +790,33 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     if (failed) return res.status(409).json({ error: failed.reason, report });
     res.json({ report });
   };
+  // Lightweight Manage "Needs you" badge counts (head-only SQL counts; never downloads full artist/portrait/entity tables).
+  router.get(
+    '/manage/needs-you',
+    ownerOnly as any,
+    async (_req, res) => {
+      try {
+        const [inbox, lookups, sameArtist] = await Promise.all([
+          typeof store.countOpenReviewItems === 'function'
+            ? store.countOpenReviewItems()
+            : store.listReviewItems({ status: 'open' }).then((r) => r.length),
+          typeof store.countNeedsReviewCanonicalJobs === 'function'
+            ? store.countNeedsReviewCanonicalJobs()
+            : (store.listCanonicalJobs ? store.listCanonicalJobs(200) : store.listJobs(200)).then(
+                (jobs) => jobs.filter((j) => !j.eventId && j.status === 'needs_review').length,
+              ),
+          typeof store.countArtistIdCollisions === 'function'
+            ? store.countArtistIdCollisions()
+            : store.listArtistIdCollisions().then((r) => r.length),
+        ]);
+        const health = 0;
+        res.json({ inbox, lookups, sameArtist, health, total: inbox + lookups + sameArtist + health });
+      } catch (err) {
+        logServerError('entitiesRouter', err);
+        res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+      }
+    },
+  );
   router.get('/manage/canonical/same-artist', ownerOnly as any, async (_req, res) => {
     try {
       const [artists, notSame, idCollisions, portraits] = await Promise.all([

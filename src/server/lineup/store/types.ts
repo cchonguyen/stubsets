@@ -436,6 +436,16 @@ export interface LineupStore {
   listEditionArtistRefs(opts?: { editionIds?: string[]; artistKey?: string; verifiedOnly?: boolean }): Promise<EditionArtistRef[]>;
   // Verified/confirmed performance counts per artist key (RPC when applied, else slim fallback).
   verifiedArtistEditionCounts?(): Promise<Map<string, number>>;
+  // Slim logged_events projection (edition_id, weekend) for /api/editions/suggest exclusion.
+  listLoggedEditionWeekends?(): Promise<Array<{ editionId: string; weekend: number | null }>>;
+  // Slim canonical_artists projection (key, name) for catalog name matching.
+  listArtistNames?(): Promise<Array<{ key: string; name: string }>>;
+  // Slim performances projection (no sources JSONB) for lineup co-occurrence calculation.
+  listPerformanceBills?(): Promise<Array<{ editionId: string; artistKey: string; stages: string[]; status?: string; slotId?: string }>>;
+  // Head-only count helpers for the Manage "Needs you" badge (0 row bytes transferred).
+  countOpenReviewItems?(): Promise<number>;
+  countNeedsReviewCanonicalJobs?(): Promise<number>;
+  countArtistIdCollisions?(): Promise<number>;
   // Every shared act with a set note (docs/specs/special-set-types.md), with its first source quote. Few rows.
   listActSets?(): Promise<ActSetRow[]>;
   // The Global Archive: filters and counts the full catalog before returning
