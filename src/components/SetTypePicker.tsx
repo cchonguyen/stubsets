@@ -20,9 +20,9 @@ export function SetPill({ set, quote }: { set?: string | null; quote?: string })
 }
 
 const GROUPS: Array<{ group: SetGroup; title: string }> = [
-  { group: 'played', title: 'How it was played' },
   { group: 'when', title: 'When' },
   { group: 'what', title: "What was played" },
+  { group: 'played', title: 'How it was played' },
 ];
 
 const chip = (on: boolean) =>
