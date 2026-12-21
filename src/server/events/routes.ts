@@ -370,13 +370,21 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
     }
   });
 
-  // Lightweight poll for a single event's job and research status.
+  // Lightweight poll for a single event's job and research status (never selects candidate JSONB).
   router.get('/events/:id/poll', async (req, res) => {
     try {
       const event = await deps.store.getEvent(req.params.id);
       if (!event) return res.status(404).json({ error: 'Event not found.' });
-      const job = event.lineupJobId ? await deps.store.getJob(event.lineupJobId) : null;
-      if (job && !job.eventId) job.eventId = event.id;
+      let job: unknown = null;
+      if (event.lineupJobId) {
+        if (deps.store.getJobSummaries) {
+          const summaries = await deps.store.getJobSummaries([event.lineupJobId]);
+          job = summaries[0] ?? null;
+        } else {
+          job = await deps.store.getJob(event.lineupJobId);
+        }
+      }
+      if (job && !(job as { eventId?: string }).eventId) (job as { eventId?: string }).eventId = event.id;
       res.json({ job, detailsStatus: event.details?.status });
     } catch (err) {
       fail(res, err);

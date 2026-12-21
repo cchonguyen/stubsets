@@ -2011,12 +2011,22 @@ const ArchiveLookups: React.FC<{ onEventsChanged?: () => void; artistNames?: str
     void loadLookups();
   }, [loadLookups]);
 
-  // While any lookup is queued, running or waiting for quota, the list checks again every 20 seconds.
+  // While any lookup is queued, running or waiting for quota, the list checks again every 20 seconds (paused while tab is hidden).
   const anyActive = (lookups ?? []).some(isActive);
   useEffect(() => {
     if (!anyActive) return;
-    const timer = window.setInterval(() => void loadLookups(), 20_000);
-    return () => window.clearInterval(timer);
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void loadLookups();
+    }, 20_000);
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) void loadLookups();
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [anyActive, loadLookups]);
 
   const ingest = async () => {

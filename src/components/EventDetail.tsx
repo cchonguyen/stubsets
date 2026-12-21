@@ -1618,10 +1618,11 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
     let timer: ReturnType<typeof setTimeout>;
 
     const poll = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       try {
         const res = await eventsApi.pollOne(event.id);
         if (!live) return;
-        setJob(res.job);
+        setJob((prev) => (res.job && prev && prev.id === res.job.id ? { ...prev, ...res.job } : res.job));
         const jobFinished = isJobActive && !isActive(res.job?.status);
         const detailsDone = isDetailsPending && res.detailsStatus !== 'pending';
         if (jobFinished || detailsDone) {
@@ -1631,15 +1632,22 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
       } catch {
         // Keep polling on transient error
       }
-      if (live) {
+      if (live && !(typeof document !== 'undefined' && document.hidden)) {
         timer = setTimeout(poll, 2000);
       }
     };
 
-    timer = setTimeout(poll, 2000);
+    const onVisibility = () => {
+      if (!live || typeof document === 'undefined' || document.hidden) return;
+      clearTimeout(timer);
+      void poll();
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
+    if (typeof document === 'undefined' || !document.hidden) timer = setTimeout(poll, 2000);
     return () => {
       live = false;
       clearTimeout(timer);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [event.id, event.details.status, job?.status, load]);
 
