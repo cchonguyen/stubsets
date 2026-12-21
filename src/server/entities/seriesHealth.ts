@@ -151,9 +151,32 @@ export async function seriesHealth(store: LineupStore): Promise<SeriesHealthIssu
   return findSeriesIssues({ series, editions, acts, events });
 }
 
-// The owner's tap: the issue is worked out again from live data and its steps run, logged and undoable.
+// The owner's tap: re-checks only the targeted issue from live data without running a full-catalog
+// performances scan, then applies its steps logged and undoable.
 export async function fixSeriesIssue(store: LineupStore, id: string, actor: string): Promise<CleanupResult[] | null> {
-  const issue = (await seriesHealth(store)).find((i) => i.id === id);
+  let issue: SeriesHealthIssue | undefined;
+  if (id.startsWith('not-built:')) {
+    const slug = id.slice('not-built:'.length);
+    const s = await store.getSeries(slug);
+    if (s) issue = findSeriesIssues({ series: [s], editions: [], acts: [], events: [] }).find((i) => i.id === id);
+  } else if (id.startsWith('no-brand:')) {
+    const slug = id.slice('no-brand:'.length);
+    const [s, editions, events] = await Promise.all([
+      store.getSeries(slug),
+      store.listEditionHeaders({ seriesSlug: slug, limit: 500 }),
+      store.listEvents(),
+    ]);
+    if (s) {
+      const editionIds = editions.map((e) => e.id);
+      const acts = editionIds.length ? await store.listEditionArtistRefs({ editionIds }) : [];
+      issue = findSeriesIssues({ series: [s], editions, acts, events }).find((i) => i.id === id);
+    }
+  } else if (id.startsWith('no-series:')) {
+    const [series, editions] = await Promise.all([store.listSeries({ limit: 500 }), store.listEditionHeaders({ limit: 5000 })]);
+    issue = findSeriesIssues({ series, editions, acts: [], events: [] }).find((i) => i.id === id);
+  } else {
+    issue = (await seriesHealth(store)).find((i) => i.id === id);
+  }
   if (!issue) return null;
   return runSeriesCleanup(store, issue.steps, { apply: true, actor, reason: `Series health: ${issue.offer}` });
 }

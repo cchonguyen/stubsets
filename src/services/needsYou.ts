@@ -1,6 +1,6 @@
-// Counts for the Manage "Needs you" tab. Each count comes from an existing owner list; the tab reads them
-// once when Manage opens. A list that fails to load counts as 0 (see loadNeedsYou).
-import { canonicalApi, entitiesApi, inboxApi } from './lineupApi';
+// Counts for the Manage "Needs you" tab. Uses the lightweight count endpoint so opening Manage
+// never downloads full canonical_artists, portraits, or entity tables just to read .length.
+import { canonicalApi } from './lineupApi';
 
 export interface NeedsYouCounts {
   inbox: number;
@@ -10,6 +10,7 @@ export interface NeedsYouCounts {
   total: number;
 }
 
+const ZERO: NeedsYouCounts = { inbox: 0, lookups: 0, sameArtist: 0, health: 0, total: 0 };
 const length = (list: unknown[] | null | undefined): number => (Array.isArray(list) ? list.length : 0);
 
 // Missing input counts as 0. Only lookups waiting for a look (status needs_review) count.
@@ -26,19 +27,10 @@ export function countNeedsYou(input: {
   return { inbox, lookups, sameArtist, health, total: inbox + lookups + sameArtist + health };
 }
 
-// Reads the four owner lists in parallel. A rejected request becomes null, which counts as 0.
 export async function loadNeedsYou(): Promise<NeedsYouCounts> {
-  const [inbox, lookups, sameArtist, health] = await Promise.allSettled([
-    inboxApi.review(),
-    canonicalApi.lookups(),
-    canonicalApi.sameArtistChecks().then((r) => r.checks),
-    entitiesApi.health(),
-  ]);
-  const ok = <T>(r: PromiseSettledResult<T>): T | null => (r.status === 'fulfilled' ? r.value : null);
-  return countNeedsYou({
-    inbox: ok(inbox),
-    lookups: ok(lookups),
-    sameArtist: ok(sameArtist),
-    health: ok(health),
-  });
+  try {
+    return await canonicalApi.needsYou();
+  } catch {
+    return ZERO;
+  }
 }

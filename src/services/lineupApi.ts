@@ -177,6 +177,7 @@ const GET_CACHE_TTLS: ReadonlyArray<[string, number]> = [
   ['/api/collaborations', 45_000],
   ['/api/portraits', 60_000],
   ['/api/manage/canonical/artists', 60_000],
+  ['/api/manage/needs-you', 30_000],
   ['/api/manage/canonical/portraits/health', 15_000],
 ];
 
@@ -1008,6 +1009,7 @@ export const canonicalApi = {
   artistCleanupApply: (rows: ArtistCleanupRow[]) =>
     request<ArtistCleanupReport>('/api/manage/canonical/artist-cleanup/apply', post({ rows })),
   // "Same artist?" list (owner only): pairs that may be one act, and the owner's answers.
+  needsYou: () => request<{ inbox: number; lookups: number; sameArtist: number; health: number; total: number }>('/api/manage/needs-you'),
   sameArtistChecks: () => request<{ checks: SameArtistRow[] }>('/api/manage/canonical/same-artist'),
   sameArtistMerge: (from: string, into: string) =>
     request<{ report: ArtistCleanupReport }>('/api/manage/canonical/same-artist/merge', post({ from, into })),
