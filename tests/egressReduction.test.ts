@@ -8,6 +8,11 @@ import type { EditionHeader, LookupJob, ReviewQueueItem } from '../src/server/li
 import { acceptFormatSuggestion } from '../src/server/events/formatImport.ts';
 import { confirmLookup } from '../src/server/lineup/learning.ts';
 import { FileLineupStore } from '../src/server/lineup/store/fileStore.ts';
+import { entitiesRouter } from '../src/server/entities/routes.ts';
+import { withEntityLinks } from '../src/server/entities/linkingStore.ts';
+import { runAsMember } from '../src/server/auth/requestScope.ts';
+import express from 'express';
+import { dispatch } from './helpers/testApp.ts';
 import { mkdtemp, readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -447,5 +452,83 @@ test('listCanonicalJobs omits candidate, resolveArtistKey and listImportsByEvent
   assert.equal(imports.length, 1);
   assert.equal(imports[0].eventId, 'ev-42');
   assert.equal(fake.rowsRead.n, 1, 'should read only the matching import row');
+});
+
+test('GET /api/manage/canonical/artists/:key reads only the target artist, its performances, and its edition headers', async () => {
+  const { fake } = recordingDb();
+  fake.seed(
+    'canonical_artists',
+    Array.from({ length: 400 }, (_, i) => ({
+      key: i === 0 ? 'daft punk' : `artist ${i}`,
+      name: i === 0 ? 'Daft Punk' : `Artist ${i}`,
+      mbid: i === 0 ? '056e4f3e-d505-4dad-8ec1-d04f521cbb56' : null,
+    })),
+  );
+  fake.seed(
+    'event_editions',
+    Array.from({ length: 100 }, (_, i) => ({
+      id: `ed-${i}`,
+      key: `fest-${i}/2026`,
+      name: `Fest ${i} 2026`,
+      year: 2026,
+      start_date: '2026-04-10',
+      status: i === 0 ? 'verified' : 'provisional',
+      updated_at: NOW.toISOString(),
+    })),
+  );
+  fake.seed(
+    'performances',
+    Array.from({ length: 600 }, (_, i) => ({
+      id: `perf-${i}`,
+      edition_id: `ed-${i % 100}`,
+      artist_key: i < 2 ? 'daft punk' : `artist ${(i % 399) + 1}`,
+      name: i < 2 ? 'Daft Punk' : `Artist ${(i % 399) + 1}`,
+      status: 'confirmed',
+    })),
+  );
+  fake.seed('canonical_artist_portraits', [
+    {
+      artist_key: 'daft punk',
+      portrait_status: 'ready',
+      portrait_source: 'spotify',
+      portrait_key: 'artists/abc1234567890123-256.webp',
+      portrait_locked: false,
+      updated_at: NOW.toISOString(),
+    },
+  ]);
+
+  (fake.db as any).rpc = async (fn: string) => {
+    if (fn === 'canonical_community_counts') return { data: [{ name_key: 'daft punk', member_count: 3 }], error: null };
+    return { data: [], error: null };
+  };
+  const store = withEntityLinks(new SupabaseLineupStore(fake.db as any));
+  const app = express();
+  app.use(express.json());
+  app.use((_req, _res, next) => runAsMember({ userId: 'owner-1', email: 'owner@test.example', role: 'owner' }, store, next));
+  app.use('/api', entitiesRouter({ store, now: () => NOW } as any));
+
+  fake.rowsRead.n = 0;
+  fake.bytesRead.n = 0;
+  const res = await dispatch(app, { url: '/api/manage/canonical/artists/daft%20punk' });
+  assert.equal(res.status, 200);
+  const body = res.json<{ artist: { key: string; editionsCount: number }; appearances: unknown[]; portrait: { portraitStatus: string } | null }>();
+  assert.equal(body.artist.key, 'daft punk');
+  assert.equal(body.artist.editionsCount, 1, 'counts only verified edition appearances');
+  assert.equal(body.appearances.length, 2, 'returns both verified and provisional appearances');
+  assert.equal(body.portrait?.portraitStatus, 'ready');
+  // Targeted reads: 1 artist + 2 performances + 2 edition headers + 1 portrait = 6 rows (NOT 1,100 rows!).
+  assert.ok(fake.rowsRead.n <= 10, `expected <= 10 rows read for single artist detail, got ${fake.rowsRead.n}`);
+  assert.ok(fake.bytesRead.n < 5_000, `expected < 5 KB read for single artist detail, got ${fake.bytesRead.n} bytes`);
+});
+
+test('guardrail: GET /manage/canonical/artists/:key never scans full canonical_artists or unfiltered performances', async () => {
+  const routesText = await readFile(path.resolve('src/server/entities/routes.ts'), 'utf8');
+  const start = routesText.indexOf("'/manage/canonical/artists/:key'");
+  const end = routesText.indexOf("router.patch(\n    '/manage/canonical/artists/:key'", start);
+  assert.ok(start > 0 && end > start, 'could not locate GET /manage/canonical/artists/:key route block');
+  const block = routesText.slice(start, end);
+  assert.ok(!block.includes('store.listArtists('), 'artist detail route must use store.getArtist(key), not store.listArtists()');
+  assert.ok(!block.includes('store.listEditionHeaders('), 'artist detail route must use store.getEditionHeaders(ids), not store.listEditionHeaders()');
+  assert.ok(block.includes('listEditionArtistRefs({ artistKey: key })'), 'artist detail route must filter listEditionArtistRefs by artistKey');
 });
 
