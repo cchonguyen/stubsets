@@ -12,7 +12,7 @@ Every act has one free-text Set (`performances.set`, migration 0030; `logged_eve
 - The set lives on the shared edition's act and shows for every member who saw it. The owner's pick always wins; a member fills an empty set; a member's different pick stays on their own seen act and shows only to them. Every shared write goes through `writeEdition` (logged, undoable).
 - DJ Set and Live stay as the editor's first two buttons.
 
-## Types (16, from the live data review on 2026-12-15)
+## Types (17, from the live data review on 2026-12-15)
 | Group | Type key | Label | Wordings it covers (examples from the data) |
 |---|---|---|---|
 | How it's played | `dj` | DJ set | DJ Set, DJ, Sound System, Club Set |
@@ -25,7 +25,8 @@ Every act has one free-text Set (`performances.set`, migration 0030; `logged_eve
 | | `sunset` | Sunset | Sunset, Sunset Set |
 | | `sunrise` | Sunrise | Sunrise Set, Daybreak Session |
 | | `closing` | Closing | Closing Set |
-| | `extended` | Extended | Extended Set, All Night Long, Open to Close |
+| | `open_to_close` | Open to Close | Open to Close, Open-to-Close Set |
+| | `extended` | Extended | Extended Set, All Night Long |
 | | `afterhours` | After hours | After Hours Set |
 | What's played | `genre` | Genre set | House Set, Techno Set, Trance Set, DnB, Hardstyle Set, Bass Set, Riddim Set, YeeDM Set, K-Pop Set, Grave Rave Set |
 | | `throwback` | Throwback | Throwback Set, Classics, Decades |
@@ -45,6 +46,6 @@ A named show is stored as `presents <name>` when picked or fixed; a lineup's own
 
 ## Where it shows
 - Event detail act row: a pill with the type label, plus the wording when it adds something (genre word, show name).
-- Act editor: DJ Set, Live, then the other 14 types; Clear.
+- Act editor: DJ Set, Live, then the other 15 types; Clear.
 - Badges: "Special set" when a set you saw has a type.
 - Artist page: how many of your sets of that artist were special.
