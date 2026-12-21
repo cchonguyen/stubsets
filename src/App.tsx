@@ -202,6 +202,7 @@ export default function App({ initialMe }: { initialMe?: Me }) {
     let timer: ReturnType<typeof setTimeout>;
 
     const poll = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       try {
         const { jobs } = await eventsApi.pollAll(ids);
         if (!live) return;
@@ -218,15 +219,22 @@ export default function App({ initialMe }: { initialMe?: Me }) {
       } catch {
         // Keep polling on transient error
       }
-      if (live) {
+      if (live && !(typeof document !== 'undefined' && document.hidden)) {
         timer = setTimeout(poll, 3000);
       }
     };
 
-    timer = setTimeout(poll, 3000);
+    const onVisibility = () => {
+      if (!live || typeof document === 'undefined' || document.hidden) return;
+      clearTimeout(timer);
+      void poll();
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
+    if (typeof document === 'undefined' || !document.hidden) timer = setTimeout(poll, 3000);
     return () => {
       live = false;
       clearTimeout(timer);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [lineups, refresh]);
 
@@ -249,6 +257,7 @@ export default function App({ initialMe }: { initialMe?: Me }) {
     let timer: ReturnType<typeof setTimeout>;
 
     const poll = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       pollTicks.current += 1;
       if (pollTicks.current >= 40) {
         if (live) stopQueued(() => true);
@@ -265,15 +274,22 @@ export default function App({ initialMe }: { initialMe?: Me }) {
       } catch {
         // Keep polling on transient error
       }
-      if (live) {
+      if (live && !(typeof document !== 'undefined' && document.hidden)) {
         timer = setTimeout(poll, 3000);
       }
     };
 
-    timer = setTimeout(poll, 3000);
+    const onVisibility = () => {
+      if (!live || typeof document === 'undefined' || document.hidden) return;
+      clearTimeout(timer);
+      void poll();
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
+    if (typeof document === 'undefined' || !document.hidden) timer = setTimeout(poll, 3000);
     return () => {
       live = false;
       clearTimeout(timer);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [queued, events, refresh, stopQueued]);
 
