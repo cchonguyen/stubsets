@@ -108,6 +108,7 @@ export function unifyArtists(input: {
   ownerNames: string[];
   editions?: Edition[];
   artistRefs?: EditionArtistRef[];
+  editionCounts?: Map<string, number>;
   // From communityCounts(): name key -> members. Omit or null leaves communityCount null.
   communityCounts?: Map<string, number> | null;
 }): CanonicalArtistSummary[] {
@@ -130,7 +131,12 @@ export function unifyArtists(input: {
     const row = ensure(key, n);
     if (!row.origins.includes('from_me')) row.origins.push('from_me');
   }
-  if (input.artistRefs) {
+  if (input.editionCounts) {
+    for (const [artistKey, count] of input.editionCounts) {
+      const row = byKey.get(artistKey);
+      if (row) row.editionsCount = count;
+    }
+  } else if (input.artistRefs) {
     for (const ref of input.artistRefs) {
       const row = byKey.get(ref.artistKey);
       if (row) row.editionsCount += 1;

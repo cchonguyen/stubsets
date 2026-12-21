@@ -1626,8 +1626,44 @@ export class SupabaseLineupStore implements LineupStore {
     };
   }
 
+  private static readonly ARTIST_COLUMNS = 'key, name, mbid, resolved_at, alter_ego_of';
+  private static readonly PORTRAIT_LIST_COLUMNS =
+    'artist_key, mbid, portrait_status, portrait_key, portrait_key_96, portrait_source, spotify_id, portrait_locked, portrait_error, portrait_key_lg, portrait_keep_small, updated_at';
+
+  async verifiedArtistEditionCounts(): Promise<Map<string, number>> {
+    if (typeof (this.db as any).rpc === 'function') {
+      const res = await this.db.rpc('canonical_artist_edition_counts');
+      if (!res.error) {
+        return new Map(
+          ((res.data ?? []) as Array<{ artist_key: string; edition_count: number }>).map((r) => [
+            r.artist_key,
+            Number(r.edition_count ?? 0),
+          ]),
+        );
+      }
+      const err = res.error as { code?: string; message?: string };
+      const msg = err.message ?? '';
+      const missingRpc =
+        err.code === '42883' ||
+        err.code === 'PGRST202' ||
+        /could not find the function|does not exist/i.test(msg) ||
+        (!err.code && /canonical_artist_edition_counts/i.test(msg));
+      if (!missingRpc) {
+        this.check(res as { data: unknown; error: { message: string } | null }, 'verifiedArtistEditionCounts');
+      }
+    }
+    const counts = new Map<string, number>();
+    for (const ref of await this.listEditionArtistRefs({ verifiedOnly: true })) {
+      counts.set(ref.artistKey, (counts.get(ref.artistKey) ?? 0) + 1);
+    }
+    return counts;
+  }
+
   async getArtist(key: string) {
-    const r = this.check(await this.db.from('canonical_artists').select('*').eq('key', key).maybeSingle(), 'getArtist');
+    const r = this.check(
+      await this.db.from('canonical_artists').select(SupabaseLineupStore.ARTIST_COLUMNS).eq('key', key).maybeSingle(),
+      'getArtist',
+    );
     return r ? this.rowToArtist(r) : null;
   }
 
@@ -1650,7 +1686,7 @@ export class SupabaseLineupStore implements LineupStore {
     // In chunks, so the query string stays short.
     for (let i = 0; i < keys.length; i += 200) {
       const rows = this.check(
-        await this.db.from('canonical_artists').select('*').in('key', keys.slice(i, i + 200)),
+        await this.db.from('canonical_artists').select(SupabaseLineupStore.ARTIST_COLUMNS).in('key', keys.slice(i, i + 200)),
         'getArtists',
       );
       for (const r of (rows ?? []) as any[]) out.push(this.rowToArtist(r));
@@ -1693,7 +1729,7 @@ export class SupabaseLineupStore implements LineupStore {
     const out: ArtistIdentity[] = [];
     for (let from = 0; ; from += 1000) {
       const rows = this.check(
-        await this.db.from('canonical_artists').select('*').order('key').range(from, from + 999),
+        await this.db.from('canonical_artists').select(SupabaseLineupStore.ARTIST_COLUMNS).order('key').range(from, from + 999),
         'listArtists',
       );
       for (const r of (rows ?? []) as any[]) out.push(this.rowToArtist(r));
@@ -1816,7 +1852,7 @@ export class SupabaseLineupStore implements LineupStore {
     const out: ArtistPortrait[] = [];
     for (let from = 0; ; from += 1000) {
       const rows = this.check(
-        await this.db.from('canonical_artist_portraits').select('*').order('artist_key').range(from, from + 999),
+        await this.db.from('canonical_artist_portraits').select(SupabaseLineupStore.PORTRAIT_LIST_COLUMNS).order('artist_key').range(from, from + 999),
         'listArtistPortraits',
       );
       for (const r of (rows ?? []) as any[]) out.push(this.rowToArtistPortrait(r));

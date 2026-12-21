@@ -176,6 +176,7 @@ const GET_CACHE_TTLS: ReadonlyArray<[string, number]> = [
   ['/api/vault', 45_000],
   ['/api/collaborations', 45_000],
   ['/api/portraits', 60_000],
+  ['/api/manage/canonical/artists', 60_000],
   ['/api/manage/canonical/portraits/health', 15_000],
 ];
 

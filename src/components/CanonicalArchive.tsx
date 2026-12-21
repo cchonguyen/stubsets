@@ -163,6 +163,7 @@ export const CanonicalArchive: React.FC<{
   events: LoggedEvent[];
   initialPortraitFilter?: PortraitFilter;
   onEventsChanged?: () => void;
+  onArtistsLoaded?: (artists: CanonicalArtistSummary[]) => void;
   sort?: SortKey;
   onActions?: (a: { primary?: ToolbarAction; more?: ToolbarAction[] }) => void;
 }> = ({
@@ -172,6 +173,7 @@ export const CanonicalArchive: React.FC<{
   events,
   initialPortraitFilter,
   onEventsChanged,
+  onArtistsLoaded,
   sort,
   onActions,
 }) => {
@@ -181,9 +183,9 @@ export const CanonicalArchive: React.FC<{
   if (section === 'brands') return <ArchiveBrands query={query} sort={sort} />;
   if (section === 'genres') return <GenresPanel query={query} events={events} sort={sort} onActions={onActions} />;
   if (section === 'editions') return <ArchiveEditions query={query} status={status} onEventsChanged={onEventsChanged} sort={sort} artistNames={pastArtistNames(events)} />;
-  if (section === 'photos') return <ArchiveArtists query={query} mode="photos" initialPortraitFilter={initialPortraitFilter} sort={sort} />;
+  if (section === 'photos') return <ArchiveArtists query={query} mode="photos" initialPortraitFilter={initialPortraitFilter} sort={sort} onArtistsLoaded={onArtistsLoaded} />;
   if (section === 'lookalikes') return <ArchiveLookalikes />;
-  return <ArchiveArtists query={query} mode="all" initialPortraitFilter={initialPortraitFilter} sort={sort} />;
+  return <ArchiveArtists query={query} mode="all" initialPortraitFilter={initialPortraitFilter} sort={sort} onArtistsLoaded={onArtistsLoaded} />;
 };
 
 // Manage > Artists > Look-alikes: the same-artist review and the cleanup CSV.
@@ -230,11 +232,13 @@ const ArchiveArtists: React.FC<{
   mode: 'all' | 'photos';
   initialPortraitFilter?: PortraitFilter;
   sort?: SortKey;
+  onArtistsLoaded?: (artists: CanonicalArtistSummary[]) => void;
 }> = ({
   query,
   mode,
   initialPortraitFilter,
   sort = 'az',
+  onArtistsLoaded,
 }) => {
   const [artists, setArtists] = useState<CanonicalArtistSummary[] | null>(null);
   const artistsRef = useRef<CanonicalArtistSummary[] | null>(null);
@@ -267,9 +271,10 @@ const ArchiveArtists: React.FC<{
         .then((r) => {
           setArtists(r.artists);
           setPortraitHealth(r.portraitHealth ?? null);
+          onArtistsLoaded?.(r.artists);
         })
         .catch((err) => setError(messageOf(err))),
-    [],
+    [onArtistsLoaded],
   );
   useEffect(() => {
     void loadList();
