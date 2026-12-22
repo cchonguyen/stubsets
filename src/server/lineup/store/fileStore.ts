@@ -57,6 +57,7 @@ import type { ActSetRow, AiCallRow, GenreChangeQuery, GenreVocabChangeQuery, Gen
 import type { CanonicalVenue, EditionChange, EditionInference, InferenceStatus, InferenceVote, NewEditionInference, ReviewQueueItem, ReviewQueueKind, VenueAlias, EditionExternalId } from '../types';
 import { ArtistIdTakenError, assertNoPersonalFields, EditionOccurrenceConflictError, ExternalIdConflictError, venueIdFor } from './types';
 import { normalizeName } from '../normalizeName';
+import { regionCode, sameCountry } from '../../events/regions';
 import type { CachedResponse } from '../responseCache';
 import type { ArtistCleanupReport, ArtistCleanupRow } from '../../entities/artistCleanupCsv';
 import { emptyStatusCounts } from '../../entities/artistCleanupCsv';
@@ -2645,7 +2646,73 @@ export class FileLineupStore implements LineupStore {
         name: e.name,
         year: e.year,
         ...(e.startDate ? { startDate: e.startDate } : {}),
+        ...(e.venue ? { venue: e.venue } : {}),
         venueId: e.venueId!,
+        ...(e.status ? { status: e.status } : {}),
+        ...(e.cancelled ? { cancelled: true } : {}),
+      }));
+  }
+
+  async listEditionsByPlace(place: { city: string; region?: string; country?: string }) {
+    const state = await this.load();
+    const wantCity = normalizeName(place.city);
+    if (!wantCity) return [];
+    const wantRegion = place.region?.trim() ? (regionCode(place.region) ?? normalizeName(place.region)) : undefined;
+    const wantCountry = place.country?.trim() || undefined;
+    return Object.values(state.editions)
+      .filter((e) => {
+        const rowCity = normalizeName((e.city ?? '').split(',')[0] ?? '');
+        if (rowCity !== wantCity) return false;
+        if (wantRegion && e.region) {
+          const rowRegion = regionCode(e.region) ?? normalizeName(e.region);
+          if (rowRegion !== wantRegion) return false;
+        }
+        if (wantCountry && e.country && !sameCountry(e.country, wantCountry)) return false;
+        return true;
+      })
+      .sort((a, b) => (b.startDate ?? `${b.year}`).localeCompare(a.startDate ?? `${a.year}`))
+      .map((e) => ({
+        id: e.id,
+        name: e.name,
+        year: e.year,
+        ...(e.startDate ? { startDate: e.startDate } : {}),
+        ...(e.venue ? { venue: e.venue } : {}),
+        ...(e.status ? { status: e.status } : {}),
+        ...(e.cancelled ? { cancelled: true } : {}),
+      }));
+  }
+
+  async listEditionsByArtistKey(artistKey: string) {
+    const state = await this.load();
+    const key = normalizeName(artistKey);
+    if (!key) return [];
+    return Object.values(state.editions)
+      .filter((e) => (e.performances ?? []).some((p) => p.status !== 'cancelled' && normalizeName(p.artistKey) === key))
+      .sort((a, b) => (b.startDate ?? `${b.year}`).localeCompare(a.startDate ?? `${a.year}`))
+      .map((e) => ({
+        id: e.id,
+        name: e.name,
+        year: e.year,
+        ...(e.startDate ? { startDate: e.startDate } : {}),
+        ...(e.venue ? { venue: e.venue } : {}),
+        ...(e.status ? { status: e.status } : {}),
+        ...(e.cancelled ? { cancelled: true } : {}),
+      }));
+  }
+
+  async listEditionsBySeriesSlugs(slugs: string[]) {
+    const state = await this.load();
+    const want = new Set(slugs.filter(Boolean));
+    if (!want.size) return [];
+    return Object.values(state.editions)
+      .filter((e) => e.seriesSlug && want.has(e.seriesSlug))
+      .sort((a, b) => (b.startDate ?? `${b.year}`).localeCompare(a.startDate ?? `${a.year}`))
+      .map((e) => ({
+        id: e.id,
+        name: e.name,
+        year: e.year,
+        ...(e.startDate ? { startDate: e.startDate } : {}),
+        ...(e.venue ? { venue: e.venue } : {}),
         ...(e.status ? { status: e.status } : {}),
         ...(e.cancelled ? { cancelled: true } : {}),
       }));

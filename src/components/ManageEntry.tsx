@@ -25,10 +25,10 @@ import { RecordLink } from './manage/RecordLink';
 import { PlacePicker, usePlaceCreate } from './manage/PlacePicker';
 import { ArtistGenresEditor } from './ArtistGenresEditor';
 import { buildManageUrl, editionUrl, entityUrl, isModifiedClick } from '../services/manageNav';
+import { useIsOwner } from './MeContext';
 
 const SharedVenueFormat: React.FC<{ venueName: string }> = ({ venueName }) => {
   const [venues, setVenues] = useState<CanonicalVenue[] | null>(null);
-  const [editions, setEditions] = useState<Array<{ id: string; name: string; year: number; startDate?: string; venueId: string; cancelled?: boolean }>>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,16 +37,10 @@ const SharedVenueFormat: React.FC<{ venueName: string }> = ({ venueName }) => {
     canonicalApi
       .venueFormatFor(venueName)
       .then((r) => {
-        if (live) {
-          setVenues(r.venues);
-          setEditions(r.editions ?? []);
-        }
+        if (live) setVenues(r.venues);
       })
       .catch(() => {
-        if (live) {
-          setVenues([]);
-          setEditions([]);
-        }
+        if (live) setVenues([]);
       });
     return () => {
       live = false;
@@ -128,25 +122,58 @@ const SharedVenueFormat: React.FC<{ venueName: string }> = ({ venueName }) => {
       <p className="text-xs text-text-muted">
         Shows tied to this venue inherit its default Format and Setting unless the edition sets its own.
       </p>
-      {editions.length > 0 && (
-        <div className="space-y-1.5 pt-2">
-          <h4 className={sectionTitle}>
-            Shared editions (<span className="font-mono tabular-nums">{editions.length}</span>)
-          </h4>
-          <Ledger>
-            {editions.map((ed) => (
-              <Ledger.Row key={ed.id} edge="none" className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-                <a href={editionUrl(ed.id)} className="min-w-0 truncate text-text hover:text-accent">
-                  {ed.name}
-                </a>
-                <span className="flex shrink-0 items-center gap-1.5 font-mono text-xs tabular-nums text-text-muted">
-                  {ed.cancelled && <Pill tone="neutral">Cancelled</Pill>}
-                  {whenLabel({ startDate: ed.startDate, year: ed.year }) ?? ed.year}
-                </span>
-              </Ledger.Row>
-            ))}
-          </Ledger>
-        </div>
+    </div>
+  );
+};
+
+// Owner-only list of canonical editions tied to this Manage record (venue, place, artist, or series).
+const SharedEditions: React.FC<{ entity: Entity }> = ({ entity }) => {
+  const [editions, setEditions] = useState<Array<{ id: string; name: string; year: number; startDate?: string; venue?: string; cancelled?: boolean }> | null>(null);
+  const kind = entity.kind;
+  const city = kind === 'place' ? String(entity.attrs.city ?? entity.name) : undefined;
+  const region = kind === 'place' && typeof entity.attrs.region === 'string' ? entity.attrs.region : undefined;
+  const country = kind === 'place' && typeof entity.attrs.country === 'string' ? entity.attrs.country : undefined;
+
+  useEffect(() => {
+    if (kind !== 'venue' && kind !== 'place' && kind !== 'artist' && kind !== 'series') return;
+    let live = true;
+    canonicalApi
+      .entityEditions({ kind, name: entity.name, city, region, country })
+      .then((r) => {
+        if (live) setEditions(r.editions ?? []);
+      })
+      .catch(() => {
+        if (live) setEditions([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [kind, entity.name, city, region, country]);
+
+  if (editions === null) return null;
+
+  return (
+    <div className="space-y-1.5">
+      <h3 className={sectionTitle}>
+        Shared editions (<span className="font-mono tabular-nums">{editions.length}</span>)
+      </h3>
+      {editions.length > 0 ? (
+        <Ledger>
+          {editions.map((ed) => (
+            <Ledger.Row key={ed.id} edge="none" className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+              <a href={editionUrl(ed.id)} className="min-w-0 truncate text-text hover:text-accent">
+                {ed.name}
+                {ed.venue && kind !== 'venue' && <span className="text-text-muted"> · {ed.venue}</span>}
+              </a>
+              <span className="flex shrink-0 items-center gap-1.5 font-mono text-xs tabular-nums text-text-muted">
+                {ed.cancelled && <Pill tone="neutral">Cancelled</Pill>}
+                {whenLabel({ startDate: ed.startDate, year: ed.year }) ?? ed.year}
+              </span>
+            </Ledger.Row>
+          ))}
+        </Ledger>
+      ) : (
+        <p className="text-xs text-text-muted">No shared editions match this record yet.</p>
       )}
     </div>
   );
@@ -221,6 +248,7 @@ export const ManageEntry: React.FC<ManageEntryProps> = ({
   onOpenTable,
   onChanged,
 }) => {
+  const isOwner = useIsOwner();
   const [name, setName] = useState(entity.kind === 'place' ? String(entity.attrs.city ?? entity.name) : entity.name);
   // Shared venue names, offered while a venue is renamed (loaded once per page view; none in sample mode).
   const [venueNames, setVenueNames] = useState<string[]>([]);
@@ -501,7 +529,7 @@ export const ManageEntry: React.FC<ManageEntryProps> = ({
         </div>
       )}
 
-      {entity.kind === 'venue' && !isSampleMode() && <SharedVenueFormat venueName={entity.name} />}
+      {entity.kind === 'venue' && isOwner && !isSampleMode() && <SharedVenueFormat venueName={entity.name} />}
 
       {(entity.kind === 'artist' || entity.kind === 'person' || entity.kind === 'series') && (
         <Insights entity={entity} data={data} events={events} allEvents={allEvents} busy={busy} onOpen={onOpen} onOpenEvent={onOpenEvent} link={link} />
@@ -655,6 +683,10 @@ export const ManageEntry: React.FC<ManageEntryProps> = ({
             <p className="text-xs text-text-muted">No events point at it now.</p>
           )}
         </div>
+      )}
+
+      {isOwner && !isSampleMode() && (entity.kind === 'venue' || entity.kind === 'place' || entity.kind === 'artist' || entity.kind === 'series') && (
+        <SharedEditions entity={entity} />
       )}
     </section>
   );

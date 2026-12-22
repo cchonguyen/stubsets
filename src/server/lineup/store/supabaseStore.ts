@@ -63,6 +63,7 @@ import {
   type UserScope,
 } from './types';
 import { normalizeName } from '../normalizeName';
+import { regionCode, sameCountry } from '../../events/regions';
 import { runReserved, dbError } from '../budget';
 import {
   pickMergedPortrait,
@@ -3206,7 +3207,7 @@ export class SupabaseLineupStore implements LineupStore {
     const rows = this.check(
       await this.db
         .from('event_editions')
-        .select('id, name, year, start_date, venue_id, status, cancelled')
+        .select('id, name, year, start_date, venue, venue_id, status, cancelled')
         .in('venue_id', unique)
         .order('start_date', { ascending: false, nullsFirst: false })
         .limit(500),
@@ -3217,7 +3218,106 @@ export class SupabaseLineupStore implements LineupStore {
       name: r.name as string,
       year: r.year as number,
       ...(r.start_date ? { startDate: r.start_date as string } : {}),
+      ...(r.venue ? { venue: r.venue as string } : {}),
       venueId: r.venue_id as string,
+      ...(r.status ? { status: r.status as EditionHeader['status'] } : {}),
+      ...(r.cancelled ? { cancelled: true } : {}),
+    }));
+  }
+
+  async listEditionsByPlace(place: { city: string; region?: string; country?: string }) {
+    const city = place.city.trim();
+    const wantCity = normalizeName(city);
+    if (!wantCity) return [];
+    const wantRegion = place.region?.trim() ? (regionCode(place.region) ?? normalizeName(place.region)) : undefined;
+    const wantCountry = place.country?.trim() || undefined;
+    const rows = this.check(
+      await this.db
+        .from('event_editions')
+        .select('id, name, year, start_date, venue, city, region, country, status, cancelled')
+        .ilike('city', `${city.replace(/[%_]/g, '\\$&')}%`)
+        .order('start_date', { ascending: false, nullsFirst: false })
+        .limit(500),
+      'listEditionsByPlace',
+    ) as any[] | null;
+    return (rows ?? [])
+      .filter((r) => {
+        const rowCity = normalizeName(String(r.city ?? '').split(',')[0] ?? '');
+        if (rowCity !== wantCity) return false;
+        if (wantRegion && r.region) {
+          const rowRegion = regionCode(String(r.region)) ?? normalizeName(String(r.region));
+          if (rowRegion !== wantRegion) return false;
+        }
+        if (wantCountry && r.country && !sameCountry(String(r.country), wantCountry)) return false;
+        return true;
+      })
+      .map((r) => ({
+        id: r.id as string,
+        name: r.name as string,
+        year: r.year as number,
+        ...(r.start_date ? { startDate: r.start_date as string } : {}),
+        ...(r.venue ? { venue: r.venue as string } : {}),
+        ...(r.status ? { status: r.status as EditionHeader['status'] } : {}),
+        ...(r.cancelled ? { cancelled: true } : {}),
+      }));
+  }
+
+  async listEditionsByArtistKey(artistKey: string) {
+    const key = normalizeName(artistKey);
+    if (!key) return [];
+    const perfRows = this.check(
+      await this.db
+        .from('performances')
+        .select('edition_id')
+        .eq('artist_key', key)
+        .neq('status', 'cancelled')
+        .limit(1000),
+      'listEditionsByArtistKey performances',
+    ) as Array<{ edition_id: string }> | null;
+    const ids = [...new Set((perfRows ?? []).map((r) => r.edition_id).filter(Boolean))];
+    if (!ids.length) return [];
+    const out: Array<{ id: string; name: string; year: number; startDate?: string; venue?: string; status?: EditionHeader['status']; cancelled?: boolean }> = [];
+    for (let i = 0; i < ids.length; i += 200) {
+      const rows = this.check(
+        await this.db
+          .from('event_editions')
+          .select('id, name, year, start_date, venue, status, cancelled')
+          .in('id', ids.slice(i, i + 200)),
+        'listEditionsByArtistKey editions',
+      ) as any[] | null;
+      for (const r of rows ?? []) {
+        out.push({
+          id: r.id as string,
+          name: r.name as string,
+          year: r.year as number,
+          ...(r.start_date ? { startDate: r.start_date as string } : {}),
+          ...(r.venue ? { venue: r.venue as string } : {}),
+          ...(r.status ? { status: r.status as EditionHeader['status'] } : {}),
+          ...(r.cancelled ? { cancelled: true } : {}),
+        });
+      }
+    }
+    return out.sort((a, b) => (b.startDate ?? `${b.year}`).localeCompare(a.startDate ?? `${a.year}`));
+  }
+
+  async listEditionsBySeriesSlugs(slugs: string[]) {
+    const unique = [...new Set(slugs.filter(Boolean))];
+    if (!unique.length) return [];
+    const rows = this.check(
+      await this.db
+        .from('event_editions')
+        .select('id, name, year, start_date, venue, status, cancelled')
+        .in('series_slug', unique)
+        .order('start_date', { ascending: false, nullsFirst: false })
+        .limit(500),
+      'listEditionsBySeriesSlugs',
+    ) as any[] | null;
+    return (rows ?? []).map((r) => ({
+      id: r.id as string,
+      name: r.name as string,
+      year: r.year as number,
+      ...(r.start_date ? { startDate: r.start_date as string } : {}),
+      ...(r.venue ? { venue: r.venue as string } : {}),
       ...(r.status ? { status: r.status as EditionHeader['status'] } : {}),
       ...(r.cancelled ? { cancelled: true } : {}),
     }));
