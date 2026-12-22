@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Building2, History, Layers, MapPin, Mic2, Plus, Tag, Undo2, Users } from 'lucide-react';
-import { canonicalApi, entitiesApi, LoggedEvent, type LineupStatus } from '../services/lineupApi';
+import { canonicalApi, entitiesApi, LoggedEvent, syncManageCaches, type LineupStatus } from '../services/lineupApi';
 import { ReaderPanel } from './ReaderPanel';
 import { FinderReadoutPanel } from './FinderReadoutPanel';
 import type { ArtistOrigin, CanonicalArtistSummary } from '../server/entities/canonicalManage';
@@ -446,8 +446,11 @@ export const ManageView: React.FC<ManageViewProps> = ({ events, target, onOpenEv
   const changed = async (entry: HistoryEntry, eventsToo = entry.events.length > 0 || Boolean(entry.eventsChanged)) => {
     setNotice({ text: `${entry.summary}.`, undo: entry.operation === 'create' || !entry.id ? undefined : entry.id });
     if (canPatchManageData(entry)) {
-      setData((prev) => (prev ? patchManageData(prev, entry, 'apply') : prev));
-      setHistory((prev) => patchManageHistory(prev, entry, 'apply'));
+      const nextData = data ? patchManageData(data, entry, 'apply') : null;
+      const nextHistory = patchManageHistory(history, entry, 'apply');
+      if (nextData) setData(nextData);
+      if (nextHistory !== history) setHistory(nextHistory);
+      syncManageCaches(nextData, nextHistory);
     } else {
       await load();
       if (entry.id) void loadHistory();
@@ -464,8 +467,11 @@ export const ManageView: React.FC<ManageViewProps> = ({ events, target, onOpenEv
         : '';
       setNotice({ text: `Undid: ${r.entry.summary}.${skipped}` });
       if (canPatchManageData(r.entry)) {
-        setData((prev) => (prev ? patchManageData(prev, r.entry, 'undo') : prev));
-        setHistory((prev) => patchManageHistory(prev, r.entry, 'undo'));
+        const nextData = data ? patchManageData(data, r.entry, 'undo') : null;
+        const nextHistory = patchManageHistory(history, r.entry, 'undo');
+        if (nextData) setData(nextData);
+        if (nextHistory !== history) setHistory(nextHistory);
+        syncManageCaches(nextData, nextHistory);
       } else {
         await load();
         void loadHistory();

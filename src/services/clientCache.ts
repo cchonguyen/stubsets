@@ -28,6 +28,7 @@ export const PERSISTENT_CACHE_TTLS: ReadonlyArray<[string, number]> = [
   ['/api/entities', 15 * 60_000],
   ['/api/collaborations', 15 * 60_000],
   ['/api/manage/canonical/artists', 15 * 60_000],
+  ['/api/manage/canonical/places-and-venues', 15 * 60_000],
   ['/api/entities/history', 10 * 60_000],
   ['/api/imports', 10 * 60_000],
   ['/api/manage/needs-you', 2 * 60_000],
@@ -52,6 +53,12 @@ export function invalidatedPrefixesFor(url: string): string[] | null {
   if (/^\/api\/manage\/canonical\/artists\/[^/]+\/portrait\//.test(pathname)) {
     return ['/api/portraits', '/api/manage/canonical/portraits/health'];
   }
+  if (pathname === '/api/manage/canonical/place-cleanup' || pathname === '/api/manage/canonical/place-merge') {
+    return ['/api/manage/canonical/places-and-venues', '/api/manage/canonical/place-cleanup'];
+  }
+  if (pathname === '/api/manage/canonical/venue-format' || pathname === '/api/manage/canonical/venue-ties') {
+    return ['/api/manage/canonical/places-and-venues', '/api/manage/canonical/venue-format'];
+  }
   if (pathname === '/api/events' || pathname.startsWith('/api/events/')) {
     return ['/api/events', '/api/portraits', '/api/entities', '/api/manage/needs-you'];
   }
@@ -64,7 +71,14 @@ export function invalidatedPrefixesFor(url: string): string[] | null {
   if (pathname === '/api/imports' || pathname.startsWith('/api/imports/')) {
     return ['/api/imports', '/api/events'];
   }
-  if (pathname === '/api/entities' || pathname.startsWith('/api/entities/')) {
+  if (
+    pathname === '/api/entities' ||
+    /^\/api\/entities\/[^/]+\/(attrs|aliases|aliases\/remove|links\/remove)$/.test(pathname)
+  ) {
+    // Non-event entity edits (create, attrs/notes, AKAs, removing a link) never rewrite logged_events.
+    return ['/api/entities', '/api/manage/needs-you'];
+  }
+  if (pathname.startsWith('/api/entities/')) {
     return ['/api/entities', '/api/events', '/api/manage/needs-you'];
   }
   if (pathname === '/api/collaborations' || pathname.startsWith('/api/collaborations/')) {
