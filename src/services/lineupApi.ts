@@ -1048,7 +1048,10 @@ export const canonicalApi = {
   formatFillApply: (editionIds: string[]) =>
     request<import('../server/events/formatFill').FormatFillResult>('/api/manage/canonical/format-fill', post({ editionIds })),
   venueFormatFor: (name: string) =>
-    request<{ venues: import('../server/lineup/types').CanonicalVenue[] }>(`/api/manage/canonical/venue-format?${new URLSearchParams({ name }).toString()}`),
+    request<{
+      venues: import('../server/lineup/types').CanonicalVenue[];
+      editions?: Array<{ id: string; name: string; year: number; startDate?: string; venueId: string; status?: import('../server/lineup/types').EditionStatus; cancelled?: boolean }>;
+    }>(`/api/manage/canonical/venue-format?${new URLSearchParams({ name }).toString()}`),
   setVenueFormat: (venueId: string, patch: { defaultFormat?: string | null; setting?: import('../shared/formats').Setting | null }) =>
     request<{ venue: import('../server/lineup/types').CanonicalVenue }>('/api/manage/canonical/venue-format', post({ venueId, ...patch })),
   venueFormatSeedPlan: () => request<import('../server/canon/venueFormatSeed').VenueFormatSeedPlan>('/api/manage/canonical/venue-format-seed'),

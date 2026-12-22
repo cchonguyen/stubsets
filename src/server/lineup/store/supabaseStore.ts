@@ -3200,6 +3200,29 @@ export class SupabaseLineupStore implements LineupStore {
     return row ? rowToVenue(row) : null;
   }
 
+  async listEditionsByVenueIds(venueIds: string[]) {
+    const unique = [...new Set(venueIds.filter(Boolean))];
+    if (!unique.length) return [];
+    const rows = this.check(
+      await this.db
+        .from('event_editions')
+        .select('id, name, year, start_date, venue_id, status, cancelled')
+        .in('venue_id', unique)
+        .order('start_date', { ascending: false, nullsFirst: false })
+        .limit(500),
+      'listEditionsByVenueIds',
+    ) as any[] | null;
+    return (rows ?? []).map((r) => ({
+      id: r.id as string,
+      name: r.name as string,
+      year: r.year as number,
+      ...(r.start_date ? { startDate: r.start_date as string } : {}),
+      venueId: r.venue_id as string,
+      ...(r.status ? { status: r.status as EditionHeader['status'] } : {}),
+      ...(r.cancelled ? { cancelled: true } : {}),
+    }));
+  }
+
   // One transaction: tour_commit (migration 0065) writes the batch, links, artists and change rows together.
   async commitTourBatch(batch: TourCommitBatch): Promise<TourCommitCounts> {
     const { data, error } = await this.db.rpc('tour_commit', { p_batch: batch });

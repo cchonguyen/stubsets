@@ -23,10 +23,11 @@ import { wentTo } from '../server/events/attendance';
 import { entityLabel, KINDS, ManageData } from './ManageView';
 import { RecordLink } from './manage/RecordLink';
 import { ArtistGenresEditor } from './ArtistGenresEditor';
-import { buildManageUrl, entityUrl, isModifiedClick } from '../services/manageNav';
+import { buildManageUrl, editionUrl, entityUrl, isModifiedClick } from '../services/manageNav';
 
 const SharedVenueFormat: React.FC<{ venueName: string }> = ({ venueName }) => {
   const [venues, setVenues] = useState<CanonicalVenue[] | null>(null);
+  const [editions, setEditions] = useState<Array<{ id: string; name: string; year: number; startDate?: string; venueId: string; cancelled?: boolean }>>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,10 +36,16 @@ const SharedVenueFormat: React.FC<{ venueName: string }> = ({ venueName }) => {
     canonicalApi
       .venueFormatFor(venueName)
       .then((r) => {
-        if (live) setVenues(r.venues);
+        if (live) {
+          setVenues(r.venues);
+          setEditions(r.editions ?? []);
+        }
       })
       .catch(() => {
-        if (live) setVenues([]);
+        if (live) {
+          setVenues([]);
+          setEditions([]);
+        }
       });
     return () => {
       live = false;
@@ -120,6 +127,26 @@ const SharedVenueFormat: React.FC<{ venueName: string }> = ({ venueName }) => {
       <p className="text-xs text-text-muted">
         Shows tied to this venue inherit its default Format and Setting unless the edition sets its own.
       </p>
+      {editions.length > 0 && (
+        <div className="space-y-1.5 pt-2">
+          <h4 className={sectionTitle}>
+            Shared editions (<span className="font-mono tabular-nums">{editions.length}</span>)
+          </h4>
+          <Ledger>
+            {editions.map((ed) => (
+              <Ledger.Row key={ed.id} edge="none" className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+                <a href={editionUrl(ed.id)} className="min-w-0 truncate text-text hover:text-accent">
+                  {ed.name}
+                </a>
+                <span className="flex shrink-0 items-center gap-1.5 font-mono text-xs tabular-nums text-text-muted">
+                  {ed.cancelled && <Pill tone="neutral">Cancelled</Pill>}
+                  {whenLabel({ startDate: ed.startDate, year: ed.year }) ?? ed.year}
+                </span>
+              </Ledger.Row>
+            ))}
+          </Ledger>
+        </div>
+      )}
     </div>
   );
 };

@@ -75,3 +75,22 @@ test('SupabaseLineupStore: getVenueFormatMap selects slim columns and gracefully
   const preMap = await storePre.getVenueFormatMap(['v1']);
   assert.equal(preMap.size, 0);
 });
+
+test('FileLineupStore: listEditionsByVenueIds returns slim edition summaries sorted newest first', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'venue-editions-'));
+  try {
+    const store = new FileLineupStore(dir);
+    const v1 = await store.upsertVenue({ name: 'The Gorge Amphitheatre', city: 'George', region: 'WA', country: 'United States' });
+    await store.upsertEdition({ id: 'ed-1', key: 'show-1/2022', year: 2022, name: 'Show 2022', startDate: '2022-07-01', venueId: v1.id, status: 'verified', performances: [], updatedAt: '2022-07-02T00:00:00Z' });
+    await store.upsertEdition({ id: 'ed-2', key: 'show-2/2026', year: 2026, name: 'Show 2026', startDate: '2026-09-11', venueId: v1.id, status: 'verified', performances: [], updatedAt: '2026-01-02T00:00:00Z' });
+    await store.upsertEdition({ id: 'ed-other', key: 'other/2025', year: 2025, name: 'Other', startDate: '2025-05-01', venueId: 'venue:other', status: 'verified', performances: [], updatedAt: '2025-05-02T00:00:00Z' });
+
+    const rows = await store.listEditionsByVenueIds([v1.id]);
+    assert.deepEqual(rows.map((r) => [r.id, r.name, r.year]), [
+      ['ed-2', 'Show 2026', 2026],
+      ['ed-1', 'Show 2022', 2022],
+    ]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
