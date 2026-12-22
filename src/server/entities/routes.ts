@@ -1107,6 +1107,20 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
+  // Owner-only catalog summaries for merging Global Editions into Manage > Places and Manage > Venues.
+  router.get('/manage/canonical/places-and-venues', ownerOnly as any, async (_req, res) => {
+    try {
+      const [places, venues] = await Promise.all([
+        store.listCatalogPlaceSummaries ? store.listCatalogPlaceSummaries() : Promise.resolve([]),
+        store.listCatalogVenueSummaries ? store.listCatalogVenueSummaries() : Promise.resolve([]),
+      ]);
+      res.json({ places, venues });
+    } catch (err) {
+      logServerError('entitiesRouter', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
   router.post('/manage/canonical/venue-format', ownerOnly as any, async (req, res) => {
     try {
       const b = (req.body ?? {}) as Record<string, unknown>;

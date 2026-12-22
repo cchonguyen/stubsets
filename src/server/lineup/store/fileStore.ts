@@ -57,7 +57,7 @@ import type { ActSetRow, AiCallRow, GenreChangeQuery, GenreVocabChangeQuery, Gen
 import type { CanonicalVenue, EditionChange, EditionInference, InferenceStatus, InferenceVote, NewEditionInference, ReviewQueueItem, ReviewQueueKind, VenueAlias, EditionExternalId } from '../types';
 import { ArtistIdTakenError, assertNoPersonalFields, EditionOccurrenceConflictError, ExternalIdConflictError, venueIdFor } from './types';
 import { normalizeName } from '../normalizeName';
-import { regionCode, sameCountry } from '../../events/regions';
+import { normalizeCountryDisplay, regionCode, sameCountry } from '../../events/regions';
 import type { CachedResponse } from '../responseCache';
 import type { ArtistCleanupReport, ArtistCleanupRow } from '../../entities/artistCleanupCsv';
 import { emptyStatusCounts } from '../../entities/artistCleanupCsv';
@@ -2716,6 +2716,62 @@ export class FileLineupStore implements LineupStore {
         ...(e.status ? { status: e.status } : {}),
         ...(e.cancelled ? { cancelled: true } : {}),
       }));
+  }
+
+  async listCatalogPlaceSummaries() {
+    const state = await this.load();
+    const byKey = new Map<string, { key: string; city: string; region?: string; country?: string; editionCount: number }>();
+    for (const e of Object.values(state.editions)) {
+      const rawCity = (e.city ?? '').split(',')[0]?.trim() ?? '';
+      if (!rawCity || !normalizeName(rawCity)) continue;
+      const rawRegion = e.region?.trim() || undefined;
+      const region = rawRegion ? (regionCode(rawRegion) ?? rawRegion) : undefined;
+      const country = normalizeCountryDisplay(e.country);
+      const key = normalizeName([rawCity, region, country].filter(Boolean).join(' '));
+      const existing = byKey.get(key);
+      if (existing) {
+        existing.editionCount += 1;
+      } else {
+        byKey.set(key, {
+          key,
+          city: rawCity,
+          ...(region ? { region } : {}),
+          ...(country ? { country } : {}),
+          editionCount: 1,
+        });
+      }
+    }
+    return [...byKey.values()];
+  }
+
+  async listCatalogVenueSummaries() {
+    const state = await this.load();
+    const countsById = new Map<string, number>();
+    for (const e of Object.values(state.editions)) {
+      if (e.venueId) countsById.set(e.venueId, (countsById.get(e.venueId) ?? 0) + 1);
+    }
+    const byName = new Map<string, { id: string; name: string; nameNormalized: string; city?: string; region?: string; country?: string; editionCount: number }>();
+    for (const v of Object.values(state.venues ?? {})) {
+      const count = countsById.get(v.id) ?? 0;
+      if (count === 0) continue;
+      const normKey = normalizeName(v.name);
+      if (!normKey) continue;
+      const existing = byName.get(normKey);
+      if (existing) {
+        existing.editionCount += count;
+      } else {
+        byName.set(normKey, {
+          id: v.id,
+          name: v.name,
+          nameNormalized: normKey,
+          ...(v.city ? { city: v.city } : {}),
+          ...(v.region ? { region: v.region } : {}),
+          ...(v.country ? { country: v.country } : {}),
+          editionCount: count,
+        });
+      }
+    }
+    return [...byName.values()];
   }
 
   async addVenueAlias(venueId: string, aliasNormalized: string, source?: string, externalId?: string) {

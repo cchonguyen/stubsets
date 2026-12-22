@@ -151,6 +151,15 @@ test('FileLineupStore: listEditionsByPlace, listEditionsByArtistKey, and listEdi
 
     const bySeries = await store.listEditionsBySeriesSlugs(['veld']);
     assert.deepEqual(bySeries.map((e) => e.id), ['ed-tor-2', 'ed-tor-1']);
+
+    const placeSummaries = await store.listCatalogPlaceSummaries();
+    assert.deepEqual(
+      placeSummaries.map((p) => [p.key, p.editionCount]).sort(),
+      [
+        ['toronto oh united states', 1],
+        ['toronto on canada', 2],
+      ],
+    );
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

@@ -323,6 +323,54 @@ export const ManageEntry: React.FC<ManageEntryProps> = ({
   const venuesHere = data.links.filter((l) => l.toId === entity.id && l.role === 'in').map((l) => byId.get(l.fromId)!).filter(Boolean);
   // The header counts only events you went to, like the Table it links to.
   const wentCount = wentTo(events, new Date().toISOString().slice(0, 10)).length;
+  const isCatalogOnly = Boolean(entity.attrs.catalogOnly);
+
+  if (isCatalogOnly) {
+    return (
+      <section className="space-y-5">
+        <a
+          href={buildManageUrl({ scope: 'mine', kind: entity.kind })}
+          onClick={(e) => {
+            if (isModifiedClick(e)) return;
+            e.preventDefault();
+            onBack();
+          }}
+          className="inline-flex min-h-11 items-center gap-1 text-xs text-text-muted hover:text-text sm:min-h-9"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> All {meta.label.toLowerCase()}
+        </a>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h2 className="truncate font-display text-2xl font-normal text-text">{entityLabel(entity)}</h2>
+            <Pill tone="neutral">Catalog</Pill>
+          </div>
+          <p className="font-mono text-xs tabular-nums text-text-muted">
+            {meta.one} · From Global Editions (no personal events logged here yet)
+          </p>
+        </div>
+        {entity.kind === 'place' && (
+          <div>
+            <Button
+              variant="secondary"
+              disabled={creatingPlace}
+              onClick={async () => {
+                const { id, entry } = await createPlace(entityLabel(entity), { reuseExistingOnConflict: true });
+                if (entry) await onChanged(entry, false);
+                onOpen(id);
+              }}
+              className="min-h-11 sm:min-h-9"
+            >
+              {creatingPlace ? <Equalizer size="sm" /> : <Plus className="h-3.5 w-3.5" />} Add to my Places
+            </Button>
+          </div>
+        )}
+        {entity.kind === 'venue' && isOwner && !isSampleMode() && <SharedVenueFormat venueName={entity.name} />}
+        {isOwner && !isSampleMode() && (entity.kind === 'venue' || entity.kind === 'place') && (
+          <SharedEditions entity={entity} />
+        )}
+      </section>
+    );
+  }
   const tableQuery =
     entity.kind === 'artist'
       ? `artist=${encodeURIComponent(entity.nameNormalized)}`
