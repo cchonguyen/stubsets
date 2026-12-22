@@ -39,21 +39,38 @@ interface World {
   linked: LoggedEvent[];
 }
 
-async function load(store: LineupStore): Promise<World> {
+interface LoadOptions {
+  withEvents?: boolean;
+  withArtistAliases?: boolean;
+  withLinks?: boolean;
+}
+
+async function load(store: LineupStore, opts: LoadOptions = {}): Promise<World> {
+  const { withEvents = true, withArtistAliases = withEvents, withLinks = true } = opts;
   const [entities, aliases, links, artistAliases, events] = await Promise.all([
     store.listEntities(),
     store.listEntityAliases(),
-    store.listEntityLinks(),
-    store.getAliases(),
-    store.listEvents(),
+    withLinks ? store.listEntityLinks() : Promise.resolve([] as EntityLink[]),
+    withArtistAliases ? store.getAliases() : Promise.resolve({} as Record<string, string>),
+    withEvents ? store.listEvents() : Promise.resolve([] as LoggedEvent[]),
   ]);
   // Names not linked yet get records in memory only; none of them is the
   // record being changed.
-  const index = new EntityIndex(entities, aliases, artistAliases);
+  const index = withEvents ? new EntityIndex(entities, aliases, artistAliases) : null;
   return {
     byId: new Map(entities.map((e) => [e.id, e])),
     aliases,
     links,
+    stored: new Map(events.map((e) => [e.id, e])),
+    linked: index ? events.map((e) => linkEvent(splitEventCity(e), index)) : [],
+  };
+}
+
+async function withEventsLoaded(store: LineupStore, world: World): Promise<World> {
+  const events = await store.listEvents();
+  const index = new EntityIndex([...world.byId.values()], world.aliases, {});
+  return {
+    ...world,
     stored: new Map(events.map((e) => [e.id, e])),
     linked: events.map((e) => linkEvent(splitEventCity(e), index)),
   };
@@ -569,12 +586,18 @@ export async function renameEntity(store: LineupStore, id: string, name: unknown
 }
 
 export async function updatePerson(store: LineupStore, id: string, details: PersonDetails, at = now()): Promise<HistoryEntry> {
-  const world = await load(store);
+  const baseWorld = await load(store, { withEvents: false, withArtistAliases: false });
+  const entity = live(baseWorld, id, 'person');
+  const part = (v: unknown) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '');
+  const first = part((details ?? {}).first);
+  const last = part((details ?? {}).last);
+  const nextName = last ? `${first} ${last}` : first;
+  const world = nextName && nextName !== entity.name ? await withEventsLoaded(store, baseWorld) : baseWorld;
   return apply(store, world, planPerson(world, id, details ?? {}, at), at);
 }
 
 export async function updateAttrs(store: LineupStore, id: string, values: Record<string, unknown>, at = now()): Promise<HistoryEntry> {
-  const world = await load(store);
+  const world = await load(store, { withEvents: false, withArtistAliases: false });
   return apply(store, world, planAttrs(world, id, values, at), at);
 }
 
@@ -583,18 +606,18 @@ export async function mergeEntity(store: LineupStore, sourceId: string, intoId: 
 }
 
 export async function addAlias(store: LineupStore, id: string, alias: unknown, at = now()): Promise<HistoryEntry> {
-  const world = await load(store);
+  const world = await load(store, { withEvents: false, withArtistAliases: false });
   return apply(store, world, planAlias(world, id, alias, true, at), at);
 }
 
 export async function removeAlias(store: LineupStore, id: string, alias: unknown, at = now()): Promise<HistoryEntry> {
-  const world = await load(store);
+  const world = await load(store, { withEvents: false, withArtistAliases: false });
   return apply(store, world, planAlias(world, id, alias, false, at), at);
 }
 
 // See planVenuePlaces. Null when there was nothing to link.
 export async function linkVenuePlaces(store: LineupStore, at = now()): Promise<HistoryEntry | null> {
-  const world = await load(store);
+  const world = await load(store, { withEvents: true, withArtistAliases: false });
   const plan = planVenuePlaces(world, at);
   return plan ? apply(store, world, plan, at) : null;
 }
@@ -622,7 +645,7 @@ function unusedSeries(world: World, names?: string[]): Entity[] {
 // Removes those records, with one history entry that undo puts back. Null when there are none.
 // Only a member's own records can be removed (the store refuses the shared ones).
 export async function removeUnusedSeries(store: LineupStore, opts: { names?: string[] } = {}, at = now()): Promise<HistoryEntry | null> {
-  const world = await load(store);
+  const world = await load(store, { withEvents: true, withArtistAliases: false });
   const gone = unusedSeries(world, opts.names);
   if (!gone.length) return null;
   const entry: HistoryEntry = {
@@ -651,18 +674,18 @@ export async function removeUnusedSeries(store: LineupStore, opts: { names?: str
 
 // Venues with no place whose events use more than one city, for Data health.
 export async function venuePlaceConflicts(store: LineupStore) {
-  const world = await load(store);
+  const world = await load(store, { withEvents: true, withArtistAliases: false });
   const venues = [...world.byId.values()].filter((e) => e.kind === 'venue');
   return venuePlaceSplit(venues, world.links, world.linked).conflicts;
 }
 
 export async function addLink(store: LineupStore, fromId: string, toId: string, role: unknown, at = now()): Promise<HistoryEntry> {
-  const world = await load(store);
+  const world = await load(store, { withEvents: role === 'in', withArtistAliases: false });
   return apply(store, world, planLink(world, fromId, toId, role, true, at), at);
 }
 
 export async function removeLink(store: LineupStore, fromId: string, toId: string, role: unknown, at = now()): Promise<HistoryEntry> {
-  const world = await load(store);
+  const world = await load(store, { withEvents: false, withArtistAliases: false });
   return apply(store, world, planLink(world, fromId, toId, role, false, at), at);
 }
 
@@ -699,7 +722,7 @@ export async function createEntity(
     throw new ManageError('Only organizations, labels and places are added here; the rest come from your events.', 400);
   }
   const display = cleanName(name);
-  const world = await load(store);
+  const world = await load(store, { withEvents: false, withArtistAliases: false, withLinks: false });
   let entity: Entity;
   let summaryName = display;
   if (kind === 'place') {
@@ -762,7 +785,13 @@ export async function undoEntry(store: LineupStore, id: string, at = now()): Pro
   if (!entry) throw new ManageError('No such change.', 404);
   if (entry.undoneAt) throw new ManageError('That change was already undone.', 409);
   if (entry.operation === 'create') throw new ManageError('Adding a record cannot be undone; rename or merge it instead.', 400);
-  const world = await load(store);
+  const world = await load(store, { withEvents: entry.events.length > 10, withArtistAliases: false });
+  if (entry.events.length > 0 && entry.events.length <= 10) {
+    const fetched = await Promise.all(entry.events.map((c) => store.getEvent(c.id)));
+    for (const ev of fetched) {
+      if (ev) world.stored.set(ev.id, ev);
+    }
+  }
   const later = () => new ManageError('Those records changed after this. Undo the later change first.', 409);
   for (const e of entry.entities.after) {
     const { updatedAt: _a, ...now } = world.byId.get(e.id) ?? ({} as Entity);

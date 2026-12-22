@@ -35,6 +35,7 @@ import { ToolsMenu, ToolPanelBody } from './manage/ManageTools';
 import { ManageToolbar, SORT_OPTIONS, type ToolbarAction } from './manage/ManageToolbar';
 import { PlacePicker, usePlaceCreate } from './manage/PlacePicker';
 import { clampPage, letterPages, pageSlice, sortItems, type ListItem, type SortKey } from '../services/manageList';
+import { canPatchManageData, patchManageData, patchManageHistory } from '../services/managePatch';
 import {
   parseManageParams,
   buildManageUrl,
@@ -402,11 +403,17 @@ export const ManageView: React.FC<ManageViewProps> = ({ events, target, onOpenEv
     return out;
   }, [data]);
 
-  // After a change: fresh records, history and (when names moved) events.
+  // After a change: patch local records and history in place when the server entry carries the delta;
+  // fall back to load() only for synthetic vault-only or canonical entries, and refresh events only when names moved.
   const changed = async (entry: HistoryEntry, eventsToo = entry.events.length > 0 || Boolean(entry.eventsChanged)) => {
     setNotice({ text: `${entry.summary}.`, undo: entry.operation === 'create' || !entry.id ? undefined : entry.id });
-    await load();
-    void loadHistory();
+    if (canPatchManageData(entry)) {
+      setData((prev) => (prev ? patchManageData(prev, entry, 'apply') : prev));
+      setHistory((prev) => patchManageHistory(prev, entry, 'apply'));
+    } else {
+      await load();
+      if (entry.id) void loadHistory();
+    }
     if (eventsToo) onEventsChanged();
   };
 
@@ -418,9 +425,14 @@ export const ManageView: React.FC<ManageViewProps> = ({ events, target, onOpenEv
         ? ` ${r.skipped.length} event${r.skipped.length === 1 ? '' : 's'} you changed since stayed as they are: ${r.skipped.map((s) => s.name).join(', ')}.`
         : '';
       setNotice({ text: `Undid: ${r.entry.summary}.${skipped}` });
-      await load();
-      void loadHistory();
-      onEventsChanged();
+      if (canPatchManageData(r.entry)) {
+        setData((prev) => (prev ? patchManageData(prev, r.entry, 'undo') : prev));
+        setHistory((prev) => patchManageHistory(prev, r.entry, 'undo'));
+      } else {
+        await load();
+        void loadHistory();
+      }
+      if (r.restored > 0 || r.entry.events.length > 0) onEventsChanged();
     } catch (err) {
       setNotice({ text: err instanceof Error ? err.message : String(err) });
     } finally {

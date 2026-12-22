@@ -177,6 +177,7 @@ const GET_CACHE_TTLS: ReadonlyArray<[string, number]> = [
   ['/api/vault', 45_000],
   ['/api/collaborations', 45_000],
   ['/api/portraits', 60_000],
+  ['/api/canon/venues/suggest', 30 * 60_000],
   ['/api/manage/canonical/artists', 60_000],
   ['/api/manage/needs-you', 30_000],
   ['/api/manage/canonical/portraits/health', 15_000],
@@ -187,17 +188,21 @@ const inFlightGets = new Map<string, Promise<unknown>>();
 export function clearApiCache(): void {
   clientApiCache.clear();
   inFlightGets.clear();
+  sharedVenueNames = undefined;
 }
 
 export function setApiCacheUserScope(scope: string | null): void {
   clientApiCache.setUserScope(scope);
   inFlightGets.clear();
+  sharedVenueNames = undefined;
 }
 
 function cacheTtlFor(url: string): number {
   const parsed = new URL(url, 'http://localhost');
   // Member & edition portrait reads are cacheable with or without query params (?editionId=, ?keys=).
   if (parsed.pathname === '/api/portraits') return 60_000;
+  // Shared venue autocomplete list is cacheable with or without ?q= filter.
+  if (parsed.pathname === '/api/canon/venues/suggest') return 30 * 60_000;
   if (parsed.search) return 0;
   for (const [path, ttl] of GET_CACHE_TTLS) {
     if (parsed.pathname === path) return ttl;

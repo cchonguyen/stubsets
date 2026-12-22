@@ -21,6 +21,7 @@ const MAX_PERSIST_CHARS = 1_500_000;
 
 export const PERSISTENT_CACHE_TTLS: ReadonlyArray<[string, number]> = [
   ['/api/portraits', 30 * 60_000],
+  ['/api/canon/venues/suggest', 30 * 60_000],
   ['/api/me/prefs', 30 * 60_000],
   ['/api/artist-genres', 20 * 60_000],
   ['/api/events', 15 * 60_000],

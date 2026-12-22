@@ -3146,6 +3146,11 @@ export class SupabaseLineupStore implements LineupStore {
     return (rows ?? []).map(rowToVenue);
   }
 
+  async listCanonicalVenueNames(): Promise<string[]> {
+    const rows = this.check(await this.db.from('canonical_venues').select('name').limit(5000), 'listCanonicalVenueNames') as Array<{ name?: string }> | null;
+    return (rows ?? []).map((r) => String(r.name ?? '')).filter(Boolean);
+  }
+
   async getVenueFormatMap(ids: string[]): Promise<Map<string, VenueFormatInfo>> {
     const out = new Map<string, VenueFormatInfo>();
     const unique = [...new Set(ids.filter(Boolean))];

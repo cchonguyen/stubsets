@@ -685,3 +685,35 @@ test('GET /api/events/:id/poll never selects lookup_jobs.candidate JSONB for act
   assert.ok(fake.bytesRead.n < 2_000, `expected < 2 KB on pollOne, got ${fake.bytesRead.n} bytes`);
 });
 
+test('GET /api/canon/venues/suggest selects only name, sets Cache-Control, and is cached on client', async () => {
+  const { fake, calls } = recordingDb();
+  fake.seed('canonical_venues', [
+    { id: 'v-1', name: 'The Forum', aliases: ['kia forum'], city: 'Inglewood', sources: [{ note: 'x'.repeat(1000) }] },
+    { id: 'v-2', name: 'Shrine Expo Hall', aliases: ['shrine'], city: 'Los Angeles', sources: [{ note: 'y'.repeat(1000) }] },
+  ]);
+
+  const store = new SupabaseLineupStore(fake.db as any);
+  const app = express();
+  app.use(express.json());
+  app.use((_req, _res, next) => runAsMember({ userId: 'member-1', email: 'm@test.example', role: 'member' }, store, next));
+  app.use('/api', entitiesRouter({ store, now: () => NOW } as any));
+
+  calls.length = 0;
+  const res = await dispatch(app, { url: '/api/canon/venues/suggest?q=for' });
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.json<{ names: string[] }>(), { names: ['The Forum'] });
+  assert.equal(res.headers.get('cache-control'), 'private, max-age=300');
+  const venueSelects = calls.filter((c) => c.table === 'canonical_venues' && c.op === 'select').map((c) => String(c.arg));
+  assert.deepEqual(venueSelects, ['name']);
+
+  const { persistentTtlFor, invalidatedPrefixesFor } = await import('../src/services/clientCache.ts');
+  assert.ok(persistentTtlFor('/api/canon/venues/suggest') >= 30 * 60_000);
+  assert.ok(!invalidatedPrefixesFor('/api/events/ev-1')?.includes('/api/canon/venues/suggest'));
+  assert.ok(!invalidatedPrefixesFor('/api/entities/v-1/attrs')?.includes('/api/canon/venues/suggest'));
+
+  const manageViewText = await readFile(path.resolve('src/components/ManageView.tsx'), 'utf8');
+  assert.ok(manageViewText.includes('patchManageData('), 'ManageView must patch local ManageData on single-record edits');
+  assert.ok(manageViewText.includes('patchManageHistory('), 'ManageView must patch local history on single-record edits');
+});
+
+

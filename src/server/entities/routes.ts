@@ -408,7 +408,12 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     currentMember() ? next() : res.status(401).json({ error: 'Sign in to see venue names.' }), async (req, res) => {
     try {
       const q = String(req.query?.q ?? '').slice(0, 200);
-      res.json({ names: suggestVenueNames(await store.listCanonicalVenues(), q) });
+      const venues =
+        typeof store.listCanonicalVenueNames === 'function'
+          ? (await store.listCanonicalVenueNames()).map((name) => ({ name }))
+          : await store.listCanonicalVenues();
+      res.set('Cache-Control', 'private, max-age=300');
+      res.json({ names: suggestVenueNames(venues, q) });
     } catch (err) {
       logServerError('entitiesRouter', err);
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
