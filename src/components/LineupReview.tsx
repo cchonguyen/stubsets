@@ -1,21 +1,24 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { AlertTriangle, ExternalLink, Plus, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, ExternalLink, Pencil, Plus, Star, X } from 'lucide-react';
 import { Equalizer } from './ui/Equalizer';
 import type { RejectReason } from '../server/lineup/learning';
-import { lineupApi, collaborationsApi, type CollaborationItem, LoggedEvent, LookupJob, SOURCE_LABELS } from '../services/lineupApi';
+import { lineupApi, collaborationsApi, type CollaborationItem, type EventPatch, LoggedEvent, LookupJob, SOURCE_LABELS } from '../services/lineupApi';
 import { EventTitle } from './EventTitle';
 import { filterOptions, groupReviewSlots, pendingReplacement, splitAddedActs, startGuests, startRows, type ReviewSubject } from '../services/reviewRows';
 import { hasUnambiguousB2bMark, readActName } from '../server/lineup/actName';
 import { normalizeName } from '../server/lineup/text';
-import { normalizeSet } from '../server/events/seen';
+import { normalizeSet, toSeenInput } from '../server/events/seen';
 import type { Edition } from '../server/lineup/types';
 import type { CanonicalConfirmInput, CanonicalDiff } from '../server/lineup/canonicalIngest';
+import type { MemberPortraitsResponse } from '../services/portraits';
+import { ArtistAvatar } from './ui/ArtistAvatar';
 import { Button } from './ui/Button';
 import { IconButton } from './ui/IconButton';
 import { Pill } from './ui/Pill';
 import { Popover } from './ui/Popover';
 import { SetPill, SetTypePicker } from './SetTypePicker';
 import { SuggestInput } from './SuggestInput';
+import { shortStageLabel } from './LineupTable';
 
 interface LineupReviewProps {
   job: ReviewSubject; // a lookup's job, or a saved edition (reviewSubjectFromEdition)
@@ -26,6 +29,11 @@ interface LineupReviewProps {
   onSaved: (event?: LoggedEvent) => void;
   edition?: Edition | null; // set when reopening a confirmed lineup
   artistNames?: string[]; // canonical mode: names to suggest for surprise guests
+  portraits?: Partial<MemberPortraitsResponse> | null;
+  sets?: Map<string, string>; // formatted stage + time per artist key, for View mode
+  canEdit?: boolean; // defaults to true; false when viewing a saved edition without a personal lookup job
+  onSeenChange?: (seen: NonNullable<EventPatch['seen']>) => void; // live toggle for Saw it in View mode
+  lineupTools?: React.ReactNode; // relocated lookup/version/paste/archive controls, shown only in Edit mode
 }
 
 interface Row {
@@ -59,12 +67,29 @@ const input =
 
 // Stage 2 review: keep, fix or reject each act and tick who you saw. The
 // event's date and place come from the event itself, not from here.
-export const LineupReview: React.FC<LineupReviewProps> = ({ job, event, mode, edition, artistNames, onClose, onSaved }) => {
+export const LineupReview: React.FC<LineupReviewProps> = ({
+  job,
+  event,
+  mode,
+  edition,
+  artistNames,
+  portraits,
+  sets,
+  canEdit = true,
+  onSeenChange,
+  lineupTools,
+  onClose,
+  onSaved,
+}) => {
   const canonical = (mode ?? (event ? 'personal' : 'canonical')) === 'canonical';
   const seenSource = event?.seen ?? [];
   const candidate = job.candidate;
   // Canonical reviews show a diff before saving, so a new version starts ticked there too.
   const replacing = pendingReplacement(job, edition);
+  // Confirmed personal lineups open in spacious View Details mode by default; fresh lookups,
+  // replacements, and canonical reviews open directly in Edit mode.
+  const supportsViewMode = !canonical && Boolean(edition) && !replacing;
+  const [editing, setEditing] = useState(!supportsViewMode);
   // A role you set on a seen act wins over the sources'.
   const yourSet = new Map(seenSource.filter((s) => s.set).map((s) => [s.key, s.set!]));
   const yourRole = new Map(seenSource.filter((s) => s.roleFrom === 'you').map((s) => [s.key, s.role ?? '']));
@@ -438,6 +463,68 @@ export const LineupReview: React.FC<LineupReviewProps> = ({ job, event, mode, ed
 
   const seenCount = rows.filter((r) => r.accepted && r.seen).length;
 
+  // Live toggle for Saw it in View mode: persists straight to the event when onSeenChange is provided
+  // and keeps local rows in sync if the user later enters Edit mode.
+  const toggleViewSlot = (slot: (typeof slots)[number], currentlySeen: boolean) => {
+    const nextOn = !currentlySeen;
+    slot.items.forEach((it) => update(it.index, { seen: nextOn }));
+    if (!onSeenChange) return;
+    const isSolo = slot.items.length === 1 && (!slot.items[0].item.b2b || slot.items[0].item.b2b.length === 0);
+    const slotKeys = new Set(slot.items.map((it) => it.item.key || normalizeName(it.item.name)));
+    if (currentlySeen) {
+      if (isSolo) {
+        const artistKey = slot.items[0].item.key || normalizeName(slot.items[0].item.name);
+        const nextSeen: NonNullable<EventPatch['seen']> = [];
+        for (const s of seenSource) {
+          if (s.key === artistKey && (!s.b2b?.length || !s.b2b)) continue;
+          if (s.key === artistKey && s.solo) {
+            const { solo: _s, soloSet: _ss, ...rest } = s;
+            nextSeen.push(rest as NonNullable<EventPatch['seen']>[number]);
+            continue;
+          }
+          nextSeen.push(s as NonNullable<EventPatch['seen']>[number]);
+        }
+        onSeenChange(toSeenInput(nextSeen as LoggedEvent['seen']));
+      } else {
+        const nextSeen = seenSource.filter(
+          (s) => !(slotKeys.has(s.key) && s.b2b?.some((partner) => slotKeys.has(partner))),
+        );
+        onSeenChange(toSeenInput(nextSeen));
+      }
+    } else {
+      if (isSolo) {
+        const item = slot.items[0].item;
+        onSeenChange([
+          ...toSeenInput(seenSource),
+          {
+            name: item.name,
+            from: 'lineup' as const,
+            role: item.billing || undefined,
+            roleFrom: item.billing ? ('lineup' as const) : undefined,
+          },
+        ]);
+      } else {
+        const newActs = slot.items.map((it) => {
+          const item = it.item;
+          const k = item.key || normalizeName(item.name);
+          const partners = slot.items
+            .map((other) => other.item.key || normalizeName(other.item.name))
+            .filter((ok) => ok !== k);
+          return {
+            name: item.name,
+            from: 'lineup' as const,
+            role: item.billing || undefined,
+            roleFrom: item.billing ? ('lineup' as const) : undefined,
+            slotId: item.slotId,
+            alias: item.alias,
+            b2b: partners,
+          };
+        });
+        onSeenChange([...toSeenInput(seenSource), ...newActs]);
+      }
+    }
+  };
+
   return (
     // Rendered inside the event panel's backdrop, whose click closes the panel:
     // keep clicks in here (ticking a box) from reaching it.
@@ -448,27 +535,47 @@ export const LineupReview: React.FC<LineupReviewProps> = ({ job, event, mode, ed
       <div className="w-full max-w-5xl space-y-5 rounded-card border border-line bg-page p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="font-display text-xl font-normal text-text">{canonical ? 'Lineup for ' : 'Who played '}{event ? <EventTitle event={event} /> : `${job.input.eventName} ${job.input.year}`}</h2>
+            <h2 className="font-display text-xl font-normal text-text">
+              {canonical ? 'Lineup for ' : editing ? 'Edit lineup · ' : 'Lineup · '}
+              {event ? <EventTitle event={event} /> : `${job.input.eventName} ${job.input.year}`}
+            </h2>
             <p className="text-xs text-text-muted">
-              {replacing
+              {!editing
+                ? 'Tick who you saw directly here, or click Edit lineup to change acts, set types, or sources.'
+                : replacing
                 ? 'The version you chose. Saving replaces your confirmed lineup; your spellings, roles and who you saw are kept. Acts only the old lineup had start unticked.'
                 : edition
                 ? 'Your saved lineup. Change anything and save again.'
                 : candidate?.cached
                 ? 'This edition was confirmed before, so it came straight from your database.'
                 : 'Every act below was found on at least one source page. Untick anything wrong, fix spellings, and tick who you saw. Your fixes are remembered for next time.'}
-              {candidate?.droppedCount ? ` ${candidate.droppedCount} entries were filtered out by your earlier corrections.` : ''}
+              {editing && candidate?.droppedCount ? ` ${candidate.droppedCount} entries were filtered out by your earlier corrections.` : ''}
             </p>
           </div>
-          <IconButton icon={X} label="Close" onClick={onClose} />
+          <div className="flex items-center gap-2">
+            {supportsViewMode && canEdit && (
+              <Button variant="secondary" onClick={() => setEditing((e) => !e)}>
+                {editing ? (
+                  'Back to view'
+                ) : (
+                  <>
+                    <Pencil className="h-3.5 w-3.5" /> Edit lineup
+                  </>
+                )}
+              </Button>
+            )}
+            <IconButton icon={X} label="Close" onClick={onClose} />
+          </div>
         </div>
 
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <input aria-label="Filter acts" className={`${input} max-w-xs`} placeholder="Filter acts" value={filter} onChange={(e) => setFilter(e.target.value)} />
-            <label className="inline-flex items-center gap-1 text-text-muted">
-              <input type="checkbox" checked={onlyFlagged} onChange={(e) => setOnlyFlagged(e.target.checked)} /> Low evidence only
-            </label>
+            {editing && (
+              <label className="inline-flex items-center gap-1 text-text-muted">
+                <input type="checkbox" checked={onlyFlagged} onChange={(e) => setOnlyFlagged(e.target.checked)} /> Low evidence only
+              </label>
+            )}
             {options.days.length > 0 && (
               <select className={`${input} w-auto`} value={day} onChange={(e) => setDay(e.target.value)} aria-label="Filter by day">
                 <option value="">Every day</option>
@@ -485,20 +592,143 @@ export const LineupReview: React.FC<LineupReviewProps> = ({ job, event, mode, ed
                 ))}
               </select>
             )}
-            <span className="mx-1 text-text-faint">|</span>
-            <button className="inline-flex min-h-11 items-center sm:min-h-9 text-text-muted hover:underline" onClick={() => setAll({ accepted: true })}>Accept shown</button>
-            {!canonical && (
+            {editing && (
               <>
-                <button className="inline-flex min-h-11 items-center sm:min-h-9 text-text-muted hover:underline" onClick={() => setAll({ seen: true })}>Saw all shown</button>
-                <button className="inline-flex min-h-11 items-center sm:min-h-9 text-text-muted hover:underline" onClick={() => setAll({ seen: false })}>Saw none shown</button>
+                <span className="mx-1 text-text-faint">|</span>
+                <button className="inline-flex min-h-11 items-center sm:min-h-9 text-text-muted hover:underline" onClick={() => setAll({ accepted: true })}>Accept shown</button>
+                {!canonical && (
+                  <>
+                    <button className="inline-flex min-h-11 items-center sm:min-h-9 text-text-muted hover:underline" onClick={() => setAll({ seen: true })}>Saw all shown</button>
+                    <button className="inline-flex min-h-11 items-center sm:min-h-9 text-text-muted hover:underline" onClick={() => setAll({ seen: false })}>Saw none shown</button>
+                  </>
+                )}
               </>
             )}
             <span className="ml-auto text-text-muted">
-              {rows.filter((r) => r.accepted).length} accepted{!canonical && ` · ${seenCount} seen`}
+              {rows.filter((r) => r.accepted).length} {editing ? 'accepted' : 'acts'}{!canonical && ` · ${seenCount} seen`}
             </span>
           </div>
 
           <div className="max-h-[50vh] overflow-y-auto rounded-card border border-line">
+            {!editing ? (
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 z-10 border-b border-line bg-surface-1 text-left text-[11px] uppercase text-text-muted">
+                  <tr>
+                    <th className="w-12 p-2.5">Saw</th>
+                    <th className="p-2.5">Act</th>
+                    <th className="p-2.5">Set</th>
+                    <th className="p-2.5">Day / stage / time</th>
+                    <th className="p-2.5">Sources</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {visible.filter((slot) => slot.items.some((it) => it.item.accepted)).map((slot) => {
+                    const isSolo = slot.items.length === 1 && (!slot.items[0].item.b2b || slot.items[0].item.b2b.length === 0);
+                    const allSeen = slot.items.every((it) => it.item.accepted && it.item.seen);
+                    const isHeadliner = slot.items.some((it) => it.item.billing === 'headliner');
+                    const isSupport = !isHeadliner && slot.items.some((it) => it.item.billing === 'support');
+                    const actDisplayName = isSolo
+                      ? slot.name
+                      : slot.items.map((it) => it.item.name).join(' b2b ');
+                    const currentSet = slot.items[0].item.set?.trim() || undefined;
+                    const allSources = slot.items.flatMap((it) => it.item.sources);
+                    const uniqueSources = allSources.filter(
+                      (s, idx, arr) => arr.findIndex((o) => o.sourceType === s.sourceType && o.sourceUrl === s.sourceUrl) === idx,
+                    );
+                    const formattedTime = slot.items
+                      .map((it) => sets?.get(it.item.key || normalizeName(it.item.name)))
+                      .find(Boolean);
+                    const fallbackSchedule = [
+                      slot.days.join(', '),
+                      slot.stages.map(shortStageLabel).join(', '),
+                    ].filter(Boolean).join(' · ');
+
+                    return (
+                      <tr
+                        key={slot.id}
+                        className={`border-l-[3px] ${allSeen ? 'border-l-accent-fill bg-accent-tint/20' : 'row-hover border-l-transparent'}`}
+                      >
+                        <td className="p-2 align-middle">
+                          <button
+                            type="button"
+                            aria-pressed={allSeen}
+                            aria-label={allSeen ? `Seen: ${actDisplayName}` : `Not seen: ${actDisplayName}`}
+                            onClick={() => toggleViewSlot(slot, allSeen)}
+                            className="flex h-8 w-8 items-center justify-center rounded-control focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`flex h-5 w-5 items-center justify-center rounded-control border ${
+                                allSeen ? 'border-accent bg-accent-fill text-on-accent' : 'border-line-strong bg-surface-2'
+                              }`}
+                            >
+                              {allSeen && <Check className="h-3.5 w-3.5" strokeWidth={2.5} />}
+                            </span>
+                          </button>
+                        </td>
+                        <td className="p-2.5 align-middle">
+                          <div className="flex items-center gap-2.5">
+                            <ArtistAvatar
+                              name={actDisplayName}
+                              artistKey={isSolo ? (slot.items[0].item.key || normalizeName(slot.items[0].item.name)) : undefined}
+                              constituents={!isSolo ? slot.items.map((it) => ({ key: it.item.key || normalizeName(it.item.name), name: it.item.name })) : undefined}
+                              portraits={portraits}
+                              size="xs"
+                            />
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className={allSeen ? 'font-semibold text-text' : 'font-medium text-text'}>
+                                {actDisplayName}
+                              </span>
+                              {isHeadliner && (
+                                <span title="Headliner" aria-label="Headliner" className="inline-flex shrink-0 items-center text-warn">
+                                  <Star className="h-3 w-3 fill-current" aria-hidden="true" />
+                                </span>
+                              )}
+                              {isSupport && (
+                                <span title="Supporting" aria-label="Supporting" className="inline-flex shrink-0 items-center text-text-muted">
+                                  <ChevronDown className="h-3 w-3" strokeWidth={2.5} aria-hidden="true" />
+                                </span>
+                              )}
+                              {slot.alias && <Pill tone="accent">{slot.alias}</Pill>}
+                              {slot.isB2b && <Pill tone="info">{slot.items.length > 2 ? `B${slot.items.length}B` : 'B2B'}</Pill>}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="p-2.5 align-middle">
+                          {currentSet ? <SetPill set={currentSet} /> : <span className="text-xs text-text-faint">—</span>}
+                        </td>
+                        <td className="p-2.5 align-middle text-xs tabular-nums text-text-muted">
+                          {formattedTime || fallbackSchedule || <span className="text-text-faint">—</span>}
+                        </td>
+                        <td className="p-2.5 align-middle">
+                          <div className="flex flex-wrap gap-1">
+                            {uniqueSources.length === 0 && <span className="text-[11px] text-text-muted">Added by you</span>}
+                            {uniqueSources.map((s, i) =>
+                              s.sourceUrl ? (
+                                <a
+                                  key={i}
+                                  href={s.sourceUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  title={`"${s.quotedSpan}" via ${s.extractor}`}
+                                  className="inline-flex items-center gap-0.5 rounded-full border border-line-strong px-1.5 py-0.5 text-[10px] text-text-muted hover:border-accent"
+                                >
+                                  {SOURCE_LABELS[s.sourceType]} <ExternalLink className="h-2.5 w-2.5" />
+                                </a>
+                              ) : (
+                                <span key={i} className="rounded-full border border-line-strong px-1.5 py-0.5 text-[10px] text-text-muted">
+                                  {SOURCE_LABELS[s.sourceType]}
+                                </span>
+                              ),
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            ) : (
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-surface-1 text-left text-[11px] uppercase text-text-muted">
                 <tr>
@@ -824,39 +1054,48 @@ export const LineupReview: React.FC<LineupReviewProps> = ({ job, event, mode, ed
                 })}
               </tbody>
             </table>
+            )}
             {rows.length === 0 && <p className="p-4 text-sm text-text-muted">No source listed a lineup. Add the acts you saw below.</p>}
           </div>
 
-          <div className="flex gap-2">
-            <input aria-label="Add acts the sources missed (comma-separated)"
-              className={`${input} max-w-sm`}
-              placeholder="Add acts the sources missed (comma-separated)"
-              value={newAct}
-              onChange={(e) => setNewAct(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addAct())}
-            />
-            <button onClick={addAct} className="min-h-11 sm:min-h-9 inline-flex items-center gap-1 rounded-control border border-line-strong px-3 text-xs text-text hover:bg-surface-2">
-              <Plus className="h-3 w-3" /> Add
-            </button>
-          </div>
+          {editing && (
+            <div className="flex gap-2">
+              <input aria-label="Add acts the sources missed (comma-separated)"
+                className={`${input} max-w-sm`}
+                placeholder="Add acts the sources missed (comma-separated)"
+                value={newAct}
+                onChange={(e) => setNewAct(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addAct())}
+              />
+              <button onClick={addAct} className="min-h-11 sm:min-h-9 inline-flex items-center gap-1 rounded-control border border-line-strong px-3 text-xs text-text hover:bg-surface-2">
+                <Plus className="h-3 w-3" /> Add
+              </button>
+            </div>
+          )}
+
+          {editing && lineupTools}
         </div>
 
-        {canonical && preview && <CanonicalDiffPanel diff={preview.diff} stale={!previewed} />}
+        {editing && canonical && preview && <CanonicalDiffPanel diff={preview.diff} stale={!previewed} />}
         <div className="flex items-center justify-end gap-3">
           {error && <p className="mr-auto text-sm text-bad">{error}</p>}
-          <button onClick={onClose} className="inline-flex min-h-11 items-center sm:min-h-9 rounded-control px-3 py-2 text-sm text-text-muted hover:text-text">Cancel</button>
-          <button
-            onClick={save}
-            disabled={saving}
-            className="min-h-11 sm:min-h-9 inline-flex items-center gap-2 rounded-control bg-good px-4 py-2 text-sm font-semibold text-on-accent hover:bg-good disabled:opacity-50"
-          >
-            {saving && <Equalizer />}
-            {canonical
-              ? previewed
-                ? 'Confirm and save edition'
-                : `Review changes (${rows.filter((r) => r.accepted).length} billed acts)`
-              : `Save lineup (${seenCount} seen)`}
+          <button onClick={onClose} className="inline-flex min-h-11 items-center sm:min-h-9 rounded-control px-3 py-2 text-sm text-text-muted hover:text-text">
+            {editing ? 'Cancel' : 'Close'}
           </button>
+          {editing && (
+            <button
+              onClick={save}
+              disabled={saving}
+              className="min-h-11 sm:min-h-9 inline-flex items-center gap-2 rounded-control bg-good px-4 py-2 text-sm font-semibold text-on-accent hover:bg-good disabled:opacity-50"
+            >
+              {saving && <Equalizer />}
+              {canonical
+                ? previewed
+                  ? 'Confirm and save edition'
+                  : `Review changes (${rows.filter((r) => r.accepted).length} billed acts)`
+                : `Save lineup (${seenCount} seen)`}
+            </button>
+          )}
         </div>
       </div>
     </div>

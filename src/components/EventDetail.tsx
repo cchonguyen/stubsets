@@ -3,7 +3,7 @@ import { useIsOwner } from './MeContext';
 import { noteView } from '../services/vaultSession';
 import { draftAfterStoredChange } from '../services/fieldDraft';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Calendar, CalendarCheck, CalendarRange, Check, ChevronDown, CircleHelp, CloudSun, ExternalLink, FolderCog, Globe, Heart, Info, Lightbulb, Layers, ListFilter, ListMusic, Loader2, MapPin, Plus, RefreshCw, Search, StickyNote, Tag, Ticket, Trash2, Type, Users, X, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, Calendar, CalendarCheck, CalendarRange, Check, ChevronDown, CircleHelp, CloudSun, ExternalLink, FolderCog, Globe, Heart, Info, Lightbulb, Layers, ListFilter, ListMusic, Loader2, MapPin, Plus, RefreshCw, Search, Star, StickyNote, Tag, Ticket, Trash2, Type, Users, X, type LucideIcon } from 'lucide-react';
 import {
   ArtistSuggestion,
   canonicalApi,
@@ -30,7 +30,7 @@ import { LineupReview } from './LineupReview';
 import { LineupTable } from './LineupTable';
 import { EventSources, sourceHighlightKey } from './EventSources';
 import { LineupDna } from './LineupDna';
-import { pendingReplacement } from '../services/reviewRows';
+import { pendingReplacement, reviewSubjectFromEdition } from '../services/reviewRows';
 import { norm } from '../services/listImport';
 import { placeForVenue } from '../services/venuePlace';
 import { emptyPlaceFields, type VenueLocation } from '../server/canon/venueLocation';
@@ -1100,7 +1100,11 @@ const SeenActs: React.FC<{
       <React.Fragment key={s.asSolo ? `${s.key}:solo` : s.key}>
         <span className="text-sm font-medium text-text">{s.name}</span>
         <SetPill set={shared.onLineup ? shared.set : s.set} />
-        {s.role === 'headliner' && <Pill tone="highlight">Headliner</Pill>}
+        {s.role === 'headliner' && (
+          <span title="Headliner" aria-label="Headliner" className="inline-flex shrink-0 items-center text-warn">
+            <Star className="h-3 w-3 fill-current" aria-hidden="true" />
+          </span>
+        )}
         {!s.role && inferredBilling[s.key] && <InferredRole inferred={inferredBilling[s.key]} />}
         {s.asSolo && <Pill>Solo</Pill>}
         {!s.asSolo && s.guests?.length ? (
@@ -1133,7 +1137,7 @@ const SeenActs: React.FC<{
     return (
       <li
         key={slotId(acts)}
-        className={`flex items-stretch overflow-hidden rounded-card border ${favourite ? 'border-rose-400/50 bg-rose-500/[0.06]' : 'border-line bg-sunken'}`}
+        className={`flex items-stretch border-l-[3px] ${favourite ? 'border-l-rose-400 bg-rose-500/[0.06]' : 'border-l-transparent'}`}
       >
         <button
           type="button"
@@ -1145,7 +1149,7 @@ const SeenActs: React.FC<{
           aria-pressed={favourite}
           aria-label={favourite ? 'Favorite set. Tap to unset.' : 'Mark as favorite set'}
           title={favourite ? 'Favorite set' : 'Mark as favorite set'}
-          className="flex w-11 shrink-0 items-center justify-center hover:bg-rose-500/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent sm:w-10"
+          className="flex w-10 shrink-0 items-center justify-center hover:bg-rose-500/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
         >
           <Heart className={`h-4 w-4 ${favourite ? 'fill-rose-400 text-rose-400' : 'text-text-faint'}`} aria-hidden="true" />
         </button>
@@ -1153,7 +1157,7 @@ const SeenActs: React.FC<{
           type="button"
           onClick={() => setEditing(instanceId)}
           title="Opens this act's billing, set type and B2B partners."
-          className="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 py-2 pr-3 text-left row-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent sm:min-h-0"
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 py-2 pr-3 text-left row-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent sm:min-h-0"
         >
           <ArtistAvatar
             name={slotAvatarName}
@@ -1162,22 +1166,28 @@ const SeenActs: React.FC<{
             portraits={portraits}
             size="xs"
           />
-          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-            {acts.some((a) => a.alias) && (
-              <span className="font-semibold text-text mr-0.5">
-                {acts.find((a) => a.alias)?.alias}
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              {acts.some((a) => a.alias) && (
+                <span className="mr-0.5 font-semibold text-text">
+                  {acts.find((a) => a.alias)?.alias}
+                </span>
+              )}
+              {acts.some((a) => a.alias) && <span className="mr-0.5 text-xs text-text-muted">(</span>}
+              {acts.map((a, i) => (
+                <React.Fragment key={a.key}>
+                  {i > 0 && <span className="text-xs text-text-muted">B2B</span>}
+                  {act(a)}
+                </React.Fragment>
+              ))}
+              {acts.some((a) => a.alias) && <span className="text-xs text-text-muted">)</span>}
+            </span>
+            {time && (
+              <span className="mt-0.5 block truncate text-xs tabular-nums text-text-muted" title={time}>
+                {time}
               </span>
             )}
-            {acts.some((a) => a.alias) && <span className="text-xs text-text-muted mr-0.5">(</span>}
-            {acts.map((a, i) => (
-              <React.Fragment key={a.key}>
-                {i > 0 && <span className="text-xs text-text-muted">B2B</span>}
-                {act(a)}
-              </React.Fragment>
-            ))}
-            {acts.some((a) => a.alias) && <span className="text-xs text-text-muted">)</span>}
           </span>
-          {time && <span className="shrink-0 text-xs tabular-nums text-text-muted">{time}</span>}
         </button>
       </li>
     );
@@ -1185,17 +1195,17 @@ const SeenActs: React.FC<{
   const editingAct = seenWithMeta.find((s) => s._instanceId === editing || `${s._instanceId}:solo` === editing);
   return (
     <div className="space-y-2">
-      {/* The list scrolls in its own box, with the bar always there, so a long bill does not push the rest of the card down. */}
-      <div className="max-h-80 space-y-2 overflow-y-scroll pr-1">
+      {/* The list scrolls in its own box, edge-to-edge across the card, so long B2B names and set times have room. */}
+      <div className="-mx-4 max-h-80 space-y-2 overflow-y-auto">
         {artists.length > 0 ? (
-          <ul className="space-y-1.5" aria-label="Artists">{seenSlots(artists).map(slot)}</ul>
+          <ul className="divide-y divide-line border-y border-line" aria-label="Artists">{seenSlots(artists).map(slot)}</ul>
         ) : (
-          <p className="text-xs text-text-muted">None yet. Add who you saw below.</p>
+          <p className="px-4 text-xs text-text-muted">None yet. Add who you saw below.</p>
         )}
         {support.length > 0 && (
           <>
-            <p className="pt-1 text-[11px] font-semibold uppercase tracking-wide text-text-muted">Supporting</p>
-            <ul className="space-y-1.5" aria-label="Supporting">{seenSlots(support).map(slot)}</ul>
+            <p className="px-4 pt-1 text-[11px] font-semibold uppercase tracking-wide text-text-muted">Supporting</p>
+            <ul className="divide-y divide-line border-y border-line" aria-label="Supporting">{seenSlots(support).map(slot)}</ul>
           </>
         )}
       </div>
@@ -2721,10 +2731,17 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
 
         {/* Stage 2: the lineup */}
         <section id="lineup" hidden={rightTab !== 'lineup'} className={tabbedCard}>
-          <h3 className={`${cardTitle} flex items-baseline gap-1.5`}>
-            Full lineup
-            {edition && <span className="font-normal text-text-muted">· {lineupActs.length}</span>}
-          </h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className={`${cardTitle} flex items-baseline gap-1.5`}>
+              Full lineup
+              {edition && <span className="font-normal text-text-muted">· {lineupActs.length}</span>}
+            </h3>
+            {edition && (job || lineupActs.length > 0) && !isActive(job?.status) && (
+              <Button variant="secondary" onClick={() => setReviewing(true)}>
+                View lineup details
+              </Button>
+            )}
+          </div>
           {addMode && (
             <ConcertAdd
               past={pastArtists}
@@ -2774,14 +2791,10 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
             />
           )}
 
-          {!addMode && (!job || edition || job.status === 'no_data' || job.status === 'failed') && !isActive(job?.status) && (
+          {/* Once a lineup is confirmed, lookup / version / paste / archive controls live inside Edit mode of the Lineup Details modal. */}
+          {!edition && !addMode && (!job || job.status === 'no_data' || job.status === 'failed') && !isActive(job?.status) && (
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                {edition && job ? (
-                  <Button onClick={() => setReviewing(true)}>Edit lineup</Button>
-                ) : (
-                  <span />
-                )}
+              <div className="flex items-center justify-end gap-2">
                 <Button
                   className="ml-auto"
                   onClick={() => run('lineup', async () => (await eventsApi.findLineup(event.id, lineupUrl || undefined)).event)}
@@ -2795,18 +2808,18 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
             </div>
           )}
 
-          {!addMode && (event.year || event.startDate) && (
+          {!edition && !addMode && (event.year || event.startDate) && (
             <div className="mt-2">
               <VersionPicker
                 load={async () => eventsApi.lineupVersions(event.id)}
-                confirmedActs={edition ? lineupActs.length : undefined}
+                confirmedActs={undefined}
                 busy={busy === 'lineup'}
                 onPick={(v, replace) => void run('lineup', async () => (await eventsApi.findLineup(event.id, v.url, replace)).event)}
               />
             </div>
           )}
 
-          {!addMode && isOwner && event.startDate && !isActive(job?.status) && (
+          {!edition && !addMode && isOwner && event.startDate && !isActive(job?.status) && (
             <div className="mt-2">
               <PasteSetTimes
                 startDate={event.startDate}
@@ -2817,30 +2830,6 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
             </div>
           )}
 
-          {edition && (
-            <p className="text-[11px] text-text-muted">
-              {lineupActs.length} acts confirmed, each with a source.
-              {canManageEdition && event.editionId && (
-                <>
-                  {' · '}
-                  <a
-                    href={editionUrl(event.editionId)}
-                    onClick={(e) => {
-                      if (isModifiedClick(e)) return;
-                      e.preventDefault();
-                      const url = editionUrl(event.editionId!);
-                      window.history.pushState({ fromManageList: false }, '', url);
-                      rememberManageSearch(new URL(url, window.location.origin).search);
-                      window.dispatchEvent(new PopStateEvent('popstate'));
-                    }}
-                    className="text-accent hover:underline"
-                  >
-                    View in Global Archive
-                  </a>
-                </>
-              )}
-            </p>
-          )}
           {event.editionId && event.details.autoLinked?.editionId === event.editionId && (
             <p className="text-[11px] text-text-muted">
               Linked automatically: same date, name and venue as this shared edition. What you typed still shows.{' '}
@@ -3006,11 +2995,77 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
           }}
         />
       )}
-      {reviewing && job && (
+      {reviewing && (job || edition) && (
         <LineupReview
-          job={job}
+          job={job ?? reviewSubjectFromEdition(edition!)}
           event={event}
           edition={edition}
+          portraits={portraits}
+          sets={sets}
+          canEdit={Boolean(job)}
+          onSeenChange={(seen) => void save({ seen })}
+          lineupTools={
+            edition ? (
+              <div className="space-y-2 rounded-control border border-line bg-surface-1 p-3">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                  <span className="font-medium text-text-muted">Lineup sources &amp; tools</span>
+                  {!isActive(job?.status) && (
+                    <button
+                      type="button"
+                      disabled={busy === 'lineup' || !(event.year || event.startDate)}
+                      onClick={() => {
+                        setReviewing(false);
+                        void run('lineup', async () => (await eventsApi.findLineup(event.id, lineupUrl || undefined)).event);
+                      }}
+                      className="inline-flex min-h-9 items-center gap-1.5 text-text hover:text-accent disabled:opacity-50"
+                    >
+                      {busy === 'lineup' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
+                      Look up the lineup again
+                    </button>
+                  )}
+                  {canManageEdition && event.editionId && (
+                    <a
+                      href={editionUrl(event.editionId)}
+                      onClick={(e) => {
+                        if (isModifiedClick(e)) return;
+                        e.preventDefault();
+                        setReviewing(false);
+                        const url = editionUrl(event.editionId!);
+                        window.history.pushState({ fromManageList: false }, '', url);
+                        rememberManageSearch(new URL(url, window.location.origin).search);
+                        window.dispatchEvent(new PopStateEvent('popstate'));
+                      }}
+                      className="inline-flex min-h-9 items-center gap-1 text-accent hover:underline"
+                    >
+                      View in Global Archive <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
+                {(event.year || event.startDate) && (
+                  <VersionPicker
+                    load={async () => eventsApi.lineupVersions(event.id)}
+                    confirmedActs={lineupActs.length}
+                    busy={busy === 'lineup'}
+                    onPick={(v, replace) => {
+                      setReviewing(false);
+                      void run('lineup', async () => (await eventsApi.findLineup(event.id, v.url, replace)).event);
+                    }}
+                  />
+                )}
+                {isOwner && event.startDate && !isActive(job?.status) && (
+                  <PasteSetTimes
+                    startDate={event.startDate}
+                    endDate={event.endDate}
+                    busy={busy === 'lineup'}
+                    onSubmit={(url, text) => {
+                      setReviewing(false);
+                      void run('lineup', async () => (await eventsApi.pasteSetTimes(event.id, url, text)).event);
+                    }}
+                  />
+                )}
+              </div>
+            ) : undefined
+          }
           onClose={() => setReviewing(false)}
           onSaved={(updated) => {
             setReviewing(false);
