@@ -94,3 +94,64 @@ test('FileLineupStore: listEditionsByVenueIds returns slim edition summaries sor
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('FileLineupStore: listEditionsByPlace, listEditionsByArtistKey, and listEditionsBySeriesSlugs filter and sort newest first', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'entity-editions-'));
+  try {
+    const store = new FileLineupStore(dir);
+    await store.upsertEdition({
+      id: 'ed-tor-1',
+      key: 'veld/2024',
+      seriesSlug: 'veld',
+      year: 2024,
+      name: 'Veld 2024',
+      startDate: '2024-08-02',
+      venue: 'Downsview Park',
+      city: 'Toronto',
+      region: 'ON',
+      country: 'Canada',
+      status: 'verified',
+      performances: [{ artistKey: 'illenium', name: 'ILLENIUM', status: 'performed', days: [], stages: [], confidence: 1, sources: [] }],
+      updatedAt: '2024-08-03T00:00:00Z',
+    });
+    await store.upsertEdition({
+      id: 'ed-tor-2',
+      key: 'veld/2025',
+      seriesSlug: 'veld',
+      year: 2025,
+      name: 'Veld 2025',
+      startDate: '2025-08-01',
+      venue: 'Downsview Park',
+      city: 'Toronto',
+      region: 'Ontario',
+      country: 'CA',
+      status: 'verified',
+      performances: [{ artistKey: 'illenium', name: 'ILLENIUM', status: 'cancelled', days: [], stages: [], confidence: 1, sources: [] }],
+      updatedAt: '2025-08-02T00:00:00Z',
+    });
+    await store.upsertEdition({
+      id: 'ed-tor-oh',
+      key: 'ohio-show/2025',
+      year: 2025,
+      name: 'Ohio Show',
+      startDate: '2025-06-01',
+      city: 'Toronto',
+      region: 'OH',
+      country: 'United States',
+      status: 'verified',
+      performances: [],
+      updatedAt: '2025-06-02T00:00:00Z',
+    });
+
+    const byPlace = await store.listEditionsByPlace({ city: 'Toronto', region: 'ON', country: 'Canada' });
+    assert.deepEqual(byPlace.map((e) => e.id), ['ed-tor-2', 'ed-tor-1']);
+
+    const byArtist = await store.listEditionsByArtistKey('illenium');
+    assert.deepEqual(byArtist.map((e) => e.id), ['ed-tor-1']);
+
+    const bySeries = await store.listEditionsBySeriesSlugs(['veld']);
+    assert.deepEqual(bySeries.map((e) => e.id), ['ed-tor-2', 'ed-tor-1']);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

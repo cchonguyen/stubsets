@@ -1051,8 +1051,18 @@ export const canonicalApi = {
   venueFormatFor: (name: string) =>
     request<{
       venues: import('../server/lineup/types').CanonicalVenue[];
-      editions?: Array<{ id: string; name: string; year: number; startDate?: string; venueId: string; status?: import('../server/lineup/types').EditionStatus; cancelled?: boolean }>;
+      editions?: Array<{ id: string; name: string; year: number; startDate?: string; venue?: string; venueId: string; status?: import('../server/lineup/types').EditionStatus; cancelled?: boolean }>;
     }>(`/api/manage/canonical/venue-format?${new URLSearchParams({ name }).toString()}`),
+  entityEditions: (params: { kind: 'venue' | 'place' | 'artist' | 'series'; name?: string; city?: string; region?: string; country?: string }) => {
+    const q = new URLSearchParams({ kind: params.kind });
+    if (params.name) q.set('name', params.name);
+    if (params.city) q.set('city', params.city);
+    if (params.region) q.set('region', params.region);
+    if (params.country) q.set('country', params.country);
+    return request<{
+      editions: Array<{ id: string; name: string; year: number; startDate?: string; venue?: string; status?: import('../server/lineup/types').EditionStatus; cancelled?: boolean }>;
+    }>(`/api/manage/canonical/entity-editions?${q.toString()}`);
+  },
   setVenueFormat: (venueId: string, patch: { defaultFormat?: string | null; setting?: import('../shared/formats').Setting | null }) =>
     request<{ venue: import('../server/lineup/types').CanonicalVenue }>('/api/manage/canonical/venue-format', post({ venueId, ...patch })),
   venueFormatSeedPlan: () => request<import('../server/canon/venueFormatSeed').VenueFormatSeedPlan>('/api/manage/canonical/venue-format-seed'),

@@ -1064,6 +1064,49 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
+  // Owner-only shared editions for any Manage record (venue, place, artist, series).
+  router.get('/manage/canonical/entity-editions', ownerOnly as any, async (req, res) => {
+    try {
+      const kind = typeof req.query.kind === 'string' ? req.query.kind.trim() : '';
+      const name = typeof req.query.name === 'string' ? req.query.name.trim() : '';
+      const city = typeof req.query.city === 'string' ? req.query.city.trim() : '';
+      const region = typeof req.query.region === 'string' ? req.query.region.trim() : undefined;
+      const country = typeof req.query.country === 'string' ? req.query.country.trim() : undefined;
+      if (kind === 'venue') {
+        if (!name) return res.status(400).json({ error: 'name is required.' });
+        const venues = await store.listVenuesByAlias(normalizeName(name));
+        const editions = venues.length && store.listEditionsByVenueIds ? await store.listEditionsByVenueIds(venues.map((v) => v.id)) : [];
+        return res.json({ editions });
+      }
+      if (kind === 'place') {
+        const targetCity = city || name;
+        if (!targetCity) return res.status(400).json({ error: 'city is required.' });
+        const editions = store.listEditionsByPlace ? await store.listEditionsByPlace({ city: targetCity, region, country }) : [];
+        return res.json({ editions });
+      }
+      if (kind === 'artist') {
+        if (!name) return res.status(400).json({ error: 'name is required.' });
+        const editions = store.listEditionsByArtistKey ? await store.listEditionsByArtistKey(normalizeName(name)) : [];
+        return res.json({ editions });
+      }
+      if (kind === 'series') {
+        if (!name) return res.status(400).json({ error: 'name is required.' });
+        const want = normalizeName(name);
+        const seriesList = await store.listSeries({ query: name, limit: 50 });
+        const slugs = seriesList
+          .filter((s) => normalizeName(s.name) === want || (s.aliases ?? []).some((a) => normalizeName(a) === want))
+          .map((s) => s.slug);
+        if (!slugs.length && want) slugs.push(want.replace(/\s+/g, '-'));
+        const editions = slugs.length && store.listEditionsBySeriesSlugs ? await store.listEditionsBySeriesSlugs(slugs) : [];
+        return res.json({ editions });
+      }
+      return res.status(400).json({ error: 'Unsupported kind.' });
+    } catch (err) {
+      logServerError('entitiesRouter', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
   router.post('/manage/canonical/venue-format', ownerOnly as any, async (req, res) => {
     try {
       const b = (req.body ?? {}) as Record<string, unknown>;
