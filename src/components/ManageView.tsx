@@ -5,8 +5,10 @@ import { ReaderPanel } from './ReaderPanel';
 import { FinderReadoutPanel } from './FinderReadoutPanel';
 import type { ArtistOrigin, CanonicalArtistSummary } from '../server/entities/canonicalManage';
 import { normalizeName } from '../server/lineup/normalizeName';
+import { normalizeCountryDisplay, regionCode } from '../server/events/regions';
 import type { Entity, EntityAlias, EntityKind, EntityLink, HistoryEntry } from '../server/entities/types';
 import { norm } from '../services/listImport';
+import { isSampleMode } from '../services/sampleMode';
 import { DataHealth } from './DataHealth';
 import { ManageEntry } from './ManageEntry';
 import { useKeptScroll } from './useKeptScroll';
@@ -203,6 +205,21 @@ export const ManageView: React.FC<ManageViewProps> = ({ events, target, onOpenEv
   const handleArchiveArtistsLoaded = useCallback((list: CanonicalArtistSummary[]) => {
     setOrigins(new Map(list.map((a) => [a.key, a.origins])));
   }, []);
+  // Owner-only catalog summaries merged into Manage > Places and Manage > Venues (loaded lazily once).
+  const [catalogPV, setCatalogPV] = useState<{
+    places: Array<{ key: string; city: string; region?: string; country?: string; editionCount: number }>;
+    venues: Array<{ id: string; name: string; nameNormalized: string; city?: string; region?: string; country?: string; editionCount: number }>;
+  } | null>(null);
+  const catalogPVLoaded = useRef(false);
+  useEffect(() => {
+    if (!isOwner || isSampleMode() || catalogPVLoaded.current) return;
+    if (scope === 'archive' || (kind !== 'place' && kind !== 'venue')) return;
+    catalogPVLoaded.current = true;
+    canonicalApi
+      .placesAndVenues()
+      .then(setCatalogPV)
+      .catch(() => setCatalogPV({ places: [], venues: [] }));
+  }, [isOwner, scope, kind]);
 
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [notice, setNotice] = useState<{ text: string; undo?: string } | null>(null);
@@ -227,7 +244,73 @@ export const ManageView: React.FC<ManageViewProps> = ({ events, target, onOpenEv
     void loadHistory();
   }, [load, loadHistory]);
 
-  const byId = useMemo(() => new Map((data?.entities ?? []).map((e) => [e.id, e])), [data]);
+  const placeCanonKey = useCallback((e: Entity): string => {
+    const city = String(e.attrs.city ?? e.name).trim();
+    const rawRegion = typeof e.attrs.region === 'string' ? e.attrs.region.trim() : undefined;
+    const region = rawRegion ? (regionCode(rawRegion) ?? rawRegion) : undefined;
+    const country = normalizeCountryDisplay(typeof e.attrs.country === 'string' ? e.attrs.country : undefined);
+    return normalizeName([city, region, country].filter(Boolean).join(' '));
+  }, []);
+
+  const { catalogPlaces, catalogVenues, catalogPlaceCounts, catalogVenueCounts } = useMemo(() => {
+    const pCounts = new Map<string, number>();
+    const vCounts = new Map<string, number>();
+    if (!isOwner || !catalogPV || !data) {
+      return { catalogPlaces: [] as Entity[], catalogVenues: [] as Entity[], catalogPlaceCounts: pCounts, catalogVenueCounts: vCounts };
+    }
+    const existingPlaceKeys = new Set(
+      data.entities.filter((e) => e.kind === 'place' && !e.mergedIntoId).map(placeCanonKey),
+    );
+    const existingVenueKeys = new Set(
+      data.entities.filter((e) => e.kind === 'venue' && !e.mergedIntoId).map((e) => normalizeName(e.name)),
+    );
+    const extraPlaces: Entity[] = [];
+    for (const p of catalogPV.places) {
+      pCounts.set(p.key, p.editionCount);
+      if (!existingPlaceKeys.has(p.key)) {
+        extraPlaces.push({
+          id: `catalog:place:${p.key}`,
+          kind: 'place',
+          name: p.city,
+          nameNormalized: p.key,
+          attrs: {
+            city: p.city,
+            ...(p.region ? { region: p.region } : {}),
+            ...(p.country ? { country: p.country } : {}),
+            catalogOnly: true,
+          },
+          createdAt: '',
+          updatedAt: '',
+        });
+      }
+    }
+    const extraVenues: Entity[] = [];
+    for (const v of catalogPV.venues) {
+      vCounts.set(v.nameNormalized, v.editionCount);
+      if (!existingVenueKeys.has(v.nameNormalized)) {
+        extraVenues.push({
+          id: `catalog:venue:${v.nameNormalized}`,
+          kind: 'venue',
+          name: v.name,
+          nameNormalized: v.nameNormalized,
+          attrs: {
+            ...(v.city ? { city: v.city } : {}),
+            ...(v.region ? { region: v.region } : {}),
+            ...(v.country ? { country: v.country } : {}),
+            catalogOnly: true,
+          },
+          createdAt: '',
+          updatedAt: '',
+        });
+      }
+    }
+    return { catalogPlaces: extraPlaces, catalogVenues: extraVenues, catalogPlaceCounts: pCounts, catalogVenueCounts: vCounts };
+  }, [isOwner, catalogPV, data, placeCanonKey]);
+
+  const byId = useMemo(
+    () => new Map([...(data?.entities ?? []), ...catalogPlaces, ...catalogVenues].map((e) => [e.id, e])),
+    [data, catalogPlaces, catalogVenues],
+  );
 
   // Keep Manage state synchronized with browser Back and Forward navigation
   useEffect(() => {
@@ -453,13 +536,24 @@ export const ManageView: React.FC<ManageViewProps> = ({ events, target, onOpenEv
   }
 
   const open = openId ? byId.get(openId) : undefined;
-  const live = !isRecordKind(kind) ? [] : data.entities.filter((e) => e.kind === kind && !e.mergedIntoId);
+  const personalLive = !isRecordKind(kind) ? [] : data.entities.filter((e) => e.kind === kind && !e.mergedIntoId);
+  const live =
+    isOwner && kind === 'place'
+      ? [...personalLive, ...catalogPlaces]
+      : isOwner && kind === 'venue'
+        ? [...personalLive, ...catalogVenues]
+        : personalLive;
   const q = norm(query);
   const matches = (e: Entity) =>
     !q || norm(entityLabel(e)).includes(q) || data.aliases.some((a) => a.entityId === e.id && a.aliasNormalized.includes(q));
-  // The count a row shows: linked labels, or the events that point at the record.
-  const rowCount = (e: Entity) =>
-    e.kind === 'label' ? data.links.filter((l) => l.toId === e.id && l.role === 'has_label').length : (counts.get(e.id)?.length ?? 0);
+  // The count a row shows: linked labels, or the events that point at the record (merged with Global Editions for owner Places & Venues).
+  const rowCount = (e: Entity) => {
+    if (e.kind === 'label') return data.links.filter((l) => l.toId === e.id && l.role === 'has_label').length;
+    const personal = counts.get(e.id)?.length ?? 0;
+    if (isOwner && e.kind === 'place') return Math.max(personal, catalogPlaceCounts.get(placeCanonKey(e)) ?? 0);
+    if (isOwner && e.kind === 'venue') return Math.max(personal, catalogVenueCounts.get(normalizeName(e.name)) ?? 0);
+    return personal;
+  };
   const meta = KINDS.find((k) => k.kind === kind);
   const archive = scope === 'archive' && isOwner;
   // The search box belongs to a record list: not on Data health, History or an open record.
@@ -845,6 +939,7 @@ export const ManageView: React.FC<ManageViewProps> = ({ events, target, onOpenEv
                       className="flex w-full items-baseline gap-3 px-3 py-2.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
                     >
                       <span className="min-w-0 flex-1 truncate text-sm text-text">{entityLabel(e)}</span>
+                      {Boolean(e.attrs.catalogOnly) && <Pill tone="neutral">Catalog</Pill>}
                       {hasDup && (
                         <span title="Another record looks like the same one">
                           <HintPill tone="needs">Look-alike</HintPill>

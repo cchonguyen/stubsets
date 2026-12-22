@@ -1068,6 +1068,11 @@ export const canonicalApi = {
       editions: Array<{ id: string; name: string; year: number; startDate?: string; venue?: string; status?: import('../server/lineup/types').EditionStatus; cancelled?: boolean }>;
     }>(`/api/manage/canonical/entity-editions?${q.toString()}`);
   },
+  placesAndVenues: () =>
+    request<{
+      places: Array<{ key: string; city: string; region?: string; country?: string; editionCount: number }>;
+      venues: Array<{ id: string; name: string; nameNormalized: string; city?: string; region?: string; country?: string; editionCount: number }>;
+    }>('/api/manage/canonical/places-and-venues'),
   setVenueFormat: (venueId: string, patch: { defaultFormat?: string | null; setting?: import('../shared/formats').Setting | null }) =>
     request<{ venue: import('../server/lineup/types').CanonicalVenue }>('/api/manage/canonical/venue-format', post({ venueId, ...patch })),
   venueFormatSeedPlan: () => request<import('../server/canon/venueFormatSeed').VenueFormatSeedPlan>('/api/manage/canonical/venue-format-seed'),

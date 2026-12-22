@@ -683,6 +683,9 @@ export interface LineupStore {
   listEditionsByPlace?(place: { city: string; region?: string; country?: string }): Promise<Array<{ id: string; name: string; year: number; startDate?: string; venue?: string; status?: EditionHeader['status']; cancelled?: boolean }>>;
   listEditionsByArtistKey?(artistKey: string): Promise<Array<{ id: string; name: string; year: number; startDate?: string; venue?: string; status?: EditionHeader['status']; cancelled?: boolean }>>;
   listEditionsBySeriesSlugs?(slugs: string[]): Promise<Array<{ id: string; name: string; year: number; startDate?: string; venue?: string; status?: EditionHeader['status']; cancelled?: boolean }>>;
+  // Slim catalog summaries for owner Manage > Places and Manage > Venues.
+  listCatalogPlaceSummaries?(): Promise<Array<{ key: string; city: string; region?: string; country?: string; editionCount: number }>>;
+  listCatalogVenueSummaries?(): Promise<Array<{ id: string; name: string; nameNormalized: string; city?: string; region?: string; country?: string; editionCount: number }>>;
   // Idempotent on (alias, venue). A source's external ID already held by another venue throws ExternalIdConflictError.
   addVenueAlias(venueId: string, aliasNormalized: string, source?: string, externalId?: string): Promise<void>;
   findEditionByExternalId(source: string, externalId: string): Promise<Edition | null>;
