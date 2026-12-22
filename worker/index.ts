@@ -3,6 +3,7 @@ import { settledOnce } from '../src/server/settledOnce';
 import { createApiApp, healthStatus } from '../src/server/app';
 import { PipelineDeps, isRequeueTime, requeueFailedResolveArtists, runJob } from '../src/server/lineup/pipeline';
 import { createDeps, createStore } from '../src/server/lineup/service';
+import { withR2ResponseCache } from '../src/server/lineup/responseCache';
 import { startTrace } from '../src/server/telemetry/trace';
 import { runCanonBackfill } from '../src/server/canon/backfill';
 import { recheckProvisionalEditions } from '../src/server/canon/autoVerifyRun';
@@ -79,7 +80,9 @@ const PORT = 8080;
 // Only finished values are shared between requests (settledOnce), never a
 // promise another request is still running.
 const depsOnce = settledOnce(async (env: Env): Promise<PipelineDeps> => {
-  const deps = await createDeps(await createStore({ requireSupabase: true }));
+  const rawStore = await createStore({ requireSupabase: true });
+  const store = env.PORTRAITS_BUCKET ? withR2ResponseCache(rawStore, env.PORTRAITS_BUCKET) : rawStore;
+  const deps = await createDeps(store);
   const settings = workerSettings(env as unknown as Record<string, unknown>, process.env);
   const portraitDeps: Partial<PipelineDeps> = {
     portraitStorage: env.PORTRAITS_BUCKET ? createR2PortraitStorage(env.PORTRAITS_BUCKET) : null,

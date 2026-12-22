@@ -4,7 +4,7 @@ import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { FileLineupStore } from '../src/server/lineup/store/fileStore.ts';
-import { CACHEABLE_HOSTS, cacheKey, cachingFetcher, CACHE_TTL_MS } from '../src/server/lineup/responseCache.ts';
+import { CACHEABLE_HOSTS, cacheKey, cachingFetcher, CACHE_TTL_MS, R2_SOURCE_CACHE_PREFIX, withR2ResponseCache } from '../src/server/lineup/responseCache.ts';
 import type { Fetcher } from '../src/server/lineup/types.ts';
 
 const TM = 'https://app.ticketmaster.com/discovery/v2/events.json?keyword=Fest&apikey=SECRET1&size=5';
@@ -80,4 +80,55 @@ test('migration 0083 allows 7-day TTL for musicbrainz and keeps 24-hour cap for 
   assert.match(sql, /drop constraint if exists source_response_cache_ttl/i);
   assert.match(sql, /source_type\s*=\s*'musicbrainz'\s+and\s+expires_at\s*<=\s*fetched_at\s*\+\s*interval\s*'7 days'/i);
   assert.match(sql, /source_type\s*<>\s*'musicbrainz'\s+and\s+expires_at\s*<=\s*fetched_at\s*\+\s*interval\s*'24 hours'/i);
+});
+
+test('withR2ResponseCache stores and reads cache in R2 with zero Postgres source_response_cache calls', async () => {
+  const objects = new Map<string, string>();
+  const deleted: string[] = [];
+  const fakeR2 = {
+    async get(key: string) {
+      const value = objects.get(key);
+      return value === undefined ? null : { async text() { return value; } };
+    },
+    async put(key: string, value: string) {
+      objects.set(key, value);
+    },
+    async delete(key: string) {
+      deleted.push(key);
+      objects.delete(key);
+    },
+  };
+
+  let dbReads = 0;
+  let dbWrites = 0;
+  const base = await store();
+  const guardedBase = new Proxy(base, {
+    get(target, prop, receiver) {
+      if (prop === 'getCachedResponse') return async () => { dbReads += 1; return null; };
+      if (prop === 'putCachedResponse') return async () => { dbWrites += 1; };
+      const value = Reflect.get(target, prop, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+
+  const wrapped = withR2ResponseCache(guardedBase, fakeR2);
+  const { calls, inner } = setup();
+  let now = new Date('2026-12-22T00:00:00Z');
+  const f = cachingFetcher(inner, wrapped, () => now);
+
+  assert.equal((await f.get(TM)).body, 'body-1');
+  assert.equal((await f.get(TM)).body, 'body-1');
+  assert.equal(calls.length, 1);
+  assert.equal(dbReads, 0);
+  assert.equal(dbWrites, 0);
+  assert.equal(objects.size, 1);
+  assert.ok([...objects.keys()][0].startsWith(R2_SOURCE_CACHE_PREFIX));
+
+  // Expired entries are ignored, lazily deleted from R2, and refetched without touching Postgres.
+  now = new Date(now.getTime() + CACHE_TTL_MS + 1000);
+  assert.equal((await f.get(TM)).body, 'body-2');
+  assert.equal(calls.length, 2);
+  assert.equal(deleted.length, 1);
+  assert.equal(dbReads, 0);
+  assert.equal(dbWrites, 0);
 });

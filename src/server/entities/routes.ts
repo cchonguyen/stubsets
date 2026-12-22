@@ -1115,11 +1115,15 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   // Owner-only catalog summaries for merging Global Editions into Manage > Places and Manage > Venues.
   router.get('/manage/canonical/places-and-venues', ownerOnly as any, async (_req, res) => {
     try {
-      const [places, venues] = await Promise.all([
-        store.listCatalogPlaceSummaries ? store.listCatalogPlaceSummaries() : Promise.resolve([]),
-        store.listCatalogVenueSummaries ? store.listCatalogVenueSummaries() : Promise.resolve([]),
-      ]);
-      res.json({ places, venues });
+      const combined = (store as { listCatalogPlacesAndVenues?: () => Promise<{ places: unknown[]; venues: unknown[] }> }).listCatalogPlacesAndVenues;
+      const payload = combined
+        ? await combined.call(store)
+        : {
+            places: store.listCatalogPlaceSummaries ? await store.listCatalogPlaceSummaries() : [],
+            venues: store.listCatalogVenueSummaries ? await store.listCatalogVenueSummaries() : [],
+          };
+      res.set('Cache-Control', 'private, max-age=300');
+      res.json(payload);
     } catch (err) {
       logServerError('entitiesRouter', err);
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });

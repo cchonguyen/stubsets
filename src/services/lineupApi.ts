@@ -179,6 +179,7 @@ const GET_CACHE_TTLS: ReadonlyArray<[string, number]> = [
   ['/api/portraits', 60_000],
   ['/api/canon/venues/suggest', 30 * 60_000],
   ['/api/manage/canonical/artists', 60_000],
+  ['/api/manage/canonical/places-and-venues', 15 * 60_000],
   ['/api/manage/needs-you', 30_000],
   ['/api/manage/canonical/portraits/health', 15_000],
 ];
@@ -195,6 +196,24 @@ export function setApiCacheUserScope(scope: string | null): void {
   clientApiCache.setUserScope(scope);
   inFlightGets.clear();
   sharedVenueNames = undefined;
+}
+
+/**
+ * Keeps `/api/entities` and `/api/entities/history` in clientApiCache aligned with
+ * locally patched ManageView state so switching tabs does not re-download all entity tables.
+ * Skipped when the people vault is active so decrypted person names are never persisted.
+ */
+export function syncManageCaches(
+  nextData?: { entities: Entity[]; aliases: EntityAlias[]; links: EntityLink[]; duplicates: string[][] } | null,
+  nextHistory?: HistoryEntry[] | null,
+): void {
+  if (peopleHooks) return;
+  if (nextData) {
+    clientApiCache.set('/api/entities', nextData, 45_000);
+  }
+  if (nextHistory) {
+    clientApiCache.set('/api/entities/history', { history: nextHistory }, 45_000);
+  }
 }
 
 function cacheTtlFor(url: string): number {

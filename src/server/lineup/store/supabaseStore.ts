@@ -117,23 +117,25 @@ export class SupabaseLineupStore implements LineupStore {
   constructor(
     private readonly db: SupabaseClient,
     private readonly scope?: UserScope,
+    private readonly sharedCache: { ownerId: { value: string | null } | null; knownSeriesSlugs: Set<string> } = {
+      ownerId: null,
+      knownSeriesSlugs: new Set(),
+    },
   ) {}
 
-  private ownerId: { value: string | null } | null = null;
-
-  // The owner's user id from the members table (0017), read once. Only the
-  // finished value is kept: a promise shared with a later request can never
-  // settle once the request that made it has ended.
+  // The owner's user id from the members table (0017), read once per isolate and
+  // shared across forUser() scopes. Only the finished value is kept: a promise
+  // shared with a later request can never settle once that request has ended.
   async ownerUserId(): Promise<string | null> {
-    if (this.ownerId) return this.ownerId.value;
+    if (this.sharedCache.ownerId) return this.sharedCache.ownerId.value;
     const { data, error } = await this.db.from('members').select('user_id').eq('role', 'owner').maybeSingle();
     const value: string | null = error ? null : ((data as any)?.user_id ?? null);
-    this.ownerId = { value };
+    this.sharedCache.ownerId = { value };
     return value;
   }
 
   forUser(scope: UserScope): LineupStore {
-    return new SupabaseLineupStore(this.db, scope);
+    return new SupabaseLineupStore(this.db, scope, this.sharedCache);
   }
 
   private own(table: string) {
@@ -787,9 +789,10 @@ export class SupabaseLineupStore implements LineupStore {
 
   private async upsertEditionRow(e: EditionHeader, hasLineup: boolean | null, label: string) {
     const seriesSlug = e.seriesSlug?.trim() || null;
-    if (seriesSlug) {
+    if (seriesSlug && !this.sharedCache.knownSeriesSlugs.has(seriesSlug)) {
       const series = await this.getSeries(seriesSlug);
       if (!series) await this.upsertSeries({ slug: seriesSlug, name: e.seriesName ?? e.name });
+      this.sharedCache.knownSeriesSlugs.add(seriesSlug);
     }
     const written = await this.db.from('event_editions').upsert({
       id: e.id,
@@ -910,6 +913,9 @@ export class SupabaseLineupStore implements LineupStore {
       await query.order('updated_at', { ascending: false }).limit(limit),
       'listEditionHeaders',
     ) as any[] | null;
+    for (const r of rows ?? []) {
+      if (typeof r?.series_slug === 'string' && r.series_slug) this.sharedCache.knownSeriesSlugs.add(r.series_slug);
+    }
     return (rows ?? []).map((r: any) => this.toEditionHeader(r));
   }
 
@@ -3332,6 +3338,77 @@ export class SupabaseLineupStore implements LineupStore {
       ...(r.status ? { status: r.status as EditionHeader['status'] } : {}),
       ...(r.cancelled ? { cancelled: true } : {}),
     }));
+  }
+
+  async listCatalogPlacesAndVenues() {
+    const [venueRes, editionRes] = await Promise.all([
+      this.db.from('canonical_venues').select('id, name, city, region, country').limit(5000),
+      this.db.from('event_editions').select('city, region, country, venue_id').limit(5000),
+    ]);
+    const venues = (this.check(venueRes, 'listCatalogPlacesAndVenues venues') as Array<{
+      id: string;
+      name: string;
+      city: string | null;
+      region: string | null;
+      country: string | null;
+    }> | null) ?? [];
+    const editions = (this.check(editionRes, 'listCatalogPlacesAndVenues editions') as Array<{
+      city: string | null;
+      region: string | null;
+      country: string | null;
+      venue_id: string | null;
+    }> | null) ?? [];
+
+    const placesByKey = new Map<string, { key: string; city: string; region?: string; country?: string; editionCount: number }>();
+    const countsByVenueId = new Map<string, number>();
+    for (const r of editions) {
+      if (r.venue_id) countsByVenueId.set(r.venue_id, (countsByVenueId.get(r.venue_id) ?? 0) + 1);
+      if (!r.city) continue;
+      const rawCity = r.city.split(',')[0]?.trim() ?? '';
+      if (!rawCity || !normalizeName(rawCity)) continue;
+      const rawRegion = r.region?.trim() || undefined;
+      const region = rawRegion ? (regionCode(rawRegion) ?? rawRegion) : undefined;
+      const country = normalizeCountryDisplay(r.country);
+      const key = normalizeName([rawCity, region, country].filter(Boolean).join(' '));
+      const existing = placesByKey.get(key);
+      if (existing) existing.editionCount += 1;
+      else {
+        placesByKey.set(key, {
+          key,
+          city: rawCity,
+          ...(region ? { region } : {}),
+          ...(country ? { country } : {}),
+          editionCount: 1,
+        });
+      }
+    }
+
+    const venuesByName = new Map<string, { id: string; name: string; nameNormalized: string; city?: string; region?: string; country?: string; editionCount: number }>();
+    for (const v of venues) {
+      const count = countsByVenueId.get(v.id) ?? 0;
+      if (count === 0) continue;
+      const normKey = normalizeName(v.name);
+      if (!normKey) continue;
+      const existing = venuesByName.get(normKey);
+      if (existing) {
+        existing.editionCount += count;
+      } else {
+        const rawRegion = v.region?.trim() || undefined;
+        const region = rawRegion ? (regionCode(rawRegion) ?? rawRegion) : undefined;
+        const country = normalizeCountryDisplay(v.country);
+        venuesByName.set(normKey, {
+          id: v.id,
+          name: v.name,
+          nameNormalized: normKey,
+          ...(v.city?.trim() ? { city: v.city.trim() } : {}),
+          ...(region ? { region } : {}),
+          ...(country ? { country } : {}),
+          editionCount: count,
+        });
+      }
+    }
+
+    return { places: [...placesByKey.values()], venues: [...venuesByName.values()] };
   }
 
   async listCatalogPlaceSummaries() {

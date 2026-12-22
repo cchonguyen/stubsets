@@ -80,7 +80,10 @@ function matchesPlaceStrictly(
 // (ISO country codes, US/CA region codes, dropping redundant region == city)
 // plus unanimous fills for partial places (e.g. "Portland" -> "Portland, OR, United States").
 export async function planPlaceCleanup(store: LineupStore): Promise<PlaceCleanupPlan> {
-  const headers = await store.listEditionHeaders();
+  return planPlaceCleanupFromHeaders(await store.listEditionHeaders());
+}
+
+function planPlaceCleanupFromHeaders(headers: Awaited<ReturnType<LineupStore['listEditionHeaders']>>): PlaceCleanupPlan {
   const fullerByCity = new Map<string, Map<string, PlacePartsKey>>();
 
   for (const h of headers) {
@@ -146,7 +149,9 @@ export async function applyPlaceCleanup(
   store: LineupStore,
   editionIds?: string[],
 ): Promise<PlaceCleanupResult> {
-  const plan = await planPlaceCleanup(store);
+  const headers = await store.listEditionHeaders();
+  const byId = new Map(headers.map((h) => [h.id, h]));
+  const plan = planPlaceCleanupFromHeaders(headers);
   const want = editionIds?.length ? new Set(editionIds) : null;
   const items = want ? plan.changes.filter((c) => want.has(c.editionId)) : plan.changes;
 
@@ -160,13 +165,14 @@ export async function applyPlaceCleanup(
       break;
     }
     const item = items[i];
-    const header = store.getEditionHeader ? await store.getEditionHeader(item.editionId) : await store.getEdition(item.editionId);
+    const header = byId.get(item.editionId);
     if (!header) {
       skipped += 1;
       continue;
     }
     await writeEdition(store, {
       headerOnly: true,
+      before: header,
       actor: 'owner',
       reason: item.reason === 'fill' ? 'Place cleanup (fill)' : 'Place cleanup (normalize)',
       edition: {
@@ -207,11 +213,7 @@ export async function applyPlaceMerge(
       remaining = matches.length - i;
       break;
     }
-    const header = store.getEditionHeader ? await store.getEditionHeader(matches[i].id) : await store.getEdition(matches[i].id);
-    if (!header) {
-      skipped += 1;
-      continue;
-    }
+    const header = matches[i];
     if (
       samePlaceExact(
         {
@@ -227,6 +229,7 @@ export async function applyPlaceMerge(
     }
     await writeEdition(store, {
       headerOnly: true,
+      before: header,
       actor: 'owner',
       reason: 'Place merge',
       edition: {
