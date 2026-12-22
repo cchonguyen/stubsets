@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, ChevronDown, Star } from 'lucide-react';
 import type { EditionPerformance, SetTime } from '../server/lineup/types';
 import type { InferredBilling } from '../server/canon/inferredBilling';
 import { actSets, byStartTime } from '../server/events/sets';
@@ -18,6 +18,33 @@ import { SetPill } from './SetTypePicker';
 type SeenPatch = NonNullable<EventPatch['seen']>;
 
 const clock = (t?: string) => t?.match(/[ T](\d{2}:\d{2})/)?.[1];
+
+// Trim a redundant trailing " Stage" inside the Stage column / stage chips while preserving names
+// like "Stage 1", "Stage A", "Sahara Tent", or bare "Stage". Display-only; stored names are unchanged.
+export function shortStageLabel(stage: string): string {
+  const trimmed = stage.trim();
+  const stripped = trimmed.replace(/\s+stage$/i, '').trim();
+  return stripped || trimmed;
+}
+
+const RoleIcon: React.FC<{ role: 'headliner' | 'support' }> = ({ role }) =>
+  role === 'headliner' ? (
+    <span
+      title="Headliner"
+      aria-label="Headliner"
+      className="inline-flex shrink-0 items-center text-warn"
+    >
+      <Star className="h-3 w-3 fill-current" aria-hidden="true" />
+    </span>
+  ) : (
+    <span
+      title="Supporting"
+      aria-label="Supporting"
+      className="inline-flex shrink-0 items-center text-text-muted"
+    >
+      <ChevronDown className="h-3 w-3" strokeWidth={2.5} aria-hidden="true" />
+    </span>
+  );
 
 const InferredRole: React.FC<{ inferred: InferredBilling }> = ({ inferred }) => {
   const reason = inferred.reason.replace(/[.\s]+$/, '');
@@ -104,10 +131,14 @@ export const LineupTable: React.FC<LineupTableProps> = ({
     return items;
   }, [allDays, lineupSlots]);
 
-  const stageOptions = useMemo(
-    () => [{ value: 'all', label: 'All' }, ...allStages.map((s) => ({ value: s, label: s }))],
-    [allStages],
-  );
+  const stageOptions = useMemo(() => {
+    const shortened = allStages.map(shortStageLabel);
+    const uniqueShort = new Set(shortened.map((s) => s.toLowerCase())).size === allStages.length;
+    return [
+      { value: 'all', label: 'All' },
+      ...allStages.map((s, i) => ({ value: s, label: uniqueShort ? shortened[i] : s })),
+    ];
+  }, [allStages]);
 
   const timedSetsForSlot = (slot: (typeof lineupSlots)[number]): SetTime[] => {
     const all = slot.items.flatMap((it) => actSets(it.item));
@@ -176,6 +207,8 @@ export const LineupTable: React.FC<LineupTableProps> = ({
   };
 
   const showTimes = !concert || lineupSlots.some((slot) => timedSetsForSlot(slot).some((t) => t.start || t.stage));
+  const hasAnyHeadliner = filteredSlots.some((slot) => slot.items.some((it) => it.item.billing === 'headliner'));
+  const hasAnySupport = filteredSlots.some((slot) => slot.items.some((it) => it.item.billing === 'support'));
 
   return (
     <div className="space-y-2.5">
@@ -247,25 +280,22 @@ export const LineupTable: React.FC<LineupTableProps> = ({
       {filteredSlots.length === 0 ? (
         <p className="py-3 text-xs text-text-muted">No acts match the selected stage or filter.</p>
       ) : (
-        <div className="max-h-96 overflow-y-auto rounded-none border border-line bg-surface-1">
+        <div className="-mx-4 max-h-96 overflow-y-auto border-y border-line bg-surface-1">
           <table className="w-full border-collapse text-left text-sm">
             <thead className="sticky top-0 z-10 border-b border-line bg-surface-2">
               <tr>
-                <th scope="col" className="w-11 px-2 py-2 font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted">
+                <th scope="col" className="w-10 py-2 pl-2.5 pr-1 font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted">
                   Saw
                 </th>
-                <th scope="col" className="px-2 py-2 font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted">
+                <th scope="col" className="px-1.5 py-2 font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted">
                   Act
-                </th>
-                <th scope="col" className="px-2 py-2 font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted">
-                  Billed as
                 </th>
                 {showTimes && (
                   <>
-                    <th scope="col" className="hidden px-2 py-2 font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted sm:table-cell">
+                    <th scope="col" className="hidden whitespace-nowrap px-1.5 py-2 font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted sm:table-cell">
                       Stage
                     </th>
-                    <th scope="col" className="px-2 py-2 text-right font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted">
+                    <th scope="col" className="whitespace-nowrap py-2 pl-1.5 pr-3 text-right font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted">
                       Set time
                     </th>
                   </>
@@ -288,6 +318,7 @@ export const LineupTable: React.FC<LineupTableProps> = ({
 
                 const timedSets = timedSetsForSlot(slot);
                 const stages = Array.from(new Set(timedSets.map((s) => s.stage).filter((v): v is string => Boolean(v))));
+                const shortStages = stages.map(shortStageLabel);
                 // B2B partners share one set, so each time shows once.
                 const fullTimes = [...new Set(timedSets
                   .map((s) => {
@@ -319,7 +350,7 @@ export const LineupTable: React.FC<LineupTableProps> = ({
                         aria-pressed={on}
                         aria-label={on ? `Seen: ${actDisplayName}` : `Not seen: ${actDisplayName}`}
                         onClick={() => toggleSlot(slot, on, isSolo, slotKeys)}
-                        className="flex min-h-11 w-full min-w-11 items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:min-h-10 sm:min-w-10"
+                        className="flex min-h-11 w-full min-w-10 items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:min-h-10"
                       >
                         <span
                           aria-hidden="true"
@@ -333,7 +364,7 @@ export const LineupTable: React.FC<LineupTableProps> = ({
                         </span>
                       </button>
                     </td>
-                    <td className="px-2 py-2 align-middle">
+                    <td className="px-1.5 py-2 align-middle">
                       <span className={`inline-flex items-center gap-2 text-sm ${on ? 'font-semibold text-text' : 'text-text'}`}>
                         <ArtistAvatar
                           name={actDisplayName}
@@ -344,32 +375,27 @@ export const LineupTable: React.FC<LineupTableProps> = ({
                         />
                         <span className="inline-flex flex-wrap items-center gap-1.5">
                           <span>{actDisplayName}</span>
+                          {isHeadliner && <RoleIcon role="headliner" />}
+                          {isSupport && <RoleIcon role="support" />}
+                          {inferred && <InferredRole inferred={inferred} />}
                           {!isSolo && <span className="text-xs text-text-muted">B2B</span>}
                           {slotSet && <SetPill set={slotSet} quote={slotQuote} />}
                         </span>
                       </span>
                     </td>
-                    <td className="px-2 py-2 align-middle">
-                      {isHeadliner ? (
-                        <Pill tone="highlight">Headliner</Pill>
-                      ) : isSupport ? (
-                        <Pill tone="neutral">Support</Pill>
-                      ) : inferred ? (
-                        <InferredRole inferred={inferred} />
-                      ) : (
-                        <span className="text-xs text-text-muted">Artist</span>
-                      )}
-                    </td>
                     {showTimes && (
                     <>
-                    <td className="hidden px-2 py-2 align-middle text-xs sm:table-cell">
-                      {stages.length > 0 ? (
-                        <span className="text-text">{stages.join(', ')}</span>
+                    <td
+                      className="hidden whitespace-nowrap px-1.5 py-2 align-middle text-xs sm:table-cell"
+                      title={stages.length > 0 ? stages.join(', ') : undefined}
+                    >
+                      {shortStages.length > 0 ? (
+                        <span className="text-text">{shortStages.join(', ')}</span>
                       ) : (
                         <span className="text-text-faint">Not known yet</span>
                       )}
                     </td>
-                    <td className="px-2 py-2 text-right align-middle font-mono text-xs tabular-nums">
+                    <td className="whitespace-nowrap py-2 pl-1.5 pr-3 text-right align-middle font-mono text-xs tabular-nums">
                       {fullTimes.length > 0 ? (
                         <>
                           <span className="hidden text-text sm:inline">{fullTimes.join(', ')}</span>
@@ -386,6 +412,21 @@ export const LineupTable: React.FC<LineupTableProps> = ({
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {(hasAnyHeadliner || hasAnySupport) && (
+        <div className="flex flex-wrap items-center gap-3 text-[11px] text-text-muted">
+          {hasAnyHeadliner && (
+            <span className="inline-flex items-center gap-1">
+              <RoleIcon role="headliner" /> Headliner
+            </span>
+          )}
+          {hasAnySupport && (
+            <span className="inline-flex items-center gap-1">
+              <RoleIcon role="support" /> Supporting
+            </span>
+          )}
         </div>
       )}
 
