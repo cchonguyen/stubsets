@@ -17,7 +17,7 @@ test('a place is cleaned to one form', () => {
   assert.deepEqual(cleanVenuePlace({ name: 'X', city: 'Seattle', region: 'Washington', country: 'US' }), {
     name: 'X', city: 'Seattle', region: 'WA', country: 'United States',
   });
-  assert.deepEqual(cleanVenuePlace({ name: 'X', city: 'Boom', country: 'BE' }), { name: 'X', city: 'Boom', country: 'BE' });
+  assert.deepEqual(cleanVenuePlace({ name: 'X', city: 'Boom', country: 'BE' }), { name: 'X', city: 'Boom', country: 'Belgium' });
 });
 
 test('a same-named venue in the same city is reused whatever the city and country spelling', () => {

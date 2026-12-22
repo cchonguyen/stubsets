@@ -193,6 +193,7 @@ interface ManageEntryProps {
   onOpenEvent: (id: string) => void;
   onOpenTable: (query: string) => void;
   onChanged: (entry: HistoryEntry, eventsToo?: boolean) => Promise<void>;
+  onCatalogChanged?: () => Promise<void>;
 }
 
 const control =
@@ -247,6 +248,7 @@ export const ManageEntry: React.FC<ManageEntryProps> = ({
   onOpenEvent,
   onOpenTable,
   onChanged,
+  onCatalogChanged,
 }) => {
   const isOwner = useIsOwner();
   const [name, setName] = useState(entity.kind === 'place' ? String(entity.attrs.city ?? entity.name) : entity.name);
@@ -322,10 +324,42 @@ export const ManageEntry: React.FC<ManageEntryProps> = ({
   const labelled = data.links.filter((l) => l.toId === entity.id && l.role === 'has_label').map((l) => byId.get(l.fromId)!).filter(Boolean);
   const venuesHere = data.links.filter((l) => l.toId === entity.id && l.role === 'in').map((l) => byId.get(l.fromId)!).filter(Boolean);
   // The header counts only events you went to, like the Table it links to.
+  const [mergingCatalogPlace, setMergingCatalogPlace] = useState<{ city: string; region?: string; country?: string; label: string } | null>(null);
+  const [catalogBusy, setCatalogBusy] = useState(false);
+  const [catalogNote, setCatalogNote] = useState<string | null>(null);
   const wentCount = wentTo(events, new Date().toISOString().slice(0, 10)).length;
   const isCatalogOnly = Boolean(entity.attrs.catalogOnly);
 
   if (isCatalogOnly) {
+    const fromPlace = {
+      city: String(entity.attrs.city ?? entity.name),
+      ...(typeof entity.attrs.region === 'string' && entity.attrs.region ? { region: entity.attrs.region } : {}),
+      ...(typeof entity.attrs.country === 'string' && entity.attrs.country ? { country: entity.attrs.country } : {}),
+    };
+    const runCatalogMerge = async () => {
+      if (!mergingCatalogPlace) return;
+      setCatalogBusy(true);
+      setCatalogNote(null);
+      try {
+        const res = await canonicalApi.placeMergeApply(fromPlace, {
+          city: mergingCatalogPlace.city,
+          ...(mergingCatalogPlace.region ? { region: mergingCatalogPlace.region } : {}),
+          ...(mergingCatalogPlace.country ? { country: mergingCatalogPlace.country } : {}),
+        });
+        setMergingCatalogPlace(null);
+        setCatalogNote(
+          res.remaining > 0
+            ? `Updated ${res.updated} edition${res.updated === 1 ? '' : 's'} (${res.remaining} left — run again to finish).`
+            : `Moved ${res.updated} edition${res.updated === 1 ? '' : 's'} into “${mergingCatalogPlace.label}”. Undoable in Shared changes.`,
+        );
+        await onCatalogChanged?.();
+      } catch (err) {
+        setCatalogNote(err instanceof Error ? err.message : 'Could not merge place.');
+      } finally {
+        setCatalogBusy(false);
+      }
+    };
+
     return (
       <section className="space-y-5">
         <a
@@ -348,11 +382,12 @@ export const ManageEntry: React.FC<ManageEntryProps> = ({
             {meta.one} · From Global Editions (no personal events logged here yet)
           </p>
         </div>
+        {catalogNote && <p className="rounded-card border border-line bg-surface-2 px-3 py-2 text-xs text-text">{catalogNote}</p>}
         {entity.kind === 'place' && (
-          <div>
+          <div className="space-y-3">
             <Button
               variant="secondary"
-              disabled={creatingPlace}
+              disabled={creatingPlace || catalogBusy}
               onClick={async () => {
                 const { id, entry } = await createPlace(entityLabel(entity), { reuseExistingOnConflict: true });
                 if (entry) await onChanged(entry, false);
@@ -362,6 +397,49 @@ export const ManageEntry: React.FC<ManageEntryProps> = ({
             >
               {creatingPlace ? <Equalizer size="sm" /> : <Plus className="h-3.5 w-3.5" />} Add to my Places
             </Button>
+            <div className="space-y-1.5">
+              <h3 className={sectionTitle}>Merge shared editions into another place</h3>
+              {mergingCatalogPlace ? (
+                <div className="space-y-2 rounded-card border border-line bg-accent-tint p-2.5 text-sm text-text">
+                  <p>
+                    Move all shared editions in “{entityLabel(entity)}” into “{mergingCatalogPlace.label}”? Logged and undoable in Shared changes.
+                  </p>
+                  <div className="flex gap-2">
+                    <Button variant="primary" disabled={catalogBusy} onClick={() => void runCatalogMerge()} className="min-h-11 sm:min-h-9">
+                      {catalogBusy ? <Equalizer size="sm" /> : <GitMerge className="h-3.5 w-3.5" />} Merge editions
+                    </Button>
+                    <Button variant="secondary" disabled={catalogBusy} onClick={() => setMergingCatalogPlace(null)} className="min-h-11 sm:min-h-9">
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <PlacePicker
+                  places={live('place').filter((p) => p.id !== entity.id)}
+                  placeholder="Pick or type the target place…"
+                  label="Merge shared editions into place"
+                  disabled={catalogBusy}
+                  onPick={(p) =>
+                    setMergingCatalogPlace({
+                      city: String(p.attrs.city ?? p.name),
+                      region: typeof p.attrs.region === 'string' ? p.attrs.region : undefined,
+                      country: typeof p.attrs.country === 'string' ? p.attrs.country : undefined,
+                      label: entityLabel(p),
+                    })
+                  }
+                  onCreate={(raw) => {
+                    const parts = raw.split(',').map((s) => s.trim()).filter(Boolean);
+                    if (!parts[0]) return;
+                    setMergingCatalogPlace({
+                      city: parts[0],
+                      ...(parts.length === 2 ? { region: parts[1] } : {}),
+                      ...(parts.length >= 3 ? { region: parts[1], country: parts.slice(2).join(', ') } : {}),
+                      label: raw,
+                    });
+                  }}
+                />
+              )}
+            </div>
           </div>
         )}
         {entity.kind === 'venue' && isOwner && !isSampleMode() && <SharedVenueFormat venueName={entity.name} />}

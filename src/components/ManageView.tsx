@@ -211,15 +211,53 @@ export const ManageView: React.FC<ManageViewProps> = ({ events, target, onOpenEv
     venues: Array<{ id: string; name: string; nameNormalized: string; city?: string; region?: string; country?: string; editionCount: number }>;
   } | null>(null);
   const catalogPVLoaded = useRef(false);
+  const reloadCatalogPV = useCallback(async () => {
+    if (!isOwner || isSampleMode()) return;
+    try {
+      setCatalogPV(await canonicalApi.placesAndVenues());
+    } catch {
+      setCatalogPV({ places: [], venues: [] });
+    }
+  }, [isOwner]);
   useEffect(() => {
     if (!isOwner || isSampleMode() || catalogPVLoaded.current) return;
     if (scope === 'archive' || (kind !== 'place' && kind !== 'venue')) return;
     catalogPVLoaded.current = true;
-    canonicalApi
-      .placesAndVenues()
-      .then(setCatalogPV)
-      .catch(() => setCatalogPV({ places: [], venues: [] }));
-  }, [isOwner, scope, kind]);
+    void reloadCatalogPV();
+  }, [isOwner, scope, kind, reloadCatalogPV]);
+
+  // Owner-only Place cleanup preview/apply state (loaded lazily when opened).
+  const [placeCleanupPlan, setPlaceCleanupPlan] = useState<import('../server/canon/placeCleanup').PlaceCleanupPlan | null>(null);
+  const [placeCleanupBusy, setPlaceCleanupBusy] = useState(false);
+  const [placeCleanupNote, setPlaceCleanupNote] = useState<string | null>(null);
+  const loadPlaceCleanup = useCallback(async () => {
+    setPlaceCleanupBusy(true);
+    setPlaceCleanupNote(null);
+    try {
+      setPlaceCleanupPlan(await canonicalApi.placeCleanupPlan());
+    } catch (err) {
+      setPlaceCleanupNote(err instanceof Error ? err.message : 'Could not load place cleanup preview.');
+    } finally {
+      setPlaceCleanupBusy(false);
+    }
+  }, []);
+  const applyPlaceCleanupNow = useCallback(async () => {
+    setPlaceCleanupBusy(true);
+    setPlaceCleanupNote(null);
+    try {
+      const res = await canonicalApi.placeCleanupApply();
+      setPlaceCleanupNote(
+        res.remaining > 0
+          ? `Updated ${res.updated} edition${res.updated === 1 ? '' : 's'} (${res.remaining} left — click Apply again to finish).`
+          : `Updated ${res.updated} edition${res.updated === 1 ? '' : 's'}. All changes are logged and undoable in Shared changes.`,
+      );
+      await Promise.all([reloadCatalogPV(), loadPlaceCleanup()]);
+    } catch (err) {
+      setPlaceCleanupNote(err instanceof Error ? err.message : 'Could not apply place cleanup.');
+    } finally {
+      setPlaceCleanupBusy(false);
+    }
+  }, [reloadCatalogPV, loadPlaceCleanup]);
 
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [notice, setNotice] = useState<{ text: string; undo?: string } | null>(null);
@@ -893,6 +931,61 @@ export const ManageView: React.FC<ManageViewProps> = ({ events, target, onOpenEv
               </Button>
             </form>
           )}
+          {kind === 'place' && isOwner && !isSampleMode() && (
+            <details
+              className="rounded-card border border-line bg-surface-1 p-3"
+              onToggle={(e) => {
+                if ((e.currentTarget as HTMLDetailsElement).open && !placeCleanupPlan && !placeCleanupBusy) {
+                  void loadPlaceCleanup();
+                }
+              }}
+            >
+              <summary className="cursor-pointer text-sm font-semibold text-text">Clean up &amp; normalize places</summary>
+              <div className="space-y-2.5 pt-3 text-xs text-text-muted">
+                <p>
+                  Normalizes ISO country codes (US → United States, NL → Netherlands), US/CA state codes, redundant city=region rows, and fills
+                  partial places when other editions for that city unanimously agree. Every write is logged and undoable.
+                </p>
+                {placeCleanupNote && <p className="text-text">{placeCleanupNote}</p>}
+                {placeCleanupBusy && !placeCleanupPlan && <Equalizer size="sm" />}
+                {placeCleanupPlan && (
+                  placeCleanupPlan.changes.length === 0 ? (
+                    <p className="text-good">All {placeCleanupPlan.totalEditions} shared editions already have tidy places.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-text">
+                          {placeCleanupPlan.changes.length} edition{placeCleanupPlan.changes.length === 1 ? '' : 's'} can be cleaned up
+                        </span>
+                        <Button
+                          variant="primary"
+                          disabled={placeCleanupBusy}
+                          onClick={() => void applyPlaceCleanupNow()}
+                          className="min-h-9"
+                        >
+                          {placeCleanupBusy ? <Equalizer size="sm" /> : 'Apply cleanup'}
+                        </Button>
+                      </div>
+                      <ul className="max-h-56 space-y-1 overflow-y-auto rounded-control border border-line bg-surface-2 p-2 font-mono text-[11px] text-text">
+                        {placeCleanupPlan.changes.slice(0, 30).map((c) => {
+                          const fromLabel = [c.from.city, c.from.region, c.from.country].filter(Boolean).join(', ');
+                          const toLabel = [c.to.city, c.to.region, c.to.country].filter(Boolean).join(', ');
+                          return (
+                            <li key={c.editionId} className="truncate">
+                              <span className="text-text-muted">{c.editionName}:</span> {fromLabel} → {toLabel}
+                            </li>
+                          );
+                        })}
+                        {placeCleanupPlan.changes.length > 30 && (
+                          <li className="text-text-muted">…and {placeCleanupPlan.changes.length - 30} more</li>
+                        )}
+                      </ul>
+                    </div>
+                  )
+                )}
+              </div>
+            </details>
+          )}
           {kind === 'place' && adding && (
             <PlacePicker
               places={live}
@@ -985,6 +1078,7 @@ export const ManageView: React.FC<ManageViewProps> = ({ events, target, onOpenEv
                   onOpenEvent={onOpenEvent}
                   onOpenTable={onOpenTable}
                   onChanged={changed}
+                  onCatalogChanged={reloadCatalogPV}
                 />
               </ManagePanel>
             )}

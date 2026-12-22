@@ -40,17 +40,42 @@ const CANONICAL_DISPLAY: Record<string, string> = {
   'united kingdom': 'United Kingdom',
 };
 
+let regionDisplayNames: Intl.DisplayNames | null | undefined;
+function isoCountryDisplay(code: string): string | undefined {
+  if (!/^[A-Za-z]{2}$/.test(code)) return undefined;
+  const upper = code.toUpperCase();
+  try {
+    if (regionDisplayNames === undefined) {
+      regionDisplayNames = typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function'
+        ? new Intl.DisplayNames(['en'], { type: 'region' })
+        : null;
+    }
+    const label = regionDisplayNames?.of(upper);
+    if (!label || label.toUpperCase() === upper || label === 'Unknown Region') return undefined;
+    return label;
+  } catch {
+    return undefined;
+  }
+}
+
 export function canonicalCountry(name?: string | null): string {
   if (!name) return '';
-  const norm = normalizeName(name);
+  const trimmed = name.trim();
+  const norm = normalizeName(trimmed);
   if (!norm) return '';
-  return ALIAS_TO_CANONICAL.get(norm) ?? norm;
+  const aliased = ALIAS_TO_CANONICAL.get(norm);
+  if (aliased) return aliased;
+  const iso = isoCountryDisplay(trimmed);
+  if (iso) return ALIAS_TO_CANONICAL.get(normalizeName(iso)) ?? normalizeName(iso);
+  return norm;
 }
 
 export function normalizeCountryDisplay(name?: string | null): string | undefined {
   const trimmed = name?.trim();
   if (!trimmed) return undefined;
-  return CANONICAL_DISPLAY[canonicalCountry(trimmed)] ?? trimmed;
+  const canon = CANONICAL_DISPLAY[canonicalCountry(trimmed)];
+  if (canon) return canon;
+  return isoCountryDisplay(trimmed) ?? trimmed;
 }
 
 export function sameCountry(a?: string | null, b?: string | null): boolean {
@@ -143,12 +168,26 @@ export function splitEventCity<
   return next;
 }
 
-// One stored form for an edition's place: "US", "USA" and the like become "United States" (Canada and the
-// United Kingdom likewise), and a "City, ST" city box is split into city and state, with the state's country
-// filled only when none is stored. Only rearranges what was written; any other country stays as typed.
+// One stored form for an edition's place: ISO-2 country codes and aliases become
+// full English names ("US" -> "United States", "NL" -> "Netherlands"), redundant
+// region == city is dropped ("Bangkok, Bangkok" -> "Bangkok"), and a "City, ST"
+// city box is split into city and state with its North American country when unset.
 export function tidyPlace<T extends PlaceParts>(place: T): T {
   const split = splitCity(place);
   const country = normalizeCountryDisplay(split.country);
-  const next = { ...place, ...split, ...(country !== undefined ? { country } : {}) };
+  let region = split.region?.trim() || undefined;
+  const city = split.city?.trim() || undefined;
+  if (region && city && normalizeName(region) === normalizeName(city)) {
+    region = undefined;
+  }
+  const next = {
+    ...place,
+    ...split,
+    ...(city !== undefined ? { city } : {}),
+    region,
+    ...(country !== undefined ? { country } : {}),
+  };
+  if (next.region === undefined) delete next.region;
+  if (next.country === undefined) delete next.country;
   return next.city === place.city && next.region === place.region && next.country === place.country ? place : next;
 }
