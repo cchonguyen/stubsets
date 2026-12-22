@@ -2,19 +2,18 @@ import React, { useEffect, useState } from 'react';
 import { canonicalApi } from '../services/lineupApi';
 import { editionUrl } from '../services/manageNav';
 import type { UntiedEdition, VenueTieResult } from '../server/entities/editionHealth';
-import { Equalizer } from './ui/Equalizer';
 import { Ledger } from './ui/Ledger';
 import { Notice } from './ui/Notice';
+import { HealthSection, healthChip } from './manage/HealthSection';
 
 // Owner only, in Data health: shows that name a venue but are not tied to its shared venue record, so they do not
 // link to the other shows there. "Tie to venues" ties each one an existing venue matches by name and place (logged,
 // undoable from the edition's history). Names no venue matches stay listed. "New venue" gives one a new record; a
 // spelling of a stored venue is better folded in with the venue merge, which keeps the spelling for later saves.
-const sectionTitle = 'text-xs font-bold uppercase tracking-wide text-text-muted';
-const chip =
-  'inline-flex min-h-11 sm:min-h-9 items-center gap-1 rounded-full bg-neutral-soft px-2.5 py-1 text-xs text-text hover:bg-accent-tint disabled:opacity-40';
-
-export const VenueTies: React.FC = () => {
+export const VenueTies: React.FC<{ onCount?: (count: number | null) => void; hideWhenEmpty?: boolean }> = ({
+  onCount,
+  hideWhenEmpty,
+}) => {
   const [list, setList] = useState<UntiedEdition[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [last, setLast] = useState<VenueTieResult | null>(null);
@@ -23,7 +22,10 @@ export const VenueTies: React.FC = () => {
   const load = () =>
     canonicalApi
       .untiedEditions()
-      .then((r) => setList(r.editions))
+      .then((r) => {
+        setList(r.editions);
+        onCount?.(r.editions.length);
+      })
       .catch((err) => setError(err instanceof Error ? err.message : String(err)));
   useEffect(() => {
     void load();
@@ -43,12 +45,14 @@ export const VenueTies: React.FC = () => {
   };
 
   return (
-    <div className="space-y-2">
-      <h3 className={sectionTitle}>Shows not tied to a venue</h3>
-      <p className="text-xs text-text-muted">
-        These shows name a venue but are not linked to its venue record, so they do not show up with the other nights there. New saves
-        tie themselves.
-      </p>
+    <HealthSection
+      id="health-venue-ties"
+      title="Shows not tied to a venue"
+      description="These shows name a venue but are not linked to its venue record, so they do not show up with the other nights there. New saves tie themselves."
+      count={list ? list.length : null}
+      hideWhenEmpty={hideWhenEmpty}
+      emptyText="None. Every show with a venue is tied to it."
+    >
       {error && <Notice tone="error">{error}</Notice>}
       {last && (
         <p role="status" className="text-xs text-text-muted">
@@ -56,18 +60,14 @@ export const VenueTies: React.FC = () => {
           {last.left ? `${last.left} not reached; press again.` : ''}
         </p>
       )}
-      {!list ? (
-        <span role="status" aria-label="Loading shows" className="inline-flex items-center text-text-muted">
-          <Equalizer />
-        </span>
-      ) : !list.length ? (
-        <p className="text-sm text-text-muted">None. Every show with a venue is tied to it.</p>
-      ) : (
+      {list && list.length > 0 && (
         <>
-          <button onClick={() => void tie()} disabled={busy} className={chip}>
-            {busy ? 'Tying…' : `Tie to venues (${list.length})`}
-          </button>
-          <Ledger>
+          <div>
+            <button onClick={() => void tie()} disabled={busy} className={healthChip}>
+              {busy ? 'Tying…' : `Tie to venues (${list.length})`}
+            </button>
+          </div>
+          <Ledger bare>
             {list.map((e) => (
               <Ledger.Row key={e.id} edge="needs" className="flex-wrap items-center gap-2 p-2 text-sm">
                 <a href={editionUrl(e.id)} className="text-text hover:underline">
@@ -81,7 +81,7 @@ export const VenueTies: React.FC = () => {
                 <button
                   onClick={() => void tie({ create: true, ids: [e.id] })}
                   disabled={busy}
-                  className={chip}
+                  className={`ml-auto ${healthChip}`}
                   title="No stored venue matches this name. Use this when it is a new venue, not a spelling of one you have."
                 >
                   New venue
@@ -91,6 +91,6 @@ export const VenueTies: React.FC = () => {
           </Ledger>
         </>
       )}
-    </div>
+    </HealthSection>
   );
 };
