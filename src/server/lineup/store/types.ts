@@ -671,6 +671,8 @@ export interface LineupStore {
   venueIdsInUse?(ids: string[]): Promise<Set<string>>;
   // Every shared venue record, for the venue name suggestions while typing (venueSuggest.ts). Shared records only.
   listCanonicalVenues(): Promise<CanonicalVenue[]>;
+  // Slim name-only list of shared venues for GET /api/canon/venues/suggest (avoids SELECT *).
+  listCanonicalVenueNames?(): Promise<string[]>;
   // Slim batched lookup of defaultFormat and setting for referenced venue_ids (0086).
   getVenueFormatMap?(ids: string[]): Promise<Map<string, VenueFormatInfo>>;
   // Owner-only update of a shared venue's defaultFormat and/or setting (0086).
