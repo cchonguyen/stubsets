@@ -1126,6 +1126,43 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
+  // Owner-only Place cleanup & merge across canonical event_editions (logged, undoable).
+  router.get('/manage/canonical/place-cleanup', ownerOnly as any, async (_req, res) => {
+    try {
+      const { planPlaceCleanup } = await import('../canon/placeCleanup');
+      res.json(await planPlaceCleanup(store));
+    } catch (err) {
+      logServerError('entitiesRouter', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/manage/canonical/place-cleanup', ownerOnly as any, async (req, res) => {
+    try {
+      const { applyPlaceCleanup } = await import('../canon/placeCleanup');
+      const ids = Array.isArray(req.body?.editionIds)
+        ? req.body.editionIds.filter((x: unknown): x is string => typeof x === 'string')
+        : undefined;
+      res.json(await applyPlaceCleanup(store, ids));
+    } catch (err) {
+      logServerError('entitiesRouter', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/manage/canonical/place-merge', ownerOnly as any, async (req, res) => {
+    try {
+      const { applyPlaceMerge } = await import('../canon/placeCleanup');
+      const from = req.body?.from;
+      const into = req.body?.into;
+      if (!from?.city || !into?.city) return res.status(400).json({ error: 'Both from and into places require a city.' });
+      res.json(await applyPlaceMerge(store, from, into));
+    } catch (err) {
+      logServerError('entitiesRouter', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
   router.post('/manage/canonical/venue-format', ownerOnly as any, async (req, res) => {
     try {
       const b = (req.body ?? {}) as Record<string, unknown>;

@@ -32,6 +32,16 @@ test('tidyPlace writes one country form and splits "City, ST"', () => {
   assert.deepEqual(tidyPlace({ city: 'Paris, France' }), { city: 'Paris, France' });
   // A stored state that disagrees with the city box is left alone.
   assert.deepEqual(tidyPlace({ city: 'Portland, OR', region: 'ME' }), { city: 'Portland, OR', region: 'ME' });
+  // Global ISO-2 country codes and redundant region == city.
+  assert.deepEqual(tidyPlace({ city: 'Rotterdam', region: 'South Holland', country: 'NL' }), {
+    city: 'Rotterdam',
+    region: 'South Holland',
+    country: 'Netherlands',
+  });
+  assert.deepEqual(tidyPlace({ city: 'Bangkok', region: 'Bangkok', country: 'Thailand' }), {
+    city: 'Bangkok',
+    country: 'Thailand',
+  });
 });
 
 test('writeEdition stores the tidy form and logs it', async () => {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { normalizeName } from '../lineup/text';
 import { LineupStore } from '../lineup/store/types';
 import { LoggedEvent, SeenAct } from '../events/types';
-import { normalizeCountryDisplay, regionCode, regionCountry, splitEventCity } from '../events/regions';
+import { normalizeCountryDisplay, regionCode, regionCountry, splitEventCity, tidyPlace } from '../events/regions';
 import { withB2b } from '../events/seen';
 import { EntityIndex, entityIdFor, linkEvent, placeOf } from './link';
 import { ALLOWED_LINKS, Entity, EntityAlias, EntityKind, EntityLink, HistoryEntry, LinkRole } from './types';
@@ -695,17 +695,19 @@ const parsePlaceInput = (raw: string): { city: string; region?: string; country?
     .map((s) => s.trim())
     .filter(Boolean);
   const city = parts[0] ?? '';
-  if (parts.length <= 1) return { city };
+  if (parts.length <= 1) return tidyPlace({ city });
   if (parts.length === 2) {
     const code = regionCode(parts[1]);
-    if (code) return { city, region: code, country: regionCountry(code) };
+    if (code) return tidyPlace({ city, region: code, country: regionCountry(code) });
     const country = normalizeCountryDisplay(parts[1]);
-    if (country === 'United States' || country === 'Canada' || country === 'United Kingdom') return { city, country };
-    return { city, region: parts[1] };
+    if (country && (country !== parts[1] || country === 'United States' || country === 'Canada' || country === 'United Kingdom')) {
+      return tidyPlace({ city, country });
+    }
+    return tidyPlace({ city, region: parts[1] });
   }
   const region = regionCode(parts[1]) ?? parts[1];
   const country = normalizeCountryDisplay(parts.slice(2).join(', '));
-  return { city, region, country };
+  return tidyPlace({ city, region, country });
 };
 
 // A record you add by hand: an organization, a label (with its group, such as
