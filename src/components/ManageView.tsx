@@ -31,6 +31,7 @@ import { ManageList } from './manage/ManageList';
 import { ManagePanel } from './manage/ManagePanel';
 import { ToolsMenu, ToolPanelBody } from './manage/ManageTools';
 import { ManageToolbar, SORT_OPTIONS, type ToolbarAction } from './manage/ManageToolbar';
+import { PlacePicker, usePlaceCreate } from './manage/PlacePicker';
 import { clampPage, letterPages, pageSlice, sortItems, type ListItem, type SortKey } from '../services/manageList';
 import {
   parseManageParams,
@@ -359,6 +360,22 @@ export const ManageView: React.FC<ManageViewProps> = ({ events, target, onOpenEv
     }
   };
 
+  const { createPlace, busy: creatingPlace } = usePlaceCreate();
+
+  const addPlace = async (raw: string) => {
+    setBusy('place');
+    try {
+      const { id, entry } = await createPlace(raw);
+      setAdding(false);
+      if (entry) await changed(entry, false);
+      openEntity(id, 'place');
+    } catch (err) {
+      setNotice({ text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const addLabel = async () => {
     setBusy('label');
     try {
@@ -558,7 +575,9 @@ export const ManageView: React.FC<ManageViewProps> = ({ events, target, onOpenEv
               ? { label: adding ? 'Cancel' : 'Add organization', onClick: () => setAdding((v) => !v) }
               : !archive && kind === 'label'
                 ? { label: adding ? 'Cancel' : 'Add label', onClick: () => setAdding((v) => !v) }
-                : actions.primary
+                : !archive && kind === 'place'
+                  ? { label: adding ? 'Cancel' : 'Add place', onClick: () => setAdding((v) => !v) }
+                  : actions.primary
           }
         >
           {archive && archiveSection === 'editions' && (
@@ -767,6 +786,21 @@ export const ManageView: React.FC<ManageViewProps> = ({ events, target, onOpenEv
                 {busy === 'label' ? <Equalizer size="sm" /> : <Plus className="h-3.5 w-3.5" />} Add
               </Button>
             </form>
+          )}
+          {kind === 'place' && adding && (
+            <PlacePicker
+              places={live}
+              placeholder="Toronto, Ontario, CA"
+              label="New place"
+              showAddButton
+              busy={busy === 'place' || creatingPlace}
+              disabled={Boolean(busy) || creatingPlace}
+              onPick={(p) => {
+                setAdding(false);
+                openEntity(p.id, 'place');
+              }}
+              onCreate={(raw) => void addPlace(raw)}
+            />
           )}
           <div className={open && open.kind === kind ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start lg:gap-4' : ''}>
             <ManageList
