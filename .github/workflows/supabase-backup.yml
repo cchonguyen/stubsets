@@ -38,9 +38,24 @@ jobs:
   backup:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: backup_verify_password
+          POSTGRES_DB: backup_verify
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       MAX_DB_MB: ${{ inputs.max_db_mb || '100' }}
       DUMP_FILE: /tmp/stubsets-public.dump
+      VERIFY_DB_URL: postgresql://postgres:backup_verify_password@localhost:5432/backup_verify
 
     steps:
       - name: Validate required secrets
@@ -122,6 +137,94 @@ jobs:
           echo "timestamp=${timestamp}" >> "$GITHUB_OUTPUT"
           echo "dump_mb=${dump_mb}" >> "$GITHUB_OUTPUT"
 
+      - name: Verify restore into scratch Postgres
+        id: verify_restore
+        run: |
+          set -euo pipefail
+          # Prepare minimal Supabase stubs (auth schema/functions, extensions, roles)
+          # matching tests/rls/stub.sql so every FK, RLS policy, and trigram index restores.
+          psql "$VERIFY_DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+            CREATE SCHEMA IF NOT EXISTS extensions;
+            CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA extensions;
+            CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA extensions;
+            ALTER DATABASE backup_verify SET search_path TO public, extensions;
+
+            CREATE SCHEMA IF NOT EXISTS auth;
+            CREATE TABLE IF NOT EXISTS auth.users (
+              id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+              email text
+            );
+            CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+              SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+            $$;
+            CREATE OR REPLACE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$
+              SELECT coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), 'anon')
+            $$;
+
+            DO $$ BEGIN
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN CREATE ROLE service_role NOLOGIN BYPASSRLS; END IF;
+            END $$;
+          SQL
+
+          # 1. Restore schema definitions (pre-data) and table rows (data).
+          pg_restore --section=pre-data --clean --if-exists --no-owner --no-privileges --exit-on-error -d "$VERIFY_DB_URL" "$DUMP_FILE"
+          pg_restore --section=data --no-owner --no-privileges --exit-on-error -d "$VERIFY_DB_URL" "$DUMP_FILE"
+
+          # 2. Seed auth.users from all public base tables with a user_id UUID column so FKs to auth.users(id) validate.
+          psql "$VERIFY_DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+            DO $$
+            DECLARE r record;
+            BEGIN
+              FOR r IN
+                SELECT c.table_name
+                FROM information_schema.columns c
+                JOIN information_schema.tables t
+                  ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+                WHERE c.table_schema = 'public'
+                  AND t.table_type = 'BASE TABLE'
+                  AND c.column_name = 'user_id'
+                  AND c.data_type = 'uuid'
+              LOOP
+                EXECUTE format(
+                  'INSERT INTO auth.users (id) SELECT DISTINCT user_id FROM public.%I WHERE user_id IS NOT NULL ON CONFLICT (id) DO NOTHING',
+                  r.table_name
+                );
+              END LOOP;
+            END $$;
+          SQL
+          seeded_users=$(psql "$VERIFY_DB_URL" -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM auth.users;")
+
+          # 3. Restore primary keys, indexes, triggers, RLS policies, and foreign keys (post-data).
+          pg_restore --section=post-data --no-owner --no-privileges --exit-on-error -d "$VERIFY_DB_URL" "$DUMP_FILE"
+
+          # 4. Assert core tables restored with non-zero rows.
+          row_summary=$(psql "$VERIFY_DB_URL" -v ON_ERROR_STOP=1 -Atc "
+            SELECT format(
+              'members=%s, logged_events=%s, performances=%s, canonical_artists=%s, source_documents=%s, seeded_auth_users=%s',
+              (SELECT count(*) FROM public.members),
+              (SELECT count(*) FROM public.logged_events),
+              (SELECT count(*) FROM public.performances),
+              (SELECT count(*) FROM public.canonical_artists),
+              (SELECT count(*) FROM public.source_documents),
+              ${seeded_users}
+            );
+          ")
+          echo "Restore drill verified: ${row_summary}"
+          echo "row_summary=${row_summary}" >> "$GITHUB_OUTPUT"
+
+          psql "$VERIFY_DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+            DO $$
+            BEGIN
+              IF (SELECT count(*) FROM public.members) = 0 THEN RAISE EXCEPTION 'Restored public.members is empty'; END IF;
+              IF (SELECT count(*) FROM public.logged_events) = 0 THEN RAISE EXCEPTION 'Restored public.logged_events is empty'; END IF;
+              IF (SELECT count(*) FROM public.performances) = 0 THEN RAISE EXCEPTION 'Restored public.performances is empty'; END IF;
+              IF (SELECT count(*) FROM public.canonical_artists) = 0 THEN RAISE EXCEPTION 'Restored public.canonical_artists is empty'; END IF;
+              IF (SELECT count(*) FROM public.source_documents) = 0 THEN RAISE EXCEPTION 'Restored public.source_documents is empty'; END IF;
+            END $$;
+          SQL
+
       - name: Upload backup to Cloudflare R2
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
@@ -144,6 +247,7 @@ jobs:
             echo "| Object key | \`${object_key}\` |"
             echo "| Estimated wire egress | ~${{ steps.preflight.outputs.est_mb }} MB (ceiling: ${MAX_DB_MB} MB) |"
             echo "| Compressed archive size | ${{ steps.dump.outputs.dump_mb }} MB |"
+            echo "| Restore drill | Passed (\`${{ steps.verify_restore.outputs.row_summary }}\`) |"
             echo "| Excluded table data | \`lookup_jobs\`, \`source_response_cache\`, \`quota_ledger\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
