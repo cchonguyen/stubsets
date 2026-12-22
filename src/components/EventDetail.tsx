@@ -2770,7 +2770,6 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
               inferredBilling={inferredBilling}
               portraits={portraits}
               onSeenChange={(seen) => save({ seen })}
-              onSetType={edition ? (artistKey, slotId, set) => void writeSharedSet({ key: artistKey, slotId }, set) : undefined}
               concert={isConcert}
             />
           )}

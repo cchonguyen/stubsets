@@ -13,7 +13,7 @@ import { Pill } from './ui/Pill';
 import { Popover } from './ui/Popover';
 import { Segmented } from './ui/Segmented';
 import { Tabs } from './ui/Tabs';
-import { SetPill, SetTypePicker } from './SetTypePicker';
+import { SetPill } from './SetTypePicker';
 
 type SeenPatch = NonNullable<EventPatch['seen']>;
 
@@ -39,7 +39,6 @@ interface LineupTableProps {
   inferredBilling: Record<string, InferredBilling>;
   portraits?: Partial<MemberPortraitsResponse> | null;
   onSeenChange: (seen: SeenPatch) => void;
-  onSetType?: (artistKey: string, slotId: string | undefined, set: string | null) => void;
   // A concert has no stages or set times to show unless an act really has one (docs/specs/who-i-saw-lineup.md).
   concert?: boolean;
 }
@@ -53,7 +52,6 @@ export const LineupTable: React.FC<LineupTableProps> = ({
   inferredBilling,
   portraits,
   onSeenChange,
-  onSetType,
   concert = false,
 }) => {
   const [lineupStage, setLineupStage] = useState<string>('all');
@@ -347,36 +345,7 @@ export const LineupTable: React.FC<LineupTableProps> = ({
                         <span className="inline-flex flex-wrap items-center gap-1.5">
                           <span>{actDisplayName}</span>
                           {!isSolo && <span className="text-xs text-text-muted">B2B</span>}
-                          {onSetType ? (
-                            <Popover
-                              label={`Set type for ${actDisplayName}`}
-                              content={
-                                <div className="w-72">
-                                  <SetTypePicker
-                                    value={slotSet}
-                                    shared
-                                    onPick={(set) => {
-                                      for (const it of slot.items) onSetType(it.item.artistKey, it.item.slotId, set);
-                                    }}
-                                  />
-                                </div>
-                              }
-                            >
-                              <button
-                                type="button"
-                                aria-label={slotSet ? `Edit set type for ${actDisplayName}` : `Flag set type for ${actDisplayName}`}
-                                className={
-                                  slotSet
-                                    ? 'rounded-full'
-                                    : 'rounded-full border border-dashed border-line px-1.5 py-0.5 text-[11px] text-text-faint hover:border-line-strong hover:text-text'
-                                }
-                              >
-                                {slotSet ? <SetPill set={slotSet} quote={slotQuote} /> : '+ Set'}
-                              </button>
-                            </Popover>
-                          ) : (
-                            slotSet && <SetPill set={slotSet} quote={slotQuote} />
-                          )}
+                          {slotSet && <SetPill set={slotSet} quote={slotQuote} />}
                         </span>
                       </span>
                     </td>

@@ -13,6 +13,8 @@ import type { CanonicalConfirmInput, CanonicalDiff } from '../server/lineup/cano
 import { Button } from './ui/Button';
 import { IconButton } from './ui/IconButton';
 import { Pill } from './ui/Pill';
+import { Popover } from './ui/Popover';
+import { SetPill, SetTypePicker } from './SetTypePicker';
 import { SuggestInput } from './SuggestInput';
 
 interface LineupReviewProps {
@@ -134,12 +136,6 @@ export const LineupReview: React.FC<LineupReviewProps> = ({ job, event, mode, ed
   const [error, setError] = useState<string | null>(null);
   // Canonical save shows the merge diff first. The preview is kept with the request it was made for.
   const [preview, setPreview] = useState<{ key: string; diff: CanonicalDiff } | null>(null);
-
-  const setSuggestions = useMemo(() => {
-    const common = ['DJ Set', 'Live'];
-    const fromRows = rows.map((r) => r.set.trim()).filter((s) => s && !common.includes(s));
-    return [...common, ...new Set(fromRows)];
-  }, [rows]);
 
   const slots = groupReviewSlots(rows);
   const visible = slots.filter(
@@ -773,25 +769,38 @@ export const LineupReview: React.FC<LineupReviewProps> = ({ job, event, mode, ed
                         </select>
                       </td>
                       <td className="p-2 align-top min-w-[130px] max-w-[180px]">
-                        <SuggestInput
-                          value={slot.items[0].item.set ?? ''}
-                          suggestions={setSuggestions}
-                          onPick={(pickedSet) => {
-                            const trimmed = pickedSet.trim();
-                            slot.items.forEach((it) => update(it.index, { set: trimmed }));
-                          }}
-                          onChange={(e) => {
-                            const set = e.target.value;
-                            slot.items.forEach((it) => update(it.index, { set }));
-                          }}
-                          onBlur={(e) => {
-                            const trimmed = e.target.value.trim();
-                            slot.items.forEach((it) => update(it.index, { set: trimmed }));
-                          }}
-                          placeholder="Set type"
-                          className="w-full rounded border border-line bg-surface-1 px-2 py-1 text-xs text-text placeholder:text-text-faint focus:border-accent focus:outline-none"
-                          aria-label={`Set for ${slot.name}`}
-                        />
+                        {(() => {
+                          const currentSet = slot.items[0].item.set?.trim() || undefined;
+                          return (
+                            <Popover
+                              label={`Set type for ${slot.name}`}
+                              content={
+                                <div className="w-72">
+                                  <SetTypePicker
+                                    value={currentSet}
+                                    shared
+                                    onPick={(picked) => {
+                                      const next = picked ?? '';
+                                      slot.items.forEach((it) => update(it.index, { set: next }));
+                                    }}
+                                  />
+                                </div>
+                              }
+                            >
+                              <button
+                                type="button"
+                                aria-label={currentSet ? `Edit set type for ${slot.name}` : `Set type for ${slot.name}`}
+                                className={
+                                  currentSet
+                                    ? 'rounded-full text-left'
+                                    : 'rounded-control border border-line bg-surface-1 px-2 py-1 text-xs text-text-faint hover:border-line-strong hover:text-text'
+                                }
+                              >
+                                {currentSet ? <SetPill set={currentSet} /> : 'Set type'}
+                              </button>
+                            </Popover>
+                          );
+                        })()}
                       </td>
                       <td className="p-2 align-top text-[11px] text-text-muted">
                         {slot.days.join(', ')}
