@@ -63,7 +63,7 @@ import {
   type UserScope,
 } from './types';
 import { normalizeName } from '../normalizeName';
-import { regionCode, sameCountry } from '../../events/regions';
+import { normalizeCountryDisplay, regionCode, sameCountry } from '../../events/regions';
 import { runReserved, dbError } from '../budget';
 import {
   pickMergedPortrait,
@@ -3321,6 +3321,80 @@ export class SupabaseLineupStore implements LineupStore {
       ...(r.status ? { status: r.status as EditionHeader['status'] } : {}),
       ...(r.cancelled ? { cancelled: true } : {}),
     }));
+  }
+
+  async listCatalogPlaceSummaries() {
+    const rows = this.check(
+      await this.db
+        .from('event_editions')
+        .select('city, region, country')
+        .not('city', 'is', null)
+        .limit(5000),
+      'listCatalogPlaceSummaries',
+    ) as Array<{ city: string | null; region: string | null; country: string | null }> | null;
+    const byKey = new Map<string, { key: string; city: string; region?: string; country?: string; editionCount: number }>();
+    for (const r of rows ?? []) {
+      const rawCity = (r.city ?? '').split(',')[0]?.trim() ?? '';
+      if (!rawCity || !normalizeName(rawCity)) continue;
+      const rawRegion = r.region?.trim() || undefined;
+      const region = rawRegion ? (regionCode(rawRegion) ?? rawRegion) : undefined;
+      const country = normalizeCountryDisplay(r.country);
+      const key = normalizeName([rawCity, region, country].filter(Boolean).join(' '));
+      const existing = byKey.get(key);
+      if (existing) {
+        existing.editionCount += 1;
+      } else {
+        byKey.set(key, {
+          key,
+          city: rawCity,
+          ...(region ? { region } : {}),
+          ...(country ? { country } : {}),
+          editionCount: 1,
+        });
+      }
+    }
+    return [...byKey.values()];
+  }
+
+  async listCatalogVenueSummaries() {
+    const [venueRows, editionRows] = await Promise.all([
+      this.db.from('canonical_venues').select('id, name, city, region, country').limit(5000),
+      this.db.from('event_editions').select('venue_id').not('venue_id', 'is', null).limit(5000),
+    ]);
+    const venues = (this.check(venueRows, 'listCatalogVenueSummaries venues') as Array<{
+      id: string;
+      name: string;
+      city: string | null;
+      region: string | null;
+      country: string | null;
+    }> | null) ?? [];
+    const editions = (this.check(editionRows, 'listCatalogVenueSummaries editions') as Array<{ venue_id: string }> | null) ?? [];
+    const countsById = new Map<string, number>();
+    for (const e of editions) {
+      countsById.set(e.venue_id, (countsById.get(e.venue_id) ?? 0) + 1);
+    }
+    const byName = new Map<string, { id: string; name: string; nameNormalized: string; city?: string; region?: string; country?: string; editionCount: number }>();
+    for (const v of venues) {
+      const count = countsById.get(v.id) ?? 0;
+      if (count === 0) continue;
+      const normKey = normalizeName(v.name);
+      if (!normKey) continue;
+      const existing = byName.get(normKey);
+      if (existing) {
+        existing.editionCount += count;
+      } else {
+        byName.set(normKey, {
+          id: v.id,
+          name: v.name,
+          nameNormalized: normKey,
+          ...(v.city ? { city: v.city } : {}),
+          ...(v.region ? { region: v.region } : {}),
+          ...(v.country ? { country: v.country } : {}),
+          editionCount: count,
+        });
+      }
+    }
+    return [...byName.values()];
   }
 
   // One transaction: tour_commit (migration 0065) writes the batch, links, artists and change rows together.
