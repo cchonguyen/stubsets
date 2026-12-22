@@ -816,6 +816,7 @@ export const entitiesApi = {
     return noEntry('alias-remove', `Removed the AKA "${name.trim()}" from ${person.name}`, id);
   },
   createLabel: (name: string, group?: string) => request<{ entity: Entity; entry: HistoryEntry }>('/api/entities', post({ kind: 'label', name, group })),
+  createPlace: (name: string) => request<{ entity: Entity; entry: HistoryEntry }>('/api/entities', post({ kind: 'place', name })),
   link: (id: string, to: string, role: LinkRole) =>
     request<{ entry: HistoryEntry }>(`/api/entities/${id}/links`, post({ to, role })).then((r) => r.entry),
   unlink: (id: string, to: string, role: LinkRole) =>
