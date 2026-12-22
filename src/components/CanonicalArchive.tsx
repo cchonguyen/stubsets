@@ -139,6 +139,7 @@ const STATUS_WORDS: Record<LookupJob['status'], string> = {
   no_data: 'No lineup found',
   confirmed: 'Saved to the archive',
   failed: 'Failed',
+  dismissed: 'Dismissed',
 };
 const STATUS_HINT: Record<LookupJob['status'], HintTone> = {
   queued: 'busy',
@@ -148,10 +149,13 @@ const STATUS_HINT: Record<LookupJob['status'], HintTone> = {
   no_data: 'info',
   confirmed: 'done',
   failed: 'needs',
+  dismissed: 'info',
 };
 const isActive = (j: LookupJob) => j.status === 'queued' || j.status === 'running' || j.status === 'waiting_quota';
+const isDone = (j: LookupJob) => j.status === 'confirmed' || j.status === 'failed' || j.status === 'no_data';
 // Retry runs the job again now (POST /api/lookups/:id/run).
 const canRetry = (j: LookupJob) => j.status === 'waiting_quota' || j.status === 'no_data' || j.status === 'failed';
+type LookupFilter = 'all' | 'review' | 'active' | 'done';
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 const field = 'min-h-11 sm:min-h-9 rounded-control border border-line-strong bg-surface-1 px-2.5 py-1.5 text-sm text-text placeholder:text-text-faint focus:border-accent focus:outline-none';
@@ -1996,8 +2000,11 @@ const ArchiveLookups: React.FC<{ onEventsChanged?: () => void; artistNames?: str
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lookups, setLookups] = useState<LookupJob[] | null>(null);
+  const [filter, setFilter] = useState<LookupFilter>('all');
   const [reviewing, setReviewing] = useState<LookupJob | null>(null);
+  const [openingReviewId, setOpeningReviewId] = useState<string | null>(null);
   const [retrying, setRetrying] = useState<string | null>(null);
+  const [clearingDone, setClearingDone] = useState(false);
 
   const loadLookups = useCallback(async () => {
     try {
@@ -2075,6 +2082,47 @@ const ArchiveLookups: React.FC<{ onEventsChanged?: () => void; artistNames?: str
     }
   };
 
+  // List queries omit candidate JSONB to keep egress low; fetch the full job on Review click.
+  const openReview = async (id: string) => {
+    setError(null);
+    setOpeningReviewId(id);
+    try {
+      setReviewing(await lineupApi.job(id));
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setOpeningReviewId(null);
+    }
+  };
+
+  const dismiss = async (id: string) => {
+    setError(null);
+    setRetrying(id);
+    try {
+      await lineupApi.dismiss(id);
+      setLookups((prev) => (prev ?? []).filter((j) => j.id !== id));
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setRetrying(null);
+    }
+  };
+
+  const dismissDone = async (ids: string[]) => {
+    if (!ids.length) return;
+    setError(null);
+    setClearingDone(true);
+    try {
+      const res = await canonicalApi.dismissDoneLookups(ids);
+      const removed = new Set(res.ids);
+      setLookups((prev) => (prev ?? []).filter((j) => !removed.has(j.id)));
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setClearingDone(false);
+    }
+  };
+
   if (reviewing) {
     return (
       <LineupReview
@@ -2115,37 +2163,96 @@ const ArchiveLookups: React.FC<{ onEventsChanged?: () => void; artistNames?: str
       </div>
 
       <section className="space-y-2" aria-labelledby="lookups-heading">
-        <h3 id="lookups-heading" className="font-display text-base font-normal text-text">Lineup lookups</h3>
-        {lookups === null ? (
-          <Equalizer />
-        ) : lookups.length === 0 ? (
-          <p className="text-sm text-text-muted">No lineup lookups yet. A new one shows here as soon as it starts.</p>
-        ) : (
-          <Ledger>
-            {lookups.map((j) => (
-              <Ledger.Row key={j.id} className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="font-medium text-text">{j.input.eventName}</span>
-                <span className="font-mono text-xs tabular-nums text-text-muted">{j.input.year}</span>
-                <HintPill tone={STATUS_HINT[j.status]}>{STATUS_WORDS[j.status]}</HintPill>
-                {j.status === 'failed' && j.lastError && <span className="basis-full text-xs text-bad">{j.lastError}</span>}
-                {j.status === 'waiting_quota' && j.waitingReason && <span className="basis-full text-xs text-warn">{j.waitingReason}</span>}
-                <span className="ml-auto flex gap-2">
-                  {j.status === 'needs_review' && <Button variant="primary" onClick={() => setReviewing(j)}>Review</Button>}
-                  {(j.status === 'queued' || j.status === 'waiting_quota') && (
-                    <Button variant="ghost" onClick={() => void stop(j.id)} disabled={retrying === j.id}>
-                      Stop
-                    </Button>
-                  )}
-                  {canRetry(j) && (
-                    <Button onClick={() => void retry(j.id)} disabled={retrying === j.id}>
-                      {retrying === j.id && <Equalizer size="sm" />} Retry
-                    </Button>
-                  )}
-                </span>
-              </Ledger.Row>
-            ))}
-          </Ledger>
-        )}
+        {(() => {
+          const all = lookups ?? [];
+          const reviewJobs = all.filter((j) => j.status === 'needs_review');
+          const activeJobs = all.filter(isActive);
+          const doneJobs = all.filter(isDone);
+          const shown =
+            filter === 'review' ? reviewJobs : filter === 'active' ? activeJobs : filter === 'done' ? doneJobs : all;
+          const tabs: Array<{ id: LookupFilter; label: string; count: number }> = [
+            { id: 'all', label: 'All', count: all.length },
+            { id: 'review', label: 'Ready to review', count: reviewJobs.length },
+            { id: 'active', label: 'Active', count: activeJobs.length },
+            { id: 'done', label: 'Done', count: doneJobs.length },
+          ];
+          return (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 id="lookups-heading" className="font-display text-base font-normal text-text">Lineup lookups</h3>
+                {doneJobs.length > 0 && (
+                  <Button variant="ghost" onClick={() => void dismissDone(doneJobs.map((j) => j.id))} disabled={clearingDone}>
+                    {clearingDone && <Equalizer size="sm" />} Clear finished ({doneJobs.length})
+                  </Button>
+                )}
+              </div>
+              {all.length > 0 && (
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter lineup lookups">
+                  {tabs.map((tab) => {
+                    const active = filter === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setFilter(tab.id)}
+                        className={`min-h-11 rounded-full border px-2.5 py-0.5 text-xs sm:min-h-9 ${
+                          active
+                            ? 'border-transparent bg-accent-tint text-text'
+                            : 'border-transparent bg-neutral-soft text-text-muted hover:text-text'
+                        }`}
+                      >
+                        {tab.label}
+                        <span className="ml-1.5 font-mono text-[11px] tabular-nums text-text-muted">{tab.count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {lookups === null ? (
+                <Equalizer />
+              ) : all.length === 0 ? (
+                <p className="text-sm text-text-muted">No lineup lookups yet. A new one shows here as soon as it starts.</p>
+              ) : shown.length === 0 ? (
+                <p className="text-sm text-text-muted">No lookups in this view.</p>
+              ) : (
+                <Ledger>
+                  {shown.map((j) => (
+                    <Ledger.Row key={j.id} className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="font-medium text-text">{j.input.eventName}</span>
+                      <span className="font-mono text-xs tabular-nums text-text-muted">{j.input.year}</span>
+                      <HintPill tone={STATUS_HINT[j.status]}>{STATUS_WORDS[j.status]}</HintPill>
+                      {j.status === 'failed' && j.lastError && <span className="basis-full text-xs text-bad">{j.lastError}</span>}
+                      {j.status === 'waiting_quota' && j.waitingReason && <span className="basis-full text-xs text-warn">{j.waitingReason}</span>}
+                      <span className="ml-auto flex gap-2">
+                        {j.status === 'needs_review' && (
+                          <Button variant="primary" onClick={() => void openReview(j.id)} disabled={openingReviewId === j.id}>
+                            {openingReviewId === j.id && <Equalizer size="sm" />} Review
+                          </Button>
+                        )}
+                        {(j.status === 'queued' || j.status === 'waiting_quota') && (
+                          <Button variant="ghost" onClick={() => void stop(j.id)} disabled={retrying === j.id}>
+                            Stop
+                          </Button>
+                        )}
+                        {canRetry(j) && (
+                          <Button onClick={() => void retry(j.id)} disabled={retrying === j.id}>
+                            {retrying === j.id && <Equalizer size="sm" />} Retry
+                          </Button>
+                        )}
+                        {isDone(j) && (
+                          <Button variant="ghost" onClick={() => void dismiss(j.id)} disabled={retrying === j.id}>
+                            Dismiss
+                          </Button>
+                        )}
+                      </span>
+                    </Ledger.Row>
+                  ))}
+                </Ledger>
+              )}
+            </>
+          );
+        })()}
       </section>
     </div>
   );

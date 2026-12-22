@@ -128,6 +128,58 @@ export async function stopJob(deps: Pick<PipelineDeps, 'store' | 'now'>, jobId: 
   return job;
 }
 
+const DISMISSABLE_STATUSES: ReadonlyArray<LookupJob['status']> = ['confirmed', 'failed', 'no_data'];
+
+// Hide a finished canonical lookup (confirmed, failed, or no_data) from the active Lineup Lookups queue
+// without deleting its row or audit log.
+export async function dismissJob(deps: Pick<PipelineDeps, 'store' | 'now'>, jobId: string): Promise<LookupJob | null> {
+  const job = await deps.store.getJob(jobId);
+  if (!job) return null;
+  if (job.kind !== 'lineup' || job.eventId) throw new InputError('Only canonical lineup lookups can be dismissed here.');
+  if (job.status === 'dismissed') return job;
+  if (!DISMISSABLE_STATUSES.includes(job.status)) {
+    throw new InputError('Only a finished lookup (saved, failed, or no lineup found) can be dismissed.');
+  }
+  const previous = job.status;
+  const now = deps.now();
+  job.status = 'dismissed';
+  job.waitingReason = undefined;
+  job.nextAttemptAt = undefined;
+  job.updatedAt = now.toISOString();
+  log(job, `Dismissed by the owner (was: ${previous}).`, now);
+  await deps.store.updateJob(job);
+  return job;
+}
+
+// Bulk-dismiss finished canonical lineup lookups (confirmed, failed, or no_data).
+// When ids are provided, only those matching jobs are dismissed; otherwise all visible finished canonical jobs.
+export async function dismissDoneCanonicalJobs(
+  deps: Pick<PipelineDeps, 'store' | 'now'>,
+  ids?: string[],
+): Promise<{ dismissed: number; ids: string[] }> {
+  const allowed = ids?.length ? new Set(ids) : null;
+  const jobs = await deps.store.listCanonicalJobs(200);
+  const dismissedIds: string[] = [];
+  for (const j of jobs) {
+    if (allowed && !allowed.has(j.id)) continue;
+    if (j.kind !== 'lineup' || j.eventId) continue;
+    if (!DISMISSABLE_STATUSES.includes(j.status)) continue;
+    // Load the full job so updateJob never clears columns omitted by listCanonicalJobs (e.g. candidate).
+    const full = await deps.store.getJob(j.id);
+    if (!full || full.kind !== 'lineup' || full.eventId || !DISMISSABLE_STATUSES.includes(full.status)) continue;
+    const previous = full.status;
+    const now = deps.now();
+    full.status = 'dismissed';
+    full.waitingReason = undefined;
+    full.nextAttemptAt = undefined;
+    full.updatedAt = now.toISOString();
+    log(full, `Dismissed by the owner (was: ${previous}).`, now);
+    await deps.store.updateJob(full);
+    dismissedIds.push(full.id);
+  }
+  return { dismissed: dismissedIds.length, ids: dismissedIds };
+}
+
 export function candidateFromEdition(edition: Edition): CandidateLineup {
   return {
     editionKey: edition.key,

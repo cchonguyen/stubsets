@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { createLookup, enqueueArtistResolution, InputError, PipelineDeps, requeueFailedResolveArtists, stopJob } from './pipeline';
+import { createLookup, dismissDoneCanonicalJobs, dismissJob, enqueueArtistResolution, InputError, PipelineDeps, requeueFailedResolveArtists, stopJob } from './pipeline';
 import { confirmLookup, confirmLookupForMember, ConfirmRequest } from './learning';
 import { currentMember } from '../auth/requestScope';
 import { isOwner } from '../entities/canonicalManage';
@@ -256,15 +256,27 @@ export function lineupRouter(deps: PipelineDeps, runner: JobRunner): Router {
     }
   });
 
-  // The owner's canonical ingest queue: recent jobs with no saved event, newest first.
+  // The owner's canonical ingest queue: recent lineup jobs with no saved event (excluding dismissed), newest first.
   // Owner only; members never see the archive.
   router.get('/manage/canonical/lookups', async (_req, res) => {
     if (!isOwner(currentMember())) return res.status(403).json({ error: 'Only the owner can do this.' });
     try {
-      const jobs = await deps.store.listCanonicalJobs(30);
+      const jobs = await deps.store.listCanonicalJobs(50);
       res.json({ jobs: jobs.map(safeJob) });
     } catch (err) {
       fail(res, err);
+    }
+  });
+
+  // Bulk-dismiss finished canonical lineup lookups (confirmed, failed, or no_data). Owner only.
+  router.post('/manage/canonical/lookups/dismiss-done', async (req, res) => {
+    if (!isOwner(currentMember())) return res.status(403).json({ error: 'Only the owner can do this.' });
+    try {
+      const rawIds = req.body?.ids;
+      const ids = Array.isArray(rawIds) ? rawIds.filter((x): x is string => typeof x === 'string') : undefined;
+      res.json(await dismissDoneCanonicalJobs(deps, ids));
+    } catch (err) {
+      fail(res, err, 400);
     }
   });
 
@@ -389,6 +401,18 @@ export function lineupRouter(deps: PipelineDeps, runner: JobRunner): Router {
     if (!isOwner(currentMember())) return res.status(403).json({ error: 'Only the owner can do this.' });
     try {
       const job = await stopJob(deps, req.params.id);
+      if (!job) return res.status(404).json({ error: 'Lookup not found.' });
+      res.json({ job: safeJob(job) });
+    } catch (err) {
+      fail(res, err, 400);
+    }
+  });
+
+  // Dismiss a finished canonical lookup from the Lineup Lookups queue without deleting history. Owner only.
+  router.post('/lookups/:id/dismiss', async (req, res) => {
+    if (!isOwner(currentMember())) return res.status(403).json({ error: 'Only the owner can do this.' });
+    try {
+      const job = await dismissJob(deps, req.params.id);
       if (!job) return res.status(404).json({ error: 'Lookup not found.' });
       res.json({ job: safeJob(job) });
     } catch (err) {
