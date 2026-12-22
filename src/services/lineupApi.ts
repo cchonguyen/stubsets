@@ -1099,8 +1099,10 @@ export const canonicalApi = {
   nameMatches: () => request<{ matches: Array<{ editionId: string; editionName: string; artistKey: string; artistName: string }> }>('/api/manage/canonical/name-matches'),
   addLineupAct: (editionId: string, artistKey: string) =>
     request<{ ok: boolean; changeId: string | null }>(`/api/manage/canonical/editions/${encodeURIComponent(editionId)}/lineup`, post({ artistKey })),
-  // The ingest queue: jobs with no saved event, newest first.
+  // The ingest queue: canonical lineup jobs with no saved event (excluding dismissed), newest first.
   lookups: () => request<{ jobs: LookupJob[] }>('/api/manage/canonical/lookups').then((r) => r.jobs),
+  dismissDoneLookups: (ids?: string[]) =>
+    request<{ dismissed: number; ids: string[] }>('/api/manage/canonical/lookups/dismiss-done', post(ids ? { ids } : {})),
   // page is optional: without it the request is the same as before (first 200 rows, recent order).
   editions: (
     query: string,
@@ -1333,6 +1335,7 @@ export const lineupApi = {
   finderReadout: () => request<{ days: number; finders: FinderReadoutRow[] }>('/api/lineup/finder-readout'),
   retry: (id: string) => request<{ job: LookupJob }>(`/api/lookups/${id}/run`, post()).then((r) => r.job),
   stop: (id: string) => request<{ job: LookupJob }>(`/api/lookups/${id}/stop`, post()).then((r) => r.job),
+  dismiss: (id: string) => request<{ job: LookupJob }>(`/api/lookups/${id}/dismiss`, post()).then((r) => r.job),
   job: (id: string) => request<{ job: LookupJob }>(`/api/lookups/${id}`).then((r) => r.job),
   confirm: (id: string, body: ConfirmRequest) =>
     request<{ edition: Edition; event: LoggedEvent | null }>(`/api/lookups/${id}/confirm`, post(body)),

@@ -139,7 +139,8 @@ export type JobStatus =
   | 'needs_review'
   | 'no_data'
   | 'confirmed'
-  | 'failed';
+  | 'failed'
+  | 'dismissed';
 
 export type JobStage = 'collect' | 'extract' | 'discover' | 'merge' | 'done';
 

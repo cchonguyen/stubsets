@@ -295,7 +295,7 @@ export class FileLineupStore implements LineupStore {
   }
 
   async listCanonicalJobs(limit: number) {
-    const jobs = Object.values((await this.load()).jobs).filter((j) => j.kind === 'lineup' && !j.eventId);
+    const jobs = Object.values((await this.load()).jobs).filter((j) => j.kind === 'lineup' && !j.eventId && j.status !== 'dismissed');
     return clone(jobs.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit));
   }
 

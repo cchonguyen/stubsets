@@ -314,7 +314,13 @@ export class SupabaseLineupStore implements LineupStore {
 
   async listCanonicalJobs(limit: number) {
     const data = this.check(
-      await this.mine(this.own('lookup_jobs').select(SupabaseLineupStore.JOB_NO_CANDIDATE_COLUMNS).is('event_id', null))
+      await this.mine(
+        this.own('lookup_jobs')
+          .select(SupabaseLineupStore.JOB_NO_CANDIDATE_COLUMNS)
+          .eq('kind', 'lineup')
+          .is('event_id', null)
+          .neq('status', 'dismissed'),
+      )
         .order('created_at', { ascending: false })
         .limit(limit),
       'listCanonicalJobs',
