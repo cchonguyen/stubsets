@@ -2633,6 +2633,24 @@ export class FileLineupStore implements LineupStore {
     return clone(v);
   }
 
+  async listEditionsByVenueIds(venueIds: string[]) {
+    const state = await this.load();
+    const want = new Set(venueIds.filter(Boolean));
+    if (!want.size) return [];
+    return Object.values(state.editions)
+      .filter((e) => e.venueId && want.has(e.venueId))
+      .sort((a, b) => (b.startDate ?? `${b.year}`).localeCompare(a.startDate ?? `${a.year}`))
+      .map((e) => ({
+        id: e.id,
+        name: e.name,
+        year: e.year,
+        ...(e.startDate ? { startDate: e.startDate } : {}),
+        venueId: e.venueId!,
+        ...(e.status ? { status: e.status } : {}),
+        ...(e.cancelled ? { cancelled: true } : {}),
+      }));
+  }
+
   async addVenueAlias(venueId: string, aliasNormalized: string, source?: string, externalId?: string) {
     const state = await this.load();
     if (!state.venues?.[venueId]) throw new Error(`addVenueAlias: venue ${venueId} not found`);

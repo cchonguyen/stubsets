@@ -675,6 +675,8 @@ export interface LineupStore {
   getVenueFormatMap?(ids: string[]): Promise<Map<string, VenueFormatInfo>>;
   // Owner-only update of a shared venue's defaultFormat and/or setting (0086).
   updateVenueFormat?(venueId: string, patch: { defaultFormat?: string | null; setting?: CanonicalVenue['setting'] | null }): Promise<CanonicalVenue | null>;
+  // Slim list of canonical editions tied to one or more canonical_venues (Manage > Venues).
+  listEditionsByVenueIds?(venueIds: string[]): Promise<Array<{ id: string; name: string; year: number; startDate?: string; venueId: string; status?: EditionHeader['status']; cancelled?: boolean }>>;
   // Idempotent on (alias, venue). A source's external ID already held by another venue throws ExternalIdConflictError.
   addVenueAlias(venueId: string, aliasNormalized: string, source?: string, externalId?: string): Promise<void>;
   findEditionByExternalId(source: string, externalId: string): Promise<Edition | null>;

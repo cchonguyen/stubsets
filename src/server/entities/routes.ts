@@ -1056,7 +1056,8 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
       const name = typeof req.query.name === 'string' ? req.query.name.trim() : '';
       if (!name) return res.status(400).json({ error: 'name is required.' });
       const venues = await store.listVenuesByAlias(normalizeName(name));
-      res.json({ venues });
+      const editions = venues.length && store.listEditionsByVenueIds ? await store.listEditionsByVenueIds(venues.map((v) => v.id)) : [];
+      res.json({ venues, editions });
     } catch (err) {
       logServerError('entitiesRouter', err);
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });

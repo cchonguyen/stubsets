@@ -13,3 +13,4 @@ Approved by Charlie 2026-12-22 via `/grill-me`. Spec: [docs/specs/format-and-bad
 - **79.2:** Add `supabase/migrations/0086_venue_format_setting.sql` (`default_format`, `setting` on `canonical_venues`) and wire slim read/write support in `LineupStore`, `SupabaseLineupStore`, and `FileLineupStore` (with tests).
 - **79.3:** Wire live read-time inheritance (`edition.format ?? venue.defaultFormat` and `settingOf(effectiveFormat, venue.setting)`) into event list/detail APIs, `EventDetail` ("From venue" label), Table/Map filters, and Share page (with tests).
 - **79.4:** Add Setting and Default Format pickers on shared venues in Manage > Venues and a one-time preview/apply seed tool in Manage > Tools to migrate existing Manage venue labels (`Outdoor`/`Indoor`/venue types) onto `canonical_venues` and clean up duplicate `Indoor`/`Outdoor` Manage labels.
+- **79.6:** Show shared canonical editions on Manage > Venues (owner-only, slim `listEditionsByVenueIds` query).
