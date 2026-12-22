@@ -179,18 +179,36 @@ const Picker: React.FC<{
   placeholder: string;
   label: string;
   onPick: (e: Entity) => void;
-}> = ({ options, placeholder, label, onPick }) => {
+  onCreate?: (query: string) => void;
+}> = ({ options, placeholder, label, onPick, onCreate }) => {
   const [q, setQ] = useState('');
   const key = norm(q);
   const shown = key ? options.filter((o) => norm(entityLabel(o)).includes(key)).slice(0, 8) : [];
+  const exact = key ? options.some((o) => norm(entityLabel(o)) === key) : false;
+  const trimmed = q.trim();
+  const canCreate = Boolean(onCreate && key && !exact);
   return (
     <div className="space-y-1">
-      <input className={control} value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} aria-label={label} />
-      {shown.length > 0 && (
+      <input
+        className={control}
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && canCreate && shown.length === 0) {
+            e.preventDefault();
+            setQ('');
+            onCreate!(trimmed);
+          }
+        }}
+        placeholder={placeholder}
+        aria-label={label}
+      />
+      {(shown.length > 0 || canCreate) && (
         <ul className="rounded-card border border-line bg-surface-1">
           {shown.map((o) => (
             <li key={o.id}>
               <button
+                type="button"
                 onClick={() => {
                   setQ('');
                   onPick(o);
@@ -201,6 +219,20 @@ const Picker: React.FC<{
               </button>
             </li>
           ))}
+          {canCreate && (
+            <li>
+              <button
+                type="button"
+                onClick={() => {
+                  setQ('');
+                  onCreate!(trimmed);
+                }}
+                className="flex min-h-11 w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-sm text-accent hover:bg-surface-2 sm:min-h-9"
+              >
+                <Plus className="h-3.5 w-3.5 shrink-0" /> Add “{trimmed}”
+              </button>
+            </li>
+          )}
         </ul>
       )}
     </div>
@@ -279,6 +311,17 @@ export const ManageEntry: React.FC<ManageEntryProps> = ({
     });
   const link = (to: Entity, role: LinkRole, add: boolean) =>
     run(`link:${to.id}`, () => (add ? entitiesApi.link(entity.id, to.id, role) : entitiesApi.unlink(entity.id, to.id, role)));
+  const createAndLinkPlace = (raw: string) =>
+    run('link:new-place', async () => {
+      try {
+        const { entity: created } = await entitiesApi.createPlace(raw);
+        return await entitiesApi.link(entity.id, created.id, 'in');
+      } catch (err) {
+        const existingId = (err as { conflict?: { id?: string } }).conflict?.id;
+        if (existingId) return await entitiesApi.link(entity.id, existingId, 'in');
+        throw err;
+      }
+    });
 
   const place = entity.kind === 'venue' ? data.links.find((l) => l.fromId === entity.id && l.role === 'in') : undefined;
   const hosts = data.links.filter((l) => l.fromId === entity.id && l.role === 'hosted_by').map((l) => byId.get(l.toId)!).filter(Boolean);
@@ -482,7 +525,13 @@ export const ManageEntry: React.FC<ManageEntryProps> = ({
           ) : (
             <p className="text-xs text-text-muted">Not set.</p>
           )}
-          <Picker options={live('place')} placeholder={place ? 'Move to another place…' : 'Find the city…'} label="Pick a place" onPick={(p) => void link(p, 'in', true)} />
+          <Picker
+            options={live('place')}
+            placeholder={place ? 'Move to another place…' : 'Find or add a city…'}
+            label="Pick a place"
+            onPick={(p) => void link(p, 'in', true)}
+            onCreate={(raw) => void createAndLinkPlace(raw)}
+          />
         </div>
       )}
 

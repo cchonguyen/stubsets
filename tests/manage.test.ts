@@ -286,6 +286,22 @@ test('organizations are added by hand and host series', async () => {
   await rejects(() => undoEntry(store, created.id), 400);
 });
 
+test('places can be added by hand and linked to a venue', async () => {
+  const store = await setup([event('a', { venue: 'Downsview Park' })]);
+  const { entity, entry } = await createEntity(store, 'place', 'Toronto, Ontario, CA');
+  assert.equal(entity.name, 'Toronto');
+  assert.deepEqual(entity.attrs, { city: 'Toronto', region: 'ON', country: 'Canada' });
+  assert.equal(entry.summary, 'Added place "Toronto, ON, Canada"');
+  // Normalized duplicate is rejected with the existing place ID.
+  await rejects(() => createEntity(store, 'place', 'Toronto, ON, Canada'), 409, entity.id);
+  const venue = id('venue', 'downsview park');
+  await addLink(store, venue, entity.id, 'in');
+  const updated = await get(store, 'a');
+  assert.equal(updated.city, 'Toronto');
+  assert.equal(updated.region, 'ON');
+  assert.equal(updated.country, 'Canada');
+});
+
 test('a venue is in one place: linking a second moves it', async () => {
   const store = await setup([event('a', { venue: 'Shrine', city: 'Los Angeles' }), event('b', { city: 'Pasadena' })]);
   const venue = id('venue', 'shrine');

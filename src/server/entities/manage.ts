@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { normalizeName } from '../lineup/text';
 import { LineupStore } from '../lineup/store/types';
 import { LoggedEvent, SeenAct } from '../events/types';
-import { splitEventCity } from '../events/regions';
+import { normalizeCountryDisplay, regionCode, regionCountry, splitEventCity } from '../events/regions';
 import { withB2b } from '../events/seen';
-import { EntityIndex, linkEvent } from './link';
+import { EntityIndex, entityIdFor, linkEvent, placeOf } from './link';
 import { ALLOWED_LINKS, Entity, EntityAlias, EntityKind, EntityLink, HistoryEntry, LinkRole } from './types';
 import { venuePlaceSplit, withVenuePlace } from './venuePlace';
 import { attrFields } from './attrs';
@@ -666,9 +666,28 @@ export async function removeLink(store: LineupStore, fromId: string, toId: strin
   return apply(store, world, planLink(world, fromId, toId, role, false, at), at);
 }
 
-// A record you add by hand: an organization, or a label (with its group,
-// such as Indoor/Outdoor). Every other kind comes from the names on your
-// events.
+const parsePlaceInput = (raw: string): { city: string; region?: string; country?: string } => {
+  const parts = raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const city = parts[0] ?? '';
+  if (parts.length <= 1) return { city };
+  if (parts.length === 2) {
+    const code = regionCode(parts[1]);
+    if (code) return { city, region: code, country: regionCountry(code) };
+    const country = normalizeCountryDisplay(parts[1]);
+    if (country === 'United States' || country === 'Canada' || country === 'United Kingdom') return { city, country };
+    return { city, region: parts[1] };
+  }
+  const region = regionCode(parts[1]) ?? parts[1];
+  const country = normalizeCountryDisplay(parts.slice(2).join(', '));
+  return { city, region, country };
+};
+
+// A record you add by hand: an organization, a label (with its group, such as
+// Indoor/Outdoor), or a place (for linking a venue to a city not yet on an
+// event). Every other kind comes from the names on your events.
 export async function createEntity(
   store: LineupStore,
   kind: unknown,
@@ -676,21 +695,34 @@ export async function createEntity(
   at = now(),
   group?: unknown,
 ): Promise<{ entity: Entity; entry: HistoryEntry }> {
-  if (kind !== 'organization' && kind !== 'label') {
-    throw new ManageError('Only organizations and labels are added here; the rest come from your events.', 400);
+  if (kind !== 'organization' && kind !== 'label' && kind !== 'place') {
+    throw new ManageError('Only organizations, labels and places are added here; the rest come from your events.', 400);
   }
   const display = cleanName(name);
-  const key = normalizeName(display);
   const world = await load(store);
-  const other = holder(world, kind, key);
-  if (other) throw taken(other, kind, other.nameNormalized === key ? '' : ' (as an AKA)');
-  const groupName = typeof group === 'string' ? group.trim().replace(/\s+/g, ' ').slice(0, 60) : '';
-  const attrs = kind === 'label' && groupName ? { group: groupName } : {};
-  const entity: Entity = { id: randomUUID(), kind, name: display, nameNormalized: key, attrs, createdAt: at, updatedAt: at };
+  let entity: Entity;
+  let summaryName = display;
+  if (kind === 'place') {
+    const parsed = placeOf(parsePlaceInput(display));
+    if (!parsed) throw new ManageError('Enter a city.', 400);
+    const other = holder(world, 'place', parsed.key);
+    if (other) throw taken(other, 'place', '');
+    const deterministicId = entityIdFor('place', parsed.key);
+    const id = world.byId.has(deterministicId) ? randomUUID() : deterministicId;
+    summaryName = [parsed.attrs.city, parsed.attrs.region, parsed.attrs.country].filter(Boolean).join(', ');
+    entity = { id, kind: 'place', name: parsed.name, nameNormalized: parsed.key, attrs: parsed.attrs, createdAt: at, updatedAt: at };
+  } else {
+    const key = normalizeName(display);
+    const other = holder(world, kind, key);
+    if (other) throw taken(other, kind, other.nameNormalized === key ? '' : ' (as an AKA)');
+    const groupName = typeof group === 'string' ? group.trim().replace(/\s+/g, ' ').slice(0, 60) : '';
+    const attrs = kind === 'label' && groupName ? { group: groupName } : {};
+    entity = { id: randomUUID(), kind, name: display, nameNormalized: key, attrs, createdAt: at, updatedAt: at };
+  }
   const entry: HistoryEntry = {
     id: randomUUID(),
     operation: 'create',
-    summary: `Added ${kind} "${display}"`,
+    summary: `Added ${kind} "${summaryName}"`,
     sourceEntityId: entity.id,
     entities: { before: [], after: [entity] },
     touched: [entity.id],
