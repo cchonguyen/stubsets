@@ -716,4 +716,72 @@ test('GET /api/canon/venues/suggest selects only name, sets Cache-Control, and i
   assert.ok(manageViewText.includes('patchManageHistory('), 'ManageView must patch local history on single-record edits');
 });
 
+test('guardrail: places-and-venues single-scans event_editions, is cached on client, and placeCleanup passes before header', async () => {
+  const { fake, calls } = recordingDb();
+  fake.seed('canonical_venues', [
+    { id: 'v-1', name: 'The Forum', city: 'Inglewood', region: 'CA', country: 'United States' },
+  ]);
+  fake.seed('event_editions', [
+    {
+      id: 'ed-1',
+      key: 'show/2026',
+      name: 'Show 2026',
+      year: 2026,
+      city: 'Inglewood',
+      region: 'California',
+      country: 'US',
+      venue_id: 'v-1',
+      series_slug: 'my-series',
+      status: 'verified',
+      updated_at: NOW.toISOString(),
+    },
+  ]);
+  fake.seed('members', [{ email: 'owner@test.example', user_id: 'owner-1', role: 'owner', blocked: false }]);
+
+  const store = new SupabaseLineupStore(fake.db as any);
+  const app = express();
+  app.use(express.json());
+  app.use((_req, _res, next) => runAsMember({ userId: 'owner-1', email: 'owner@test.example', role: 'owner' }, store, next));
+  app.use('/api', entitiesRouter({ store, now: () => NOW } as any));
+
+  // 1. GET /api/manage/canonical/places-and-venues scans event_editions at most once and sets Cache-Control.
+  calls.length = 0;
+  const res = await dispatch(app, { url: '/api/manage/canonical/places-and-venues' });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('cache-control'), 'private, max-age=300');
+  const edSelects = calls.filter((c) => c.table === 'event_editions' && c.op === 'select');
+  assert.equal(edSelects.length, 1, `places-and-venues must scan event_editions once, got ${edSelects.length}`);
+
+  // 2. ownerUserId() is shared across forUser() scopes (only 1 members query total).
+  calls.length = 0;
+  const scopedA = store.forUser({ userId: 'u-a', role: 'member' });
+  const scopedB = store.forUser({ userId: 'u-b', role: 'member' });
+  assert.equal(await (scopedA as SupabaseLineupStore).ownerUserId(), 'owner-1');
+  assert.equal(await (scopedB as SupabaseLineupStore).ownerUserId(), 'owner-1');
+  assert.equal(calls.filter((c) => c.table === 'members').length, 1, 'ownerUserId must be cached across forUser scopes');
+
+  // 3. applyPlaceMerge reuses headers (0 per-row getEditionHeader calls, 0 event_series queries for known series_slug).
+  const { applyPlaceMerge } = await import('../src/server/canon/placeCleanup.ts');
+  calls.length = 0;
+  const merged = await applyPlaceMerge(store, { city: 'Inglewood', region: 'CA', country: 'United States' }, { city: 'Los Angeles', region: 'CA', country: 'United States' });
+  assert.equal(merged.updated, 1);
+  assert.equal(calls.filter((c) => c.table === 'event_editions' && c.op === 'select').length, 1, 'applyPlaceMerge must only read event_editions once (listEditionHeaders)');
+  assert.equal(calls.filter((c) => c.table === 'event_series').length, 0, 'applyPlaceMerge must skip event_series lookup for known series_slug');
+
+  // 4. Client cache TTL and narrow invalidation for places-and-venues and non-event entity edits.
+  const { persistentTtlFor, invalidatedPrefixesFor } = await import('../src/services/clientCache.ts');
+  assert.ok(persistentTtlFor('/api/manage/canonical/places-and-venues') >= 15 * 60_000);
+  assert.ok(!invalidatedPrefixesFor('/api/entities/v-1/attrs')?.includes('/api/events'));
+  assert.ok(!invalidatedPrefixesFor('/api/entities/v-1/aliases')?.includes('/api/events'));
+  assert.ok(!invalidatedPrefixesFor('/api/entities')?.includes('/api/events'));
+  assert.deepEqual(invalidatedPrefixesFor('/api/manage/canonical/place-merge'), [
+    '/api/manage/canonical/places-and-venues',
+    '/api/manage/canonical/place-cleanup',
+  ]);
+
+  // 5. Worker wires R2 response cache when PORTRAITS_BUCKET is bound.
+  const workerText = await readFile(path.resolve('worker/index.ts'), 'utf8');
+  assert.ok(workerText.includes('withR2ResponseCache('), 'worker/index.ts must wire withR2ResponseCache for PORTRAITS_BUCKET');
+});
+
 
