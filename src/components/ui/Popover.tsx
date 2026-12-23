@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 // The one look for anchored panels and hover cards (heatmap days, stats bars).
 export const POPOVER_PANEL = 'rounded-card border border-line bg-surface-2 p-3 text-left text-sm text-text shadow-xl shadow-black/30';
@@ -17,11 +17,32 @@ interface Props {
 export function Popover({ content, label, children, className = '', align = 'center', closeOnPick = false }: Props) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
+  const [shiftX, setShiftX] = useState(0);
   const box = useRef<HTMLSpanElement>(null);
+  const panelRef = useRef<HTMLSpanElement>(null);
   // A short delay before a hover closes, so sweeping the pointer from the trigger to the panel does not drop it.
   const closeTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(closeTimer.current), []);
   const fine = typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches;
+
+  // Clamp the open panel horizontally inside its modal frame (or viewport) so helper text never clips off-screen.
+  useLayoutEffect(() => {
+    if (!open || !panelRef.current) {
+      setShiftX(0);
+      return;
+    }
+    const panel = panelRef.current;
+    const rect = panel.getBoundingClientRect();
+    const modal = panel.closest('[aria-modal="true"]');
+    const bounds = modal ? modal.getBoundingClientRect() : { left: 8, right: window.innerWidth - 8 };
+    const pad = 12;
+    const minLeft = Math.max(pad, bounds.left + pad);
+    const maxRight = Math.min(window.innerWidth - pad, bounds.right - pad);
+    let dx = 0;
+    if (rect.right > maxRight) dx = maxRight - rect.right;
+    else if (rect.left < minLeft) dx = minLeft - rect.left;
+    setShiftX(dx);
+  }, [open, align]);
 
   useEffect(() => {
     if (!open) return;
@@ -76,6 +97,7 @@ export function Popover({ content, label, children, className = '', align = 'cen
       </span>
       {open && (
         <span
+          ref={panelRef}
           role="dialog"
           aria-label={label}
           onClick={(e) => {
@@ -84,6 +106,7 @@ export function Popover({ content, label, children, className = '', align = 'cen
               setPinned(false);
             }
           }}
+          style={shiftX ? { marginLeft: `${shiftX}px` } : undefined}
           // The panel's top padding bridges the trigger and the card, so there is no gap where the pointer leaves the box.
           className={`absolute top-full z-30 w-64 pt-1 ${align === 'end' ? 'right-0' : align === 'start' ? 'left-0' : 'left-1/2 -translate-x-1/2'}`}>
           <span className={`pop-in block ${POPOVER_PANEL}`}>{content}</span>

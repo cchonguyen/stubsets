@@ -84,3 +84,63 @@ test('diffEvent keeps notes ciphertext for undo and blanks plaintext notes and c
   const plainRows = diffEvent({ id: 'e1', name: 'Blur' } as unknown as LoggedEvent, plain, isCipher);
   assert.deepEqual([plainRows[0].before, plainRows[0].after], [null, null]);
 });
+
+test('FileStore.listActivityPage paginates, filters by action/field/event, and sorts asc/desc', async () => {
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const { FileLineupStore } = await import('../src/server/lineup/store/fileStore.ts');
+
+  const dir = mkdtempSync(join(tmpdir(), 'activity-page-'));
+  try {
+    const store = new FileLineupStore(join(dir, 'store.json'));
+    const mk = (id: string, name: string, venue?: string): LoggedEvent => ({
+      id,
+      input: name,
+      name,
+      venue,
+      sources: {},
+      details: { status: 'resolved', candidates: [], notes: [] },
+      seen: [],
+      daysAttended: [],
+      companions: [],
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    });
+
+    await store.putEvent(mk('e1', 'Dreamstate', 'Queen Mary'));
+    await store.putEvent(mk('e2', 'VELD', 'Downsview'));
+    await store.putEvent(mk('e1', 'Dreamstate', 'NOS Events Center'));
+    await store.deleteEvent('e2');
+
+    // Total entries: create e1, create e2, update e1.venue, delete e2 = 4
+    const p1 = await store.listActivityPage({ limit: 2, offset: 0, sort: 'desc' });
+    assert.equal(p1.total, 4);
+    assert.equal(p1.hasMore, true);
+    assert.equal(p1.activity.length, 2);
+    assert.equal(p1.activity[0].action, 'delete');
+
+    const p2 = await store.listActivityPage({ limit: 2, offset: 2, sort: 'desc' });
+    assert.equal(p2.total, 4);
+    assert.equal(p2.hasMore, false);
+    assert.equal(p2.activity.length, 2);
+
+    // Ascending order puts oldest create first
+    const asc = await store.listActivityPage({ limit: 10, offset: 0, sort: 'asc' });
+    assert.equal(asc.activity[0].action, 'create');
+    assert.equal(asc.activity[0].eventId, 'e1');
+
+    // Filter by action
+    const updates = await store.listActivityPage({ limit: 10, action: 'update' });
+    assert.equal(updates.total, 1);
+    assert.equal(updates.activity[0].field, 'venue');
+
+    // Filter by fieldQuery or eventIds
+    const byField = await store.listActivityPage({ limit: 10, fieldQuery: 'ven' });
+    assert.equal(byField.total, 1);
+    const byEvent = await store.listActivityPage({ limit: 10, eventIds: ['e2'] });
+    assert.equal(byEvent.total, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

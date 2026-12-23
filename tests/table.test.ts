@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { LoggedEvent } from '../src/server/events/types.ts';
 import {
   actsInOrder,
+  applyWherePatch,
   EMPTY_FILTERS,
   filterEvents,
   filterOptions,
@@ -14,6 +15,7 @@ import {
   tableDate,
   TableFilters,
   todayLineIndex,
+  whereOptions,
 } from '../src/services/table.ts';
 
 const ev = (id: string, patch: Partial<LoggedEvent>): LoggedEvent => ({
@@ -277,4 +279,40 @@ test("the table hides events you didn't go to until you ask for everything", () 
   assert.equal(filtersToQuery({ ...EMPTY_FILTERS, went: 'all' }), 'went=all');
   assert.equal(filtersFromQuery('went=all').went, 'all');
   assert.equal(filtersFromQuery('').went, 'any');
+});
+
+test('whereOptions cascades Country -> State -> City -> Venue and applyWherePatch clears incompatible children', () => {
+  const list = [
+    ev('a', { country: 'US', region: 'CA', city: 'Los Angeles', venue: 'LA Coliseum' }),
+    ev('b', { country: 'US', region: 'NV', city: 'Las Vegas', venue: 'MGM Grand' }),
+    ev('c', { country: 'CA', region: 'ON', city: 'Toronto', venue: 'Downsview Park' }),
+  ];
+
+  // Unselected parents leave all children available (bottom-up freedom)
+  const all = whereOptions(list, { country: '', region: '', city: '' });
+  assert.equal(all.countries.length, 2);
+  assert.equal(all.regions.length, 3);
+  assert.equal(all.cities.length, 3);
+  assert.equal(all.venues.length, 3);
+
+  // Picking country narrows states, cities, venues
+  const inUs = whereOptions(list, { country: 'US', region: '', city: '' });
+  assert.deepEqual(inUs.regions.sort(), ['CA', 'NV']);
+  assert.deepEqual(inUs.venues.sort(), ['LA Coliseum', 'MGM Grand']);
+
+  // Changing parent clears incompatible child selections
+  const switched = applyWherePatch(
+    list,
+    { country: 'US', region: 'CA', city: 'Los Angeles, CA', venue: 'LA Coliseum' },
+    { region: 'NV' },
+  );
+  assert.deepEqual(switched, { country: 'US', region: 'NV', city: '', venue: '' });
+
+  // Keeping a compatible child preserves it
+  const kept = applyWherePatch(
+    list,
+    { country: '', region: 'CA', city: 'Los Angeles, CA', venue: 'LA Coliseum' },
+    { country: 'US' },
+  );
+  assert.deepEqual(kept, { country: 'US', region: 'CA', city: 'Los Angeles, CA', venue: 'LA Coliseum' });
 });

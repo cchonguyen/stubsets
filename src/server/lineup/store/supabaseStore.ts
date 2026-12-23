@@ -1502,6 +1502,47 @@ export class SupabaseLineupStore implements LineupStore {
     }));
   }
 
+  async listActivityPage(query: import('./types').ActivityPageQuery): Promise<import('./types').ActivityPageResult> {
+    const offset = Math.max(0, query.offset ?? 0);
+    const limit = Math.min(Math.max(query.limit || 25, 1), 200);
+    const asc = query.sort === 'asc';
+    let q = this.mine(
+      this.own('activity_log').select('id,event_id,action,field,before_value,after_value,sensitive,created_at', { count: 'exact' }),
+    );
+    if (query.action) q = q.eq('action', query.action);
+    if (query.eventId) q = q.eq('event_id', query.eventId);
+    const fq = query.fieldQuery?.trim();
+    const ids = (query.eventIds ?? []).filter(Boolean);
+    if (fq || ids.length > 0) {
+      const clauses: string[] = [];
+      if (fq) {
+        const safe = fq.replace(/[,()]/g, '');
+        if (safe) clauses.push(`field.ilike.%${safe}%`);
+      }
+      if (ids.length > 0) {
+        clauses.push(`event_id.in.(${ids.map((id) => `"${id.replace(/"/g, '')}"`).join(',')})`);
+      }
+      if (clauses.length > 0) q = q.or(clauses.join(','));
+    }
+    const res = await q.order('created_at', { ascending: asc }).range(offset, offset + limit - 1);
+    const rows = this.check(res, 'listActivityPage') ?? [];
+    const total = typeof res.count === 'number' ? res.count : offset + rows.length;
+    return {
+      activity: rows.map((r: any) => ({
+        id: r.id,
+        eventId: r.event_id ?? null,
+        action: r.action,
+        field: r.field ?? null,
+        before: r.before_value ?? null,
+        after: r.after_value ?? null,
+        sensitive: Boolean(r.sensitive),
+        at: r.created_at,
+      })),
+      total,
+      hasMore: offset + rows.length < total,
+    };
+  }
+
   // Erases Log rows older than the cutoff. Run by the nightly job; a member's scope never erases the Log.
   async purgeActivity(olderThan: string) {
     if (this.scope) return 0;

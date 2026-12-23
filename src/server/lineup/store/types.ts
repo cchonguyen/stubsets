@@ -370,6 +370,22 @@ export interface JobSummaryRow {
   actCount: number;
 }
 
+export interface ActivityPageQuery {
+  limit: number;
+  offset?: number;
+  action?: import('../../events/activityLog').ActivityAction;
+  eventId?: string;
+  eventIds?: string[];
+  fieldQuery?: string;
+  sort?: 'desc' | 'asc';
+}
+
+export interface ActivityPageResult {
+  activity: ActivityEntry[];
+  total: number;
+  hasMore: boolean;
+}
+
 export interface LineupStore {
   readonly kind: 'file' | 'supabase';
 
@@ -502,6 +518,7 @@ export interface LineupStore {
   emptyTrash(): Promise<number>;
   purgeActivity(olderThan: string): Promise<number>;
   listActivity(limit: number): Promise<ActivityEntry[]>;
+  listActivityPage(query: ActivityPageQuery): Promise<ActivityPageResult>;
 
   // Ticket emails waiting for your review (stage 1 from email).
   listImports(): Promise<EmailImport[]>;

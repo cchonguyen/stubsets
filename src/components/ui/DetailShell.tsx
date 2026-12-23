@@ -17,9 +17,11 @@ interface Props {
   rows: DetailRow[]; // The list the open event came from, in the order it shows.
   openId: string;
   closeDisabled?: boolean; // True while a step on top (the lineup review) must answer Escape and taps instead.
-  status?: ReactNode; // Left of the header: whether edits are saved.
+  status?: ReactNode; // Left of the header: Fill Gaps toggle and whether edits are saved.
+  headerRight?: ReactNode; // Right of the header, before Close: e.g. the 5-star rating widget.
   hero?: ReactNode; // Edge to edge above the padded content: the poster.
   onGo: (id: string) => void;
+  onNextWithGaps?: () => void; // Fired when moving via "Next with gaps" (button or 'n' key).
   onClose: () => void;
   children: ReactNode;
 }
@@ -57,13 +59,13 @@ const topModal = (): Element | null => {
 
 // The event detail as one surface over the page: a split view with the list (desktop), a slide-over (small
 // laptops and tablets) or a bottom sheet (phones). Moves between events in place, with keys and header buttons.
-export function DetailShell({ title, rows, openId, closeDisabled = false, status, hero, onGo, onClose, children }: Props) {
+export function DetailShell({ title, rows, openId, closeDisabled = false, status, headerRight, hero, onGo, onNextWithGaps, onClose, children }: Props) {
   const mode = useMode();
   const panel = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const listEl = useRef<HTMLDivElement>(null);
-  const latest = useRef({ onGo, onClose, closeDisabled, rows, openId });
-  latest.current = { onGo, onClose, closeDisabled, rows, openId };
+  const latest = useRef({ onGo, onNextWithGaps, onClose, closeDisabled, rows, openId });
+  latest.current = { onGo, onNextWithGaps, onClose, closeDisabled, rows, openId };
 
   const ids = rows.map((r) => r.id);
   const { prev, next } = neighbours(ids, openId);
@@ -103,8 +105,12 @@ export function DetailShell({ title, rows, openId, closeDisabled = false, status
       const gapNext = nextWithGap(ordered, open, (id) => (list.find((r) => r.id === id)?.gaps ?? 0) > 0);
       if (e.key === 'j' || e.key === 'J' || (arrows && e.key === 'ArrowDown')) go(before.next);
       else if (e.key === 'k' || e.key === 'K' || (arrows && e.key === 'ArrowUp')) go(before.prev);
-      else if (e.key === 'n' || e.key === 'N') go(gapNext);
-      else return;
+      else if (e.key === 'n' || e.key === 'N') {
+        if (gapNext) {
+          latest.current.onNextWithGaps?.();
+          go(gapNext);
+        }
+      } else return;
       e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
@@ -186,15 +192,34 @@ export function DetailShell({ title, rows, openId, closeDisabled = false, status
   const navButton = `inline-flex h-11 items-center gap-0.5 rounded-control px-2.5 text-xs text-text hover:text-accent sm:h-9 ${bordered}`;
   const place = ids.indexOf(openId);
 
+  const goNextGap = () => {
+    if (!nextGap) return;
+    onNextWithGaps?.();
+    onGo(nextGap);
+  };
+
   const body = (
     <>
       {mode === 'split' ? (
         <nav aria-label="Events" className="flex w-[240px] shrink-0 flex-col border-r border-line-strong bg-surface-1 min-[1440px]:w-[280px]">
-          <div className="flex items-center justify-between gap-2 border-b border-line py-1.5 pl-4 pr-2">
-            <p className="font-mono text-xs font-medium tabular-nums text-text-muted">
-              {rows.length} {rows.length === 1 ? 'event' : 'events'}
-            </p>
-            <IconButton icon={Maximize2} label="Back to the full list" onClick={close} disabled={closeDisabled} className={bordered} />
+          <div className="space-y-1.5 border-b border-line px-3 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-mono text-[11px] font-medium tabular-nums text-text-muted">
+                {place >= 0 && rows.length > 1
+                  ? `${place + 1} of ${rows.length} in your sort`
+                  : `${rows.length} ${rows.length === 1 ? 'event' : 'events'}`}
+              </p>
+              <IconButton icon={Maximize2} label="Back to the full list" onClick={close} disabled={closeDisabled} className={bordered} />
+            </div>
+            {rows.length > 1 && (
+              <div className="flex items-center gap-1">
+                <IconButton icon={ChevronUp} label="Previous event" disabled={!prev} onClick={() => prev && onGo(prev)} className={bordered} />
+                <IconButton icon={ChevronDown} label="Next event" disabled={!next} onClick={() => next && onGo(next)} className={bordered} />
+                <button type="button" disabled={!nextGap} onClick={goNextGap} className={`${navButton} flex-1 justify-center`}>
+                  Next with gaps <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
           </div>
           <div ref={listEl} className="min-h-0 flex-1 overflow-y-auto">
             {rows.map((r) => {
@@ -261,18 +286,23 @@ export function DetailShell({ title, rows, openId, closeDisabled = false, status
           </div>
         )}
         <header className="border-b border-line-strong bg-surface-1 px-3 py-1.5 sm:px-4">
-          <div className="flex w-full items-center gap-1.5">
+          <div className="flex w-full items-center gap-2">
             <div className="min-w-0 flex-1">{status}</div>
-            {place >= 0 && rows.length > 1 && (
-              <p className="mr-1 hidden font-mono text-[11px] tabular-nums text-text-muted sm:block">
-                {place + 1} of {rows.length} in your sort
-              </p>
+            {headerRight && <div className="flex shrink-0 items-center">{headerRight}</div>}
+            {mode !== 'split' && (
+              <>
+                {place >= 0 && rows.length > 1 && (
+                  <p className="mr-1 hidden font-mono text-[11px] tabular-nums text-text-muted sm:block">
+                    {place + 1} of {rows.length}
+                  </p>
+                )}
+                <IconButton icon={ChevronUp} label="Previous event" disabled={!prev} onClick={() => prev && onGo(prev)} className={bordered} />
+                <IconButton icon={ChevronDown} label="Next event" disabled={!next} onClick={() => next && onGo(next)} className={bordered} />
+                <button type="button" disabled={!nextGap} onClick={goNextGap} className={navButton}>
+                  Next with gaps <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </>
             )}
-            <IconButton icon={ChevronUp} label="Previous event" disabled={!prev} onClick={() => prev && onGo(prev)} className={bordered} />
-            <IconButton icon={ChevronDown} label="Next event" disabled={!next} onClick={() => next && onGo(next)} className={bordered} />
-            <button type="button" disabled={!nextGap} onClick={() => nextGap && onGo(nextGap)} className={navButton}>
-              Next with gaps <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
             <IconButton icon={X} label="Close" onClick={close} disabled={closeDisabled} className={bordered} />
           </div>
         </header>

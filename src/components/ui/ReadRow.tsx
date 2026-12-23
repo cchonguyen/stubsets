@@ -122,7 +122,7 @@ export function ReadRow({
 
   const valueText = (
     <span
-      className={`block min-w-0 break-words text-sm ${mono ? 'tabular-nums sm:font-mono' : ''} ${hasValue ? 'text-text' : 'text-text-faint'}`}
+      className={`block min-w-0 break-words text-sm ${mono ? 'tabular-nums sm:font-mono' : ''} ${hasValue ? 'text-text' : 'text-text-faint opacity-50'}`}
     >
       {hasValue ? value : emptyText}
     </span>

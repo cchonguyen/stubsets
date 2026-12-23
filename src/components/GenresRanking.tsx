@@ -17,6 +17,7 @@ import { genreKey } from '../server/events/genreVocabulary';
 import { isModifiedClick } from '../services/manageNav';
 import { GenreTree } from './GenreTree';
 import { useIsOwner } from './MeContext';
+import { MenuButton } from './ui/MenuButton';
 import { Segmented } from './ui/Segmented';
 import { Switch } from './ui/Switch';
 
@@ -384,23 +385,20 @@ export const GenresRanking: React.FC<GenresRankingProps> = ({
                 ]}
               />
               {years.length > 0 && (
-                <select
-                  aria-label="Pick a year"
+                <MenuButton
+                  label="Pick a year"
                   value={pickedOtherYear}
-                  onChange={(e) => {
-                    if (!e.target.value) return;
+                  onChange={(v) => {
+                    if (!v) return;
                     resetOpen();
-                    setPeriod(Number(e.target.value));
+                    setPeriod(Number(v));
                   }}
-                  className="min-h-11 rounded-control border border-line-strong bg-surface-1 px-2.5 text-xs text-text focus:border-accent focus:outline-none sm:min-h-9"
-                >
-                  <option value="">Pick a year</option>
-                  {years.map((y) => (
-                    <option key={y} value={String(y)}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: '', label: 'Pick a year' },
+                    ...years.map((y) => ({ value: String(y), label: String(y) })),
+                  ]}
+                  className="[&>button]:border-line-strong [&>button]:px-2.5 [&>button]:text-xs"
+                />
               )}
             </>
           )}

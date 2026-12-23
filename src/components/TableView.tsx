@@ -3,15 +3,25 @@ import { BulkFormat } from './BulkFormat';
 import {
   ArrowDown,
   ArrowUp,
+  Building2,
+  Calendar,
   CircleCheck,
+  Clock,
+  DollarSign,
   Download,
+  Eye,
   FileUp,
   Heart,
   Layers,
   Mail,
   MapPin,
+  Mic,
+  Music,
   Sparkles,
+  Star,
+  Tent,
   TriangleAlert,
+  Users,
   X,
 } from 'lucide-react';
 import type { LineupFacts, LineupSummary, LoggedEvent } from '../services/lineupApi';
@@ -22,15 +32,17 @@ import { artistsOf, eventYear, formatOf, isGuessedFormat, kindLabel, whenLabel }
 import { exportCsv } from './DataActions';
 import { useToast } from './ui/Toast';
 import { BackToTop } from './ui/BackToTop';
-import { MenuButton } from './ui/MenuButton';
+import { MenuButton, type MenuOption } from './ui/MenuButton';
 import { Ledger, type LedgerEdge } from './ui/Ledger';
-import { KindPill, type EventKind } from './ui/KindPill';
+import { type EventKind } from './ui/KindPill';
+import { IconBadge } from './ui/IconBadge';
 import { HintPill } from './ui/HintPill';
 import { Stars } from './ui/Stars';
-import { FilterButton, FilterPanel, FilterSelect, FilterToggle } from './ui/FilterControls';
+import { FilterButton, FilterGroup, FilterPanel, FilterRange, FilterSelect, FilterToggle, WhereFilter } from './ui/FilterControls';
 import {
   activeFilterCount,
   actsInOrder,
+  applyWherePatch,
   cityOf,
   EMPTY_FILTERS,
   filterEvents,
@@ -49,6 +61,7 @@ import {
   tableDate,
   TableFilters,
   todayLineIndex,
+  whereOptions,
 } from '../services/table';
 import { FillGaps } from './FillGaps';
 import { EventTitle } from './EventTitle';
@@ -104,14 +117,14 @@ const COLUMNS: Array<{ label: string; sorts?: Array<{ key: SortKey; label: strin
 ];
 
 // The sort menu lists every key, so Rating and Price stay reachable with no column.
-const SORT_OPTIONS: Array<{ value: SortKey; label: string }> = [
-  { value: 'date', label: 'Date' },
-  { value: 'name', label: 'Event' },
-  { value: 'venue', label: 'Venue' },
-  { value: 'city', label: 'City' },
-  { value: 'seen', label: 'Seen' },
-  { value: 'rating', label: 'Rating' },
-  { value: 'price', label: 'Price' },
+const SORT_OPTIONS: Array<{ value: SortKey; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { value: 'date', label: 'Date', icon: Calendar },
+  { value: 'name', label: 'Event', icon: Music },
+  { value: 'venue', label: 'Venue', icon: Building2 },
+  { value: 'city', label: 'City', icon: MapPin },
+  { value: 'seen', label: 'Seen', icon: Users },
+  { value: 'rating', label: 'Rating', icon: Star },
+  { value: 'price', label: 'Price', icon: DollarSign },
 ];
 // The arrow on the sorted key says which way it runs; picking it again flips it, then turns sorting off.
 const sortLabel = (label: string, f: { sort: SortChoice; desc: boolean }, key: SortKey) =>
@@ -174,16 +187,43 @@ const FormatChip: React.FC<{ value: string; inferred?: string }> = ({ value, inf
 
 const DetailsCell: React.FC<{
   e: LoggedEvent;
+  eventKind: EventKind;
   state: AttendanceState;
   needs: keyof typeof NEEDS_LABELS | null;
   confirmed: boolean;
-}> = ({ e, state, needs, confirmed }) => {
+  expandLabels: boolean;
+  onFilterSeries?: (series: string) => void;
+}> = ({ e, eventKind, state, needs, confirmed, expandLabels, onFilterSeries }) => {
   const formats = formatOf(e) ? [formatOf(e)!] : [];
   const hasPrice = e.ticketPrice !== undefined && e.ticketPrice !== null;
   const email = fromEmail(e);
-  if (!e.rating && !hasPrice && !email && !needs && !confirmed && state === 'went' && formats.length === 0) return dash;
+  const hasKind = eventKind === 'festival' || eventKind === 'show';
+  if (!e.rating && !hasPrice && !email && !needs && !confirmed && state === 'went' && formats.length === 0 && !hasKind && !e.series) return dash;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
+      {eventKind === 'festival' && (
+        <IconBadge icon={Tent} label="Festival" tooltip="Festival" tone="accent" expanded={expandLabels} />
+      )}
+      {eventKind === 'show' && (
+        <IconBadge icon={Mic} label="Show" tooltip="Show" tone="neutral" expanded={expandLabels} />
+      )}
+      {e.series && (
+        <IconBadge
+          icon={Layers}
+          label={e.series}
+          tooltip={`Series: ${e.series}`}
+          tone="neutral"
+          expanded={expandLabels}
+          onClick={
+            onFilterSeries
+              ? (ev) => {
+                  ev.stopPropagation();
+                  onFilterSeries(e.series!);
+                }
+              : undefined
+          }
+        />
+      )}
       {e.rating ? <Stars value={e.rating} size="sm" /> : null}
       {hasPrice && (
         <span className="font-mono text-xs tabular-nums text-text-muted" title={`Ticket price: ${priceLabel(e.ticketPrice!, e.ticketCurrency)}`}>
@@ -191,18 +231,14 @@ const DetailsCell: React.FC<{
         </span>
       )}
       {email && (
-        <span title="Added from a ticket email" aria-label="Added from a ticket email" className="inline-flex text-text-muted">
-          <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-        </span>
+        <IconBadge icon={Mail} label="Email" tooltip="Added from a ticket email" tone="neutral" expanded={expandLabels} />
       )}
       {needs && <HintPill tone="needs">{NEEDS_LABELS[needs]}</HintPill>}
       {state !== 'went' && (
         <HintPill tone={state === 'confirm' ? 'needs' : 'info'}>{ATTENDANCE_LABELS[state]}</HintPill>
       )}
       {confirmed && (
-        <span title="Lineup confirmed" aria-label="Lineup confirmed" className="inline-flex text-good">
-          <CircleCheck className="h-3.5 w-3.5" aria-hidden="true" />
-        </span>
+        <IconBadge icon={CircleCheck} label="Confirmed" tooltip="Lineup confirmed" tone="good" expanded={expandLabels} />
       )}
       {formats.map((f) => (
         <FormatChip key={f} value={f} inferred={isGuessedFormat(e.editionFormatReason) ? e.editionFormatReason?.reason : undefined} />
@@ -270,6 +306,24 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
   const toast = useToast();
   const [filters, setFilters] = useState<TableFilters>(readQuery);
   const [showFilters, setShowFilters] = useState(() => activeFilterCount(readQuery()) > 0);
+  const [expandLabels, setExpandLabels] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('table.detailsLabels') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleExpandLabels = () => {
+    setExpandLabels((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('table.detailsLabels', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     const q = filtersToQuery(filters);
@@ -278,6 +332,16 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
   }, [filters]);
 
   const options = useMemo(() => filterOptions(events), [events]);
+  const whereOpts = useMemo(
+    () => whereOptions(events, { country: filters.country, region: filters.region, city: filters.city }),
+    [events, filters.country, filters.region, filters.city],
+  );
+  const setWhere = (patch: Partial<{ country: string; region: string; city: string; venue: string }>) => {
+    setFilters((f) => ({
+      ...f,
+      ...applyWherePatch(events, { country: f.country, region: f.region, city: f.city, venue: f.venue }, patch),
+    }));
+  };
   const rows = useMemo(() => filterEvents(events, filters, lineups, editions), [events, filters, lineups, editions]);
   const fx = useFx(rows);
   const summary = useMemo(() => summarize(rows, undefined, fx), [rows, fx]);
@@ -297,9 +361,9 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
   // A column header and the sort menu both cycle: the usual direction, the other, then off.
   const sortBy = (key: SortKey) => setFilters((f) => ({ ...f, ...nextSort(f, key) }));
   const pickSort = (choice: SortChoice) => (choice === 'none' ? setFilters((f) => ({ ...f, sort: 'none' })) : sortBy(choice));
-  const sortOptions: Array<{ value: SortChoice; label: string; hint?: string }> = [
-    ...SORT_OPTIONS.map((o) => ({ value: o.value, label: sortLabel(o.label, filters, o.value) })),
-    { value: 'none', label: 'Order added', hint: 'Sort by order added (newest first)' },
+  const sortOptions: MenuOption<SortChoice>[] = [
+    ...SORT_OPTIONS.map((o) => ({ value: o.value, label: sortLabel(o.label, filters, o.value), icon: o.icon })),
+    { value: 'none', label: 'Order added', icon: Clock, hint: 'Sort by order added (newest first)' },
   ];
   const year = (s: string) => (s ? Number(s) : undefined);
   const list = (values: string[]) => values.map((v) => ({ value: v, label: v }));
@@ -431,6 +495,20 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
         <div className="[&>button]:h-auto [&>button]:min-h-11 [&>button]:sm:min-h-9 [&>button]:rounded-control [&>button[aria-expanded=false]]:border-line-strong [&>button[aria-expanded=false]]:bg-surface-1 [&>button]:text-text [&>button[aria-expanded=false]]:hover:border-accent-tint-line">
           <FilterButton open={showFilters} count={active} onClick={() => setShowFilters((s) => !s)} />
         </div>
+        <button
+          type="button"
+          onClick={toggleExpandLabels}
+          aria-pressed={expandLabels}
+          title={expandLabels ? 'Show compact icons in Details column' : 'Expand icons with text labels in Details column'}
+          className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control border px-3 text-sm sm:min-h-9 ${
+            expandLabels
+              ? 'border-accent-tint-line bg-accent-tint font-medium text-text'
+              : 'border-line-strong bg-surface-1 text-text-muted hover:border-accent-tint-line hover:text-text'
+          }`}
+        >
+          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="hidden sm:inline">{expandLabels ? 'Compact icons' : 'Expand labels'}</span>
+        </button>
         {fillButton}
       </div>
 
@@ -480,53 +558,78 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
 
       {showFilters && (
         <FilterPanel>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <FilterSelect
-              name="From year"
-              value={filters.yearFrom ? String(filters.yearFrom) : ''}
-              onChange={(v) => set({ yearFrom: year(v) })}
-              options={options.years.map((y) => ({ value: String(y), label: `From ${y}` }))}
-            />
-            <FilterSelect
-              name="To year"
-              value={filters.yearTo ? String(filters.yearTo) : ''}
-              onChange={(v) => set({ yearTo: year(v) })}
-              options={options.years.map((y) => ({ value: String(y), label: `To ${y}` }))}
-            />
-            <FilterSelect
-              name="Type"
-              value={filters.kind === 'any' ? '' : filters.kind}
-              onChange={(v) => set({ kind: (v || 'any') as TableFilters['kind'] })}
-              options={[
-                { value: 'concert', label: 'Concerts' },
-                { value: 'festival', label: 'Festivals' },
-                { value: 'unknown', label: 'Type not known' },
-              ]}
-            />
-            {options.formats.length > 0 && <FilterSelect name="Format" value={filters.format} onChange={(v) => set({ format: v })} options={list(options.formats)} />}
-            {options.settings.length > 0 && <FilterSelect name="Setting" value={filters.setting} onChange={(v) => set({ setting: v })} options={list(options.settings)} />}
-            {options.badges.length > 0 && <FilterSelect name="Badge" value={filters.badge} onChange={(v) => set({ badge: v })} options={options.badges} />}
-            {options.series.length > 0 && <FilterSelect name="Series" value={filters.series} onChange={(v) => set({ series: v })} options={list(options.series)} />}
-            {options.artists.length > 0 && (
-              <FilterSelect name="Saw" value={filters.artist} onChange={(v) => set({ artist: v })} options={options.artists.map((a) => ({ value: a.key, label: a.name }))} />
-            )}
-            {options.companions.length > 0 && (
-              <FilterSelect name="Went with" value={filters.companion} onChange={(v) => set({ companion: v })} options={list(options.companions)} />
-            )}
-            <FilterSelect name="Venue" value={filters.venue} onChange={(v) => set({ venue: v })} options={list(options.venues)} />
-            <FilterSelect name="City" value={filters.city} onChange={(v) => set({ city: v })} options={list(options.cities)} />
-            {options.regions.length > 1 && <FilterSelect name="State" value={filters.region} onChange={(v) => set({ region: v })} options={list(options.regions)} />}
-            {options.countries.length > 1 && (
-              <FilterSelect name="Country" value={filters.country} onChange={(v) => set({ country: v })} options={list(options.countries)} />
-            )}
-            <FilterSelect
-              name="Rating"
-              value={filters.minRating ? String(filters.minRating) : ''}
-              onChange={(v) => set({ minRating: v ? Number(v) : undefined })}
-              options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: n === 5 ? '5 stars' : `${n}+ stars` }))}
-            />
+          <div className="flex flex-wrap items-start gap-2">
+            <FilterGroup label="When">
+              <FilterRange
+                active={filters.yearFrom !== undefined || filters.yearTo !== undefined}
+                from={
+                  <FilterSelect
+                    bare
+                    name="From year"
+                    value={filters.yearFrom ? String(filters.yearFrom) : ''}
+                    onChange={(v) => set({ yearFrom: year(v) })}
+                    options={options.years.map((y) => ({ value: String(y), label: `From ${y}` }))}
+                  />
+                }
+                to={
+                  <FilterSelect
+                    bare
+                    name="To year"
+                    value={filters.yearTo ? String(filters.yearTo) : ''}
+                    onChange={(v) => set({ yearTo: year(v) })}
+                    options={options.years.map((y) => ({ value: String(y), label: `To ${y}` }))}
+                  />
+                }
+              />
+            </FilterGroup>
+
+            <FilterGroup label="Event">
+              <FilterSelect
+                name="Type"
+                value={filters.kind === 'any' ? '' : filters.kind}
+                onChange={(v) => set({ kind: (v || 'any') as TableFilters['kind'] })}
+                options={[
+                  { value: 'concert', label: 'Concerts' },
+                  { value: 'festival', label: 'Festivals' },
+                  { value: 'unknown', label: 'Type not known' },
+                ]}
+              />
+              {options.formats.length > 0 && <FilterSelect name="Format" value={filters.format} onChange={(v) => set({ format: v })} options={list(options.formats)} />}
+              {options.settings.length > 0 && <FilterSelect name="Setting" value={filters.setting} onChange={(v) => set({ setting: v })} options={list(options.settings)} />}
+              {options.badges.length > 0 && <FilterSelect name="Badge" value={filters.badge} onChange={(v) => set({ badge: v })} options={options.badges} />}
+              {options.series.length > 0 && <FilterSelect name="Series" value={filters.series} onChange={(v) => set({ series: v })} options={list(options.series)} />}
+            </FilterGroup>
+
+            <FilterGroup label="Where">
+              <WhereFilter
+                country={filters.country}
+                region={filters.region}
+                city={filters.city}
+                venue={filters.venue}
+                countries={whereOpts.countries}
+                regions={whereOpts.regions}
+                cities={whereOpts.cities}
+                venues={whereOpts.venues}
+                onChange={setWhere}
+              />
+            </FilterGroup>
+
+            <FilterGroup label="People & Rating">
+              {options.artists.length > 0 && (
+                <FilterSelect name="Saw" value={filters.artist} onChange={(v) => set({ artist: v })} options={options.artists.map((a) => ({ value: a.key, label: a.name }))} />
+              )}
+              {options.companions.length > 0 && (
+                <FilterSelect name="Went with" value={filters.companion} onChange={(v) => set({ companion: v })} options={list(options.companions)} />
+              )}
+              <FilterSelect
+                name="Rating"
+                value={filters.minRating ? String(filters.minRating) : ''}
+                onChange={(v) => set({ minRating: v ? Number(v) : undefined })}
+                options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: n === 5 ? '5 stars' : `${n}+ stars` }))}
+              />
+            </FilterGroup>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5 border-t border-zinc-900 pt-2.5">
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5">
             {HAS_FIELDS.map((field) => {
               const [name, yes, no] = HAS_LABELS[field];
               return <FilterToggle key={field} name={name} yes={yes} no={no} value={filters.has[field] ?? 'any'} onChange={(v) => setHas(field, v)} />;
@@ -677,34 +780,9 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
                         <div className="whitespace-nowrap">
                           <DateCell e={e} />
                         </div>
-                        <div className="min-w-0 space-y-1">
+                        <div className="min-w-0">
                           <div className="font-medium text-text">
                             <EventTitle event={e} />
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <KindPill kind={eventKind} size="sm" />
-                            {e.series && (
-                              <span
-                                role="button"
-                                tabIndex={0}
-                                onClick={(ev) => {
-                                  ev.stopPropagation();
-                                  set({ series: e.series! });
-                                }}
-                                onKeyDown={(ev) => {
-                                  if (ev.key === 'Enter' || ev.key === ' ') {
-                                    ev.preventDefault();
-                                    ev.stopPropagation();
-                                    set({ series: e.series! });
-                                  }
-                                }}
-                                title={`Show only ${e.series}`}
-                                className="inline-flex items-center gap-1.5 text-xs text-text-muted hover:text-text"
-                              >
-                                <SeriesDot />
-                                {e.series}
-                              </span>
-                            )}
                           </div>
                         </div>
                         <div className="min-w-0">
@@ -736,9 +814,12 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
                         <div className="min-w-0">
                           <DetailsCell
                             e={e}
+                            eventKind={eventKind}
                             state={attendanceOf(e, today)}
                             needs={needs}
                             confirmed={Boolean(e.editionId)}
+                            expandLabels={expandLabels}
+                            onFilterSeries={(s) => set({ series: s })}
                           />
                         </div>
                       </Ledger.Row>
@@ -783,28 +864,24 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
                           <div className="truncate font-medium text-text">
                             <EventTitle event={e} />
                           </div>
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-text-muted">
-                            <KindPill kind={eventKind} size="sm" />
-                            {e.series && (
-                              <span className="inline-flex items-center gap-1 text-xs text-text-muted">
-                                <SeriesDot />
-                                {e.series}
-                              </span>
-                            )}
-                            {(e.venue || e.city) && (
+                          {(e.venue || e.city) && (
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-text-muted">
                               <span className="inline-flex min-w-0 items-center gap-1 truncate">
                                 <MapPin className="h-3 w-3 shrink-0 text-text-muted" aria-hidden="true" />
                                 {[e.venue, cityOf(e)].filter(Boolean).join(' · ')}
                               </span>
-                            )}
-                          </div>
+                            </div>
+                          )}
                           <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
                             {e.seen.length > 0 && <span className="font-mono tabular-nums">{e.seen.length} seen</span>}
                             <DetailsCell
                               e={e}
+                              eventKind={eventKind}
                               state={attendanceOf(e, today)}
                               needs={needs}
                               confirmed={Boolean(e.editionId)}
+                              expandLabels={expandLabels}
+                              onFilterSeries={(s) => set({ series: s })}
                             />
                           </div>
                         </div>
@@ -822,8 +899,3 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
     </div>
   );
 };
-
-// The dot beside a series name, in the theme's accent.
-function SeriesDot() {
-  return <span className="h-2 w-2 shrink-0 rounded-full bg-accent-fill" aria-hidden="true" />;
-}
