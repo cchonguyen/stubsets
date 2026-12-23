@@ -36,6 +36,7 @@ import { MenuButton, type MenuOption } from './ui/MenuButton';
 import { Ledger, type LedgerEdge } from './ui/Ledger';
 import { type EventKind } from './ui/KindPill';
 import { IconBadge } from './ui/IconBadge';
+import { Tooltip } from './ui/Tooltip';
 import { HintPill } from './ui/HintPill';
 import { Stars } from './ui/Stars';
 import { FilterButton, FilterGroup, FilterPanel, FilterRange, FilterSelect, FilterToggle, WhereFilter } from './ui/FilterControls';
@@ -495,20 +496,25 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
         <div className="[&>button]:h-auto [&>button]:min-h-11 [&>button]:sm:min-h-9 [&>button]:rounded-control [&>button[aria-expanded=false]]:border-line-strong [&>button[aria-expanded=false]]:bg-surface-1 [&>button]:text-text [&>button[aria-expanded=false]]:hover:border-accent-tint-line">
           <FilterButton open={showFilters} count={active} onClick={() => setShowFilters((s) => !s)} />
         </div>
-        <button
-          type="button"
-          onClick={toggleExpandLabels}
-          aria-pressed={expandLabels}
-          title={expandLabels ? 'Show compact icons in Details' : 'Expand icons with text labels in Details'}
-          className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control border px-3 text-sm md:hidden ${
-            expandLabels
-              ? 'border-accent-tint-line bg-accent-tint font-medium text-text'
-              : 'border-line-strong bg-surface-1 text-text-muted hover:border-accent-tint-line hover:text-text'
-          }`}
+        <Tooltip
+          label={expandLabels ? 'Show compact icons in Details' : 'Expand icons with text labels in Details'}
+          className="md:hidden"
         >
-          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-          <span className="hidden sm:inline">{expandLabels ? 'Compact' : 'Expand labels'}</span>
-        </button>
+          <button
+            type="button"
+            onClick={toggleExpandLabels}
+            aria-pressed={expandLabels}
+            aria-label={expandLabels ? 'Show compact icons in Details' : 'Expand icons with text labels in Details'}
+            className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control border px-3 text-sm sm:min-h-9 ${
+              expandLabels
+                ? 'border-accent-tint-line bg-accent-tint font-medium text-text'
+                : 'border-line-strong bg-surface-1 text-text-muted hover:border-accent-tint-line hover:text-text'
+            }`}
+          >
+            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">{expandLabels ? 'Compact' : 'Expand labels'}</span>
+          </button>
+        </Tooltip>
         {fillButton}
       </div>
 
@@ -743,20 +749,21 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
                   ) : c.label === 'Details' ? (
                     <span className="flex items-center justify-between gap-2">
                       <span>{c.label}</span>
-                      <button
-                        type="button"
-                        onClick={toggleExpandLabels}
-                        aria-pressed={expandLabels}
-                        title={expandLabels ? 'Show compact icons' : 'Expand icons with text labels'}
-                        className={`inline-flex items-center gap-1 rounded-control border px-1.5 py-0.5 font-sans text-[11px] font-medium normal-case tracking-normal transition-colors ${
-                          expandLabels
-                            ? 'border-accent-tint-line bg-accent-tint text-text'
-                            : 'border-line bg-surface-1 text-text-muted hover:border-line-strong hover:text-text'
-                        }`}
-                      >
-                        <Eye className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        <span>{expandLabels ? 'Compact' : 'Expand labels'}</span>
-                      </button>
+                      <Tooltip label={expandLabels ? 'Show compact icons' : 'Expand icons with text labels'}>
+                        <button
+                          type="button"
+                          onClick={toggleExpandLabels}
+                          aria-pressed={expandLabels}
+                          className={`inline-flex items-center gap-1 rounded-control border px-1.5 py-0.5 font-sans text-[11px] font-medium normal-case tracking-normal transition-colors ${
+                            expandLabels
+                              ? 'border-accent-tint-line bg-accent-tint text-text'
+                              : 'border-line bg-surface-1 text-text-muted hover:border-line-strong hover:text-text'
+                          }`}
+                        >
+                          <Eye className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>{expandLabels ? 'Compact' : 'Expand labels'}</span>
+                        </button>
+                      </Tooltip>
                     </span>
                   ) : (
                     c.label
