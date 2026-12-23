@@ -563,7 +563,7 @@ export default function App({ initialMe }: { initialMe?: Me }) {
     <VaultProvider events={events} onChanged={refresh}>
     <div
       inert={Boolean(notice)}
-      className="relative isolate min-h-screen bg-page font-sans text-text selection:bg-accent-fill selection:text-on-accent flex flex-col"
+      className="relative isolate min-h-screen overflow-x-clip bg-page font-sans text-text selection:bg-accent-fill selection:text-on-accent flex flex-col"
     >
       <AppBackdrop />
       {sampleMe?.sample && (

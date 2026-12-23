@@ -111,8 +111,9 @@ const YearChart: React.FC<{ years: ReturnType<typeof perYear>['years']; onPick: 
             <span className="absolute -top-2 right-0 bg-surface-1 pl-1 font-mono text-[10px] tabular-nums text-text-faint">{Math.round(max * f)}</span>
           </div>
         ))}
-        {years.map((y) => {
+        {years.map((y, i) => {
           const now = y.year === thisYear;
+          const isLast = i === years.length - 1;
           return (
             <button
               key={y.year}
@@ -125,7 +126,9 @@ const YearChart: React.FC<{ years: ReturnType<typeof perYear>['years']; onPick: 
               {now && y.events > 0 && (
                 <span
                   aria-hidden="true"
-                  className="absolute left-1/2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-control border border-accent-tint-line bg-accent-tint px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-text"
+                  className={`absolute z-10 -translate-y-full whitespace-nowrap rounded-control border border-accent-tint-line bg-accent-tint px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-text ${
+                    isLast ? 'right-0' : 'left-1/2 -translate-x-1/2'
+                  }`}
                   style={{ bottom: `${(y.events / max) * 100}%` }}
                 >
                   {y.events} this year
