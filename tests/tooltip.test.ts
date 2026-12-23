@@ -57,3 +57,15 @@ test('tooltip centers inside bounds when wider than the available container widt
   // available center = 180, trigger center = 228 -> shiftX = -48
   assert.equal(placement.shiftX, -48);
 });
+
+test('tooltip flips below inside a scroll container sticky header even with room above in the viewport', () => {
+  // Desktop table overflow-auto box starts at y=160 while the sticky header button sits at y=170..192.
+  const scrollBox = { left: 40, right: 1200, top: 160, bottom: 720 };
+  const placement = computeTooltipPlacement(
+    { left: 780, right: 880, top: 170, bottom: 192 },
+    { width: 170, height: 28 },
+    scrollBox,
+  );
+  assert.equal(placement.side, 'bottom');
+  assert.equal(placement.shiftX, 0);
+});

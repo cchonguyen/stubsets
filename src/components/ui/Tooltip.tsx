@@ -88,6 +88,29 @@ export function Tooltip({ label, children, className = '' }: Props) {
         }
       : { left: 0, right: window.innerWidth, top: 0, bottom: window.innerHeight };
 
+    // Intersect any clipping/scrolling ancestor (e.g. TableView's overflow-auto container)
+    // so tooltips in sticky headers flip inside the scroll box instead of clipping off its edge.
+    const clips = (overflow: string) => /(auto|scroll|hidden|clip)/.test(overflow);
+    let parent = boxRef.current.parentElement;
+    while (parent && parent !== document.body && parent !== document.documentElement) {
+      const style = window.getComputedStyle(parent);
+      const clipsX = clips(style.overflowX);
+      const clipsY = clips(style.overflowY);
+      if (clipsX || clipsY) {
+        const rect = parent.getBoundingClientRect();
+        if (clipsX) {
+          bounds.left = Math.max(bounds.left, rect.left);
+          bounds.right = Math.min(bounds.right, rect.right);
+        }
+        if (clipsY) {
+          bounds.top = Math.max(bounds.top, rect.top);
+          bounds.bottom = Math.min(bounds.bottom, rect.bottom);
+        }
+      }
+      if (parent === modal) break;
+      parent = parent.parentElement;
+    }
+
     setPlacement(computeTooltipPlacement(trigger, { width: bubble.width, height: bubble.height }, bounds));
   }, [open, label]);
 
