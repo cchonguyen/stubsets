@@ -317,6 +317,46 @@ export function filterOptions(events: LoggedEvent[]): Options {
   };
 }
 
+export interface WhereSelection {
+  country: string;
+  region: string;
+  city: string;
+  venue: string;
+}
+
+// Cascading location options: Country -> State -> City -> Venue.
+// Top-down selections narrow child lists; unselected parents leave children open.
+export function whereOptions(
+  events: LoggedEvent[],
+  sel: Pick<WhereSelection, 'country' | 'region' | 'city'>,
+): { countries: string[]; regions: string[]; cities: string[]; venues: string[] } {
+  const countries = byCount(events.flatMap((e) => (e.country ? [e.country] : [])));
+  const inCountry = sel.country ? events.filter((e) => fold(e.country ?? '') === fold(sel.country)) : events;
+  const regions = byCount(inCountry.flatMap((e) => (e.region ? [e.region] : [])));
+  const inRegion = sel.region ? inCountry.filter((e) => fold(e.region ?? '') === fold(sel.region)) : inCountry;
+  const cities = byCount(inRegion.flatMap((e) => (e.city ? [cityOf(e)!] : [])));
+  const inCity = sel.city ? inRegion.filter((e) => fold(cityOf(e) ?? '') === fold(sel.city)) : inRegion;
+  const venues = byCount(inCity.flatMap((e) => (e.venue ? [e.venue] : [])));
+  return { countries, regions, cities, venues };
+}
+
+// Applies a partial Where change and clears any child selection that no longer
+// exists under the newly chosen parent, preventing impossible 0-result states.
+export function applyWherePatch(
+  events: LoggedEvent[],
+  current: WhereSelection,
+  patch: Partial<WhereSelection>,
+): WhereSelection {
+  const next: WhereSelection = { ...current, ...patch };
+  const opts = whereOptions(events, { country: next.country, region: '', city: '' });
+  if (next.region && !opts.regions.some((r) => fold(r) === fold(next.region))) next.region = '';
+  const opts2 = whereOptions(events, { country: next.country, region: next.region, city: '' });
+  if (next.city && !opts2.cities.some((c) => fold(c) === fold(next.city))) next.city = '';
+  const opts3 = whereOptions(events, { country: next.country, region: next.region, city: next.city });
+  if (next.venue && !opts3.venues.some((v) => fold(v) === fold(next.venue))) next.venue = '';
+  return next;
+}
+
 // The line above the table. Rating and price say how many events they cover.
 export interface Summary {
   events: number;

@@ -638,22 +638,33 @@ export const FillGaps: React.FC<FillGapsProps> = ({ events, all, lineups, editio
         </button>
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
-        {GAPS.map((g) => (
-          <button
-            key={g}
-            onClick={() => {
-              setGapChoice(g);
-              setNote(null);
-            }}
-            className={`inline-flex min-h-11 items-center sm:min-h-9 rounded-full border px-2.5 py-1 text-xs ${
-              gap === g ? 'border-transparent bg-accent-tint text-text' : 'border-transparent bg-neutral-soft text-text-muted hover:text-text'
-            }`}
-          >
-            {GAP_LABELS[g]} <span className="text-text-muted">{counts[g]}</span>
-          </button>
-        ))}
-      </div>
+      {GAPS.some((g) => counts[g] > 0) ? (
+        <div className="flex flex-wrap gap-1.5">
+          {GAPS.filter((g) => counts[g] > 0).map((g) => (
+            <button
+              key={g}
+              onClick={() => {
+                setGapChoice(g);
+                setNote(null);
+              }}
+              className={`inline-flex min-h-11 items-center gap-1.5 sm:min-h-9 rounded-full border pl-3 pr-1.5 py-1 text-xs ${
+                gap === g ? 'border-accent-tint-line bg-accent-tint font-medium text-text' : 'border-transparent bg-neutral-soft text-text-muted hover:text-text'
+              }`}
+            >
+              <span>{GAP_LABELS[g]}</span>
+              <span
+                className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-semibold tabular-nums ${
+                  gap === g ? 'bg-accent-fill text-on-accent' : 'bg-surface-1 text-text-muted'
+                }`}
+              >
+                {counts[g]}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-text-muted">Nothing missing across these events.</p>
+      )}
 
       {(gap === 'date' || gap === 'venue' || gap === 'city') && researchable.length > 0 && (
         <button

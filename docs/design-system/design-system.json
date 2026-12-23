@@ -704,9 +704,12 @@
     },
     {
       "name": "FilterControls",
-      "purpose": "Filters button, panel, select pills and yes/no toggle.",
+      "purpose": "Filters button, panel, grouped sections, joined range, cascading Where popover, select pills and yes/no toggle.",
       "props": {
-        "FilterSelect": "name,value,options",
+        "FilterSelect": "name,value,options,bare",
+        "FilterGroup": "label,children",
+        "FilterRange": "from,to,active",
+        "WhereFilter": "country,region,city,venue,countries,regions,cities,venues,onChange",
         "FilterToggle": "name,yes,no,value",
         "FilterButton": "open,count"
       },
@@ -867,6 +870,13 @@
       "props": { "tone": "warn | busy | neutral" },
       "states": ["default"],
       "a11y": "Labelled text; never colour alone."
+    },
+    {
+      "name": "IconBadge",
+      "purpose": "Compact icon with hover tooltip that expands into an icon+label badge when toggled.",
+      "props": { "icon": "LucideIcon", "label": "string", "tooltip": "string", "tone": "accent | good | neutral | warn", "expanded": "boolean", "onClick": "MouseEventHandler" },
+      "states": ["compact", "expanded"],
+      "a11y": "aria-label always set; Tooltip shown in compact mode; keyboard Enter/Space when interactive."
     },
     {
       "name": "Equalizer",
