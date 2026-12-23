@@ -3,7 +3,7 @@ import { useIsOwner } from './MeContext';
 import { noteView } from '../services/vaultSession';
 import { draftAfterStoredChange } from '../services/fieldDraft';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Calendar, CalendarCheck, CalendarRange, Check, ChevronDown, CircleHelp, CloudSun, ExternalLink, FolderCog, Globe, Heart, Info, Lightbulb, Layers, ListFilter, ListMusic, Loader2, MapPin, Plus, RefreshCw, Search, Sparkles, Star, StickyNote, Tag, Ticket, Trash2, Type, Users, X, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, Calendar, CalendarCheck, CalendarRange, Check, ChevronDown, ChevronRight, CircleHelp, CloudSun, ExternalLink, FolderCog, Globe, Heart, Info, Lightbulb, Layers, ListFilter, ListMusic, Loader2, MapPin, Plus, RefreshCw, Search, Sparkles, Star, StickyNote, Tag, Ticket, Trash2, Type, Users, X, type LucideIcon } from 'lucide-react';
 import {
   ArtistSuggestion,
   canonicalApi,
@@ -45,6 +45,7 @@ import { FormatPicker } from './FormatPicker';
 import { BadgeRow } from './ui/BadgeRow';
 import { CountBubble } from './ui/Pill';
 import { Stars } from './ui/Stars';
+import { nextWithGap } from '../services/detailNav';
 import { badgesFor } from '../services/badges';
 import { formatLabel, HOUSE_RULES, settingOf, SETTING_LABELS } from '../shared/formats';
 import { usePlaceAutofill } from './PlaceFields';
@@ -2071,6 +2072,29 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
     ];
     if (acts.length || days.length > 1 || Boolean(job && job.status === "needs_review" && !edition)) setPicking(acts);
   };
+  const fillGapsButton = (
+    <button
+      type="button"
+      aria-expanded={fillGapsOpen}
+      onClick={() => setFillGapsOpen((o) => !o)}
+      className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control border px-2.5 text-xs font-semibold transition-colors sm:min-h-9 ${
+        fillGapsOpen
+          ? 'border-accent-tint-line bg-accent-tint text-text'
+          : 'border-line-strong bg-surface-1 text-text hover:border-accent-tint-line'
+      }`}
+    >
+      <Sparkles className="h-3.5 w-3.5 text-second" aria-hidden="true" />
+      <span>Fill Gaps</span>
+      {gapsLeft.length > 0 && <CountBubble tone={fillGapsOpen ? 'solid' : 'soft'}>{gapsLeft.length}</CountBubble>}
+    </button>
+  );
+  const nextGapId = nextWithGap(
+    rows.map((r) => r.id),
+    event.id,
+    (id) => (rows.find((r) => r.id === id)?.gaps ?? 0) > 0,
+  );
+  const ratingStars = <Stars value={event.rating ?? null} onChange={(rating) => void save({ rating })} size="md" />;
+
   // While the lineup review is open, Escape and an outside press do not close the panel behind it.
   return (
     <DetailShell
@@ -2078,24 +2102,9 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
       rows={rows}
       openId={event.id}
       closeDisabled={reviewing}
-      headerLeft={
-        <button
-          type="button"
-          aria-expanded={fillGapsOpen}
-          onClick={() => setFillGapsOpen((o) => !o)}
-          className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control border px-2.5 text-xs font-semibold transition-colors sm:min-h-9 ${
-            fillGapsOpen
-              ? 'border-accent-tint-line bg-accent-tint text-text'
-              : 'border-line-strong bg-surface-1 text-text hover:border-accent-tint-line'
-          }`}
-        >
-          <Sparkles className="h-3.5 w-3.5 text-second" aria-hidden="true" />
-          <span>Fill Gaps</span>
-          {gapsLeft.length > 0 && <CountBubble tone={fillGapsOpen ? 'solid' : 'soft'}>{gapsLeft.length}</CountBubble>}
-        </button>
-      }
+      headerLeft={fillGapsButton}
       status={<SaveStatus track={track} onRetry={retrySaves} hint={hint} />}
-      headerRight={<Stars value={event.rating ?? null} onChange={(rating) => void save({ rating })} size="md" />}
+      headerRight={ratingStars}
       onNextWithGaps={() => setFillGapsOpen(true)}
       hero={
         <>
@@ -2127,6 +2136,28 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
             onPick={showGap}
             onNext={() => showGap(gapsLeft[(at + 1) % gapsLeft.length])}
             collapsed={!fillGapsOpen}
+            mobileBar={
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {fillGapsButton}
+                  {rows.length > 1 && (
+                    <button
+                      type="button"
+                      disabled={!nextGapId}
+                      onClick={() => {
+                        if (!nextGapId) return;
+                        setFillGapsOpen(true);
+                        void goTo(nextGapId);
+                      }}
+                      className="inline-flex min-h-11 items-center gap-0.5 rounded-control border border-line-strong bg-surface-1 px-2.5 text-xs text-text hover:bg-surface-2 disabled:opacity-40 sm:min-h-9"
+                    >
+                      Next with gaps <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+                {ratingStars}
+              </div>
+            }
           />
         </>
       }
