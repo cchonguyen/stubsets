@@ -48,7 +48,7 @@ import type { MilestoneSaved, Prefs, TipsSaved } from '../server/auth/prefs';
 import type { ArtistPortraitView, MemberPortraitsResponse } from '../server/portraits/memberRoutes';
 import { dehydrateBody, hydrateEvent, type PeopleBook, type PeopleServer } from './vaultPeople';
 import { allowedInSample, reportBlockedWrite, sampleSource, SAMPLE_WRITE_MESSAGE, SampleRefused, type SampleSource } from './sampleMode';
-import { clientApiCache, invalidatedPrefixesFor, persistentTtlFor } from './clientCache';
+import { applyEventMutationToCache, clientApiCache, invalidatedPrefixesFor, persistentTtlFor } from './clientCache';
 
 export type {
   ArtistPortrait,
@@ -264,8 +264,13 @@ async function request<T>(url: string, rawInit?: RequestInit): Promise<T> {
         email: data.email,
       });
     }
-    if (method !== 'GET') clientApiCache.invalidate(invalidatedPrefixesFor(url));
-    else if (ttl > 0 || persistTtl > 0) clientApiCache.set(url, data, ttl, persistTtl);
+    if (method !== 'GET') {
+      if (!applyEventMutationToCache(clientApiCache, url, method, init?.body, data)) {
+        clientApiCache.invalidate(invalidatedPrefixesFor(url));
+      }
+    } else if (ttl > 0 || persistTtl > 0) {
+      clientApiCache.set(url, data, ttl, persistTtl);
+    }
     return incoming(data) as T;
   };
 

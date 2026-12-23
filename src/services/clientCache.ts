@@ -275,3 +275,132 @@ export class ClientApiCache {
 }
 
 export const clientApiCache = new ClientApiCache();
+
+const ENTITY_LINKED_EVENT_FIELDS = new Set(['venue', 'city', 'region', 'country', 'series', 'companions', 'personIds']);
+
+function seenArtistKeys(event: unknown): Set<string> {
+  const keys = new Set<string>();
+  const seen = (event as { seen?: Array<{ key?: string; name?: string; guests?: Array<{ key?: string; name?: string }> }> } | null)?.seen;
+  if (!Array.isArray(seen)) return keys;
+  for (const act of seen) {
+    const k = (act?.key ?? act?.name ?? '').trim().toLowerCase();
+    if (k) keys.add(k);
+    if (Array.isArray(act?.guests)) {
+      for (const g of act.guests) {
+        const gk = (g?.key ?? g?.name ?? '').trim().toLowerCase();
+        if (gk) keys.add(gk);
+      }
+    }
+  }
+  return keys;
+}
+
+/**
+ * Handles clientApiCache updates after a single-event mutation (`PATCH /api/events/:id`,
+ * `DELETE /api/events/:id`, or `POST /api/events/:id/format`) using the RAW server response
+ * (before vault companion hydration, so decrypted vault names are never persisted).
+ *
+ * Returns `true` when handled selectively so the caller skips broad `invalidatedPrefixesFor(url)`.
+ */
+export function applyEventMutationToCache(
+  cache: ClientApiCache,
+  url: string,
+  method: string,
+  rawBody: BodyInit | null | undefined,
+  rawResponse: unknown,
+): boolean {
+  const pathname = new URL(url, 'http://localhost').pathname;
+
+  // PATCH /api/events/:id
+  const patchMatch = method === 'PATCH' ? /^\/api\/events\/([^/]+)$/.exec(pathname) : null;
+  if (patchMatch) {
+    const nextEvent = (rawResponse as { event?: { id?: string } } | null)?.event;
+    if (!nextEvent || typeof nextEvent.id !== 'string') return false;
+
+    let patchObj: Record<string, unknown> | null = null;
+    if (typeof rawBody === 'string') {
+      try {
+        const parsed = JSON.parse(rawBody);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) patchObj = parsed as Record<string, unknown>;
+      } catch {
+        // Fall back to conservative invalidation below if body isn't JSON.
+      }
+    }
+
+    const cached = cache.get('/api/events') as { events?: Array<{ id?: string }> } | undefined;
+    const prevEvent = Array.isArray(cached?.events) ? cached.events.find((e) => e?.id === nextEvent.id) : undefined;
+    const toInvalidate = new Set<string>();
+
+    if (cached && Array.isArray(cached.events) && prevEvent) {
+      const nextEvents = cached.events.map((e) => (e?.id === nextEvent.id ? nextEvent : e));
+      cache.set('/api/events', { ...cached, events: nextEvents }, 15_000);
+    } else {
+      toInvalidate.add('/api/events');
+    }
+
+    if (!patchObj) {
+      toInvalidate.add('/api/portraits');
+      toInvalidate.add('/api/entities');
+      toInvalidate.add('/api/manage/needs-you');
+    } else {
+      const keys = Object.keys(patchObj);
+      const touchedEntityField = keys.some((k) => ENTITY_LINKED_EVENT_FIELDS.has(k));
+      if (touchedEntityField) toInvalidate.add('/api/entities');
+      if (keys.includes('editionId') || keys.includes('venue') || keys.includes('city')) {
+        toInvalidate.add('/api/manage/needs-you');
+      }
+      if (keys.includes('seen')) {
+        let addedNewAct = !prevEvent;
+        if (prevEvent) {
+          const prevKeys = seenArtistKeys(prevEvent);
+          for (const k of seenArtistKeys(nextEvent)) {
+            if (!prevKeys.has(k)) {
+              addedNewAct = true;
+              break;
+            }
+          }
+        }
+        if (addedNewAct) {
+          toInvalidate.add('/api/portraits');
+          toInvalidate.add('/api/entities');
+          toInvalidate.add('/api/manage/needs-you');
+        }
+      }
+    }
+
+    if (toInvalidate.size > 0) cache.invalidate([...toInvalidate]);
+    return true;
+  }
+
+  // DELETE /api/events/:id
+  const deleteMatch = method === 'DELETE' ? /^\/api\/events\/([^/]+)$/.exec(pathname) : null;
+  if (deleteMatch) {
+    const id = decodeURIComponent(deleteMatch[1]);
+    const cached = cache.get('/api/events') as { events?: Array<{ id?: string }> } | undefined;
+    if (cached && Array.isArray(cached.events)) {
+      const nextEvents = cached.events.filter((e) => e?.id !== id);
+      cache.set('/api/events', { ...cached, events: nextEvents }, 15_000);
+      cache.invalidate(['/api/entities', '/api/manage/needs-you']);
+      return true;
+    }
+    return false;
+  }
+
+  // POST /api/events/:id/format
+  if (method === 'POST' && /^\/api\/events\/[^/]+\/format$/.test(pathname)) {
+    const resObj = rawResponse as { proposed?: boolean; event?: { id?: string } } | null;
+    const nextEvent = resObj?.event;
+    if (nextEvent && typeof nextEvent.id === 'string') {
+      const cached = cache.get('/api/events') as { events?: Array<{ id?: string }> } | undefined;
+      if (cached && Array.isArray(cached.events) && cached.events.some((e) => e?.id === nextEvent.id)) {
+        const nextEvents = cached.events.map((e) => (e?.id === nextEvent.id ? nextEvent : e));
+        cache.set('/api/events', { ...cached, events: nextEvents }, 15_000);
+        if (resObj?.proposed) cache.invalidate(['/api/manage/needs-you']);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  return false;
+}
