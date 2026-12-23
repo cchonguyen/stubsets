@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Building2,
   Calendar,
+  CalendarClock,
   CircleCheck,
   Clock,
   DollarSign,
@@ -202,6 +203,9 @@ const DetailsCell: React.FC<{
   if (!e.rating && !hasPrice && !email && !needs && !confirmed && state === 'went' && formats.length === 0 && !hasKind && !e.series) return dash;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
+      {state === 'upcoming' && (
+        <IconBadge icon={CalendarClock} label={ATTENDANCE_LABELS.upcoming} tooltip="Upcoming" tone="neutral" expanded={expandLabels} />
+      )}
       {eventKind === 'festival' && (
         <IconBadge icon={Tent} label="Festival" tooltip="Festival" tone="accent" expanded={expandLabels} />
       )}
@@ -235,7 +239,7 @@ const DetailsCell: React.FC<{
         <IconBadge icon={Mail} label="Email" tooltip="Added from a ticket email" tone="neutral" expanded={expandLabels} />
       )}
       {needs && <HintPill tone="needs">{NEEDS_LABELS[needs]}</HintPill>}
-      {state !== 'went' && (
+      {state !== 'went' && state !== 'upcoming' && (
         <HintPill tone={state === 'confirm' ? 'needs' : 'info'}>{ATTENDANCE_LABELS[state]}</HintPill>
       )}
       {confirmed && (
