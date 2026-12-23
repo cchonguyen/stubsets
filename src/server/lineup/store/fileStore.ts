@@ -801,6 +801,10 @@ export class FileLineupStore implements LineupStore {
     return this.listActivityFor(undefined, limit);
   }
 
+  async listActivityPage(query: import('./types').ActivityPageQuery) {
+    return this.listActivityPageFor(undefined, query);
+  }
+
   async deleteEventFor(uid: string | undefined, id: string) {
     const state = await this.load();
     const ev = state.events[id];
@@ -876,6 +880,30 @@ export class FileLineupStore implements LineupStore {
     // Rows written in the same millisecond keep their write order, newest first.
     const newestFirst = rows.map((r, i) => ({ r, i })).sort((a, b) => b.r.at.localeCompare(a.r.at) || b.i - a.i);
     return clone(newestFirst.map((x) => x.r).slice(0, limit));
+  }
+
+  async listActivityPageFor(uid: string | undefined, query: import('./types').ActivityPageQuery) {
+    const offset = Math.max(0, query.offset ?? 0);
+    const limit = Math.min(Math.max(query.limit || 25, 1), 200);
+    const asc = query.sort === 'asc';
+    const fq = query.fieldQuery?.trim().toLowerCase() ?? '';
+    const eventIdSet = query.eventIds ? new Set(query.eventIds) : null;
+    const rows = ((await this.load()).activity ?? []).filter((r) => {
+      if (uid !== undefined && r.userId !== uid) return false;
+      if (query.action && r.action !== query.action) return false;
+      if (query.eventId && r.eventId !== query.eventId) return false;
+      if (fq || eventIdSet) {
+        const matchesField = fq ? (r.field ?? '').toLowerCase().includes(fq) || r.action.toLowerCase().includes(fq) : false;
+        const matchesEvent = eventIdSet ? Boolean(r.eventId && eventIdSet.has(r.eventId)) : false;
+        if (!matchesField && !matchesEvent) return false;
+      }
+      return true;
+    });
+    const ordered = rows
+      .map((r, i) => ({ r, i }))
+      .sort((a, b) => (asc ? a.r.at.localeCompare(b.r.at) || a.i - b.i : b.r.at.localeCompare(a.r.at) || b.i - a.i));
+    const page = ordered.slice(offset, offset + limit).map((x) => x.r);
+    return { activity: clone(page), total: ordered.length, hasMore: offset + page.length < ordered.length };
   }
 
   private logActivity(state: FileState, uid: string | undefined, drafts: ActivityDraft[], at: string) {
@@ -3554,6 +3582,9 @@ function scopedFileStore(base: FileLineupStore, scope: UserScope): LineupStore {
     },
     async listActivity(limit) {
       return base.listActivityFor(scope.userId, limit);
+    },
+    async listActivityPage(query) {
+      return base.listActivityPageFor(scope.userId, query);
     },
     async purgeActivity() {
       return 0;

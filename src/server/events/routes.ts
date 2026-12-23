@@ -301,11 +301,35 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
     }
   });
 
-  // The Log: every save, delete and restore, newest first. Kept one year.
+  // The Log: every save, delete and restore, paginated and filterable. Kept one year.
+  const VALID_ACTIONS = new Set(['create', 'update', 'delete', 'restore', 'undo']);
   router.get('/activity', async (req, res) => {
     try {
-      const limit = Math.min(Math.max(Number(req.query.limit) || 200, 1), 500);
-      res.json({ activity: await deps.store.listActivity(limit) });
+      const limit = Math.min(Math.max(Number(req.query.limit) || 25, 1), 200);
+      const offset = Math.max(Number(req.query.offset) || 0, 0);
+      const rawAction = typeof req.query.action === 'string' ? req.query.action : '';
+      const action = VALID_ACTIONS.has(rawAction) ? (rawAction as import('./activityLog').ActivityAction) : undefined;
+      const eventId = typeof req.query.eventId === 'string' && req.query.eventId.trim() ? req.query.eventId.trim() : undefined;
+      const sort = req.query.sort === 'asc' ? 'asc' : 'desc';
+      const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+      let eventIds: string[] | undefined;
+      if (q) {
+        const needle = q.toLowerCase();
+        const [active, deleted] = await Promise.all([deps.store.listEvents(), deps.store.listDeletedEvents()]);
+        eventIds = [...active, ...deleted]
+          .filter((e) => e.name.toLowerCase().includes(needle))
+          .map((e) => e.id);
+      }
+      const page = await deps.store.listActivityPage({
+        limit,
+        offset,
+        action,
+        eventId,
+        eventIds,
+        fieldQuery: q || undefined,
+        sort,
+      });
+      res.json(page);
     } catch (err) {
       fail(res, err);
     }

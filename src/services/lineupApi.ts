@@ -351,6 +351,24 @@ export const eventsApi = {
   erase: (id: string) => request<unknown>(`/api/events/${id}/erase`, post()),
   emptyTrash: () => request<{ removed: number }>('/api/events/trash/empty', post()).then((r) => r.removed),
   activity: (limit = 200) => request<{ activity: ActivityEntry[] }>(`/api/activity?limit=${limit}`).then((r) => r.activity),
+  activityPage: (params: {
+    limit?: number;
+    offset?: number;
+    action?: string;
+    eventId?: string;
+    sort?: 'desc' | 'asc';
+    q?: string;
+  } = {}) => {
+    const p = new URLSearchParams();
+    if (params.limit) p.set('limit', String(params.limit));
+    if (params.offset) p.set('offset', String(params.offset));
+    if (params.action && params.action !== 'all') p.set('action', params.action);
+    if (params.eventId) p.set('eventId', params.eventId);
+    if (params.sort) p.set('sort', params.sort);
+    if (params.q?.trim()) p.set('q', params.q.trim());
+    const qs = p.toString();
+    return request<{ activity: ActivityEntry[]; total: number; hasMore: boolean }>(`/api/activity${qs ? `?${qs}` : ''}`);
+  },
   // vaultLocked says whether this browser has the vault open; the server refuses sensitive rows while it is locked.
   undo: (id: string, vaultLocked: boolean) => request<unknown>(`/api/activity/${id}/undo`, post({ vaultLocked })),
   research: (id: string, useGemini = false) =>
