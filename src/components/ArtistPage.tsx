@@ -24,10 +24,10 @@ function ShowNote({ label, event, tilt, tone }: { label: string; event?: LoggedE
   const year = event ? eventYear(event) : null;
   const place = event ? placeLabel(event) : null;
   return (
-    <PostIt tilt={tilt} tone={tone} className="h-full !px-3 !py-4 sm:!px-4">
-      <div className="font-mono text-xs">{label}</div>
-      <div className="poster-head mt-1 text-4xl leading-none tabular-nums">{year ?? '—'}</div>
-      {place && <div className="mt-1 text-xs leading-snug">{place}</div>}
+    <PostIt tilt={tilt} tone={tone} className="h-full min-w-0 !px-3 !py-4 sm:!px-4">
+      <div className="font-mono text-xs [overflow-wrap:anywhere]">{label}</div>
+      <div className="poster-head mt-1 text-3xl leading-none tabular-nums sm:text-4xl">{year ?? '—'}</div>
+      {place && <div className="mt-1 text-xs leading-snug [overflow-wrap:anywhere]">{place}</div>}
     </PostIt>
   );
 }
@@ -100,9 +100,9 @@ export function ArtistPage({ artist: a, portraits, onOpenEvent, onClose, extras 
 
         <div className="space-y-6 px-[clamp(18px,4vw,40px)] py-6">
           <div className="grid grid-cols-3 gap-3 sm:gap-5">
-            <PostIt tilt={-1.25} tone="paper" className="h-full !px-3 !py-4 sm:!px-4">
-              <div className="font-mono text-xs">Times seen</div>
-              <div className="poster-head mt-1 text-4xl leading-none tabular-nums">{times}</div>
+            <PostIt tilt={-1.25} tone="paper" className="h-full min-w-0 !px-3 !py-4 sm:!px-4">
+              <div className="font-mono text-xs [overflow-wrap:anywhere]">Times seen</div>
+              <div className="poster-head mt-1 text-3xl leading-none tabular-nums sm:text-4xl">{times}</div>
               {special > 0 && <div className="mt-1 text-xs">{special} special {special === 1 ? 'set' : 'sets'}</div>}
               {a.guestAt.length > 0 && (
                 <div className="mt-1 text-xs">
