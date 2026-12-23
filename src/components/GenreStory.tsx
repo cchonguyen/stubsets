@@ -116,7 +116,7 @@ export const GenreStory: React.FC<GenreStoryProps> = ({
             return (
               <li key={item.group} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm">
                 <span className="w-11 shrink-0 font-mono text-xs tabular-nums text-text-muted">{item.year}</span>
-                <span className="w-56 shrink-0 truncate font-medium text-text" title={item.group}>{item.group}</span>
+                <span className="min-w-0 truncate font-medium text-text sm:w-56 sm:shrink-0" title={item.group}>{item.group}</span>
                 {onOpenEvent ? (
                   <button
                     type="button"

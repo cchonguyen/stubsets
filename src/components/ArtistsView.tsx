@@ -620,9 +620,9 @@ export const ArtistsView: React.FC<ArtistsViewProps> = ({ events, onOpenEvent, o
           [repeat, 'Seen more than once'],
           [favourites, 'Favorite sets'],
         ].map(([value, label], i) => (
-          <PostIt key={label} tilt={NOTE_TILTS[i]} tone={NOTE_TONES[i]} delay={i * 0.06} className="h-full !px-3 !py-4 sm:!px-4">
-            <div className="poster-head text-4xl leading-none tabular-nums">{value}</div>
-            <div className="mt-1 font-mono text-xs">{label}</div>
+          <PostIt key={label} tilt={NOTE_TILTS[i]} tone={NOTE_TONES[i]} delay={i * 0.06} className="h-full min-w-0 !px-3 !py-4 sm:!px-4">
+            <div className="poster-head text-3xl leading-none tabular-nums sm:text-4xl">{value}</div>
+            <div className="mt-1 font-mono text-xs [overflow-wrap:anywhere]">{label}</div>
           </PostIt>
         ))}
       </div>
