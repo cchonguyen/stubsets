@@ -441,7 +441,7 @@
     },
     {
       "name": "Tooltip",
-      "purpose": "Short name on hover or focus.",
+      "purpose": "Short name on hover or focus; flips below near the top edge and clamps horizontally inside the viewport or modal.",
       "props": {
         "label": "string",
         "children": "node"
