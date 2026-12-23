@@ -229,21 +229,21 @@ const DetailsCell: React.FC<{
           }
         />
       )}
+      {confirmed && (
+        <IconBadge icon={CircleCheck} label="Confirmed" tooltip="Lineup confirmed" tone="good" expanded={expandLabels} />
+      )}
+      {email && (
+        <IconBadge icon={Mail} label="Email" tooltip="Added from a ticket email" tone="neutral" expanded={expandLabels} />
+      )}
       {e.rating ? <Stars value={e.rating} size="sm" /> : null}
       {hasPrice && (
         <span className="font-mono text-xs tabular-nums text-text-muted" title={`Ticket price: ${priceLabel(e.ticketPrice!, e.ticketCurrency)}`}>
           {priceLabel(e.ticketPrice!, e.ticketCurrency)}
         </span>
       )}
-      {email && (
-        <IconBadge icon={Mail} label="Email" tooltip="Added from a ticket email" tone="neutral" expanded={expandLabels} />
-      )}
       {needs && <HintPill tone="needs">{NEEDS_LABELS[needs]}</HintPill>}
       {state !== 'went' && state !== 'upcoming' && (
         <HintPill tone={state === 'confirm' ? 'needs' : 'info'}>{ATTENDANCE_LABELS[state]}</HintPill>
-      )}
-      {confirmed && (
-        <IconBadge icon={CircleCheck} label="Confirmed" tooltip="Lineup confirmed" tone="good" expanded={expandLabels} />
       )}
       {formats.map((f) => (
         <FormatChip key={f} value={f} inferred={isGuessedFormat(e.editionFormatReason) ? e.editionFormatReason?.reason : undefined} />
