@@ -10,6 +10,7 @@ import { EventTitle } from './EventTitle';
 import { Ledger } from './ui/Ledger';
 import { StubHeader } from './ui/StubHeader';
 import { Pill as UiPill } from './ui/Pill';
+import { MenuButton } from './ui/MenuButton';
 import { Segmented } from './ui/Segmented';
 import { shareGroup } from '../server/events/genreVocabulary';
 import { ARTIST_SORTS, artistSummaries, ArtistSort, ArtistSummary, groupArtists, jumpTargets, sortArtists } from '../services/artists';
@@ -207,7 +208,6 @@ const ArtistRow: React.FC<ArtistProps> = ({ artist: a, genre, portraits, onOpenE
             Guest {a.guestAt.length}×
           </span>
         )}
-        {orbits?.length && nameOf && onOpenOrbit ? <OrbitPill orbits={orbits} nameOf={nameOf} onOpen={onOpenOrbit} nested /> : null}
       </span>
       {genre?.genres.length ? (
         <span className="hidden max-w-[10rem] truncate text-xs text-text-muted lg:block" title={genreTitle(genre, isOwner)}>
@@ -639,55 +639,56 @@ export const ArtistsView: React.FC<ArtistsViewProps> = ({ events, onOpenEvent, o
           />
         </label>
         {(parents.length > 0 || families.length > 0 || umbrellas.length > 0 || styles.length > 0) && (
-          <select
-            value={genre}
-            onChange={(e) => setGenre(e.target.value)}
-            aria-label="Genre"
-            className="min-h-11 shrink-0 rounded-control border border-line-strong bg-surface-1 px-3 py-2 text-sm text-text focus:border-accent focus:outline-none sm:min-h-9"
-          >
-            <option value="">All genres</option>
-            {parents.map((p) => (
-              <option key={p} value={GROUP + p}>
-                {p}
-              </option>
-            ))}
-            {families.length > 0 && (
-              <optgroup label="Families">
-                {families.map((f) => (
-                  <option key={f} value={FAMILY + f}>
-                    {f}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {umbrellas.length > 0 && (
-              <optgroup label="Including related genres">
-                {umbrellas.map(([key, name]) => (
-                  <option key={key} value={UMBRELLA + key}>
-                    {name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {styles.length > 0 && (
-              <optgroup label="Styles">
-                {styles.map(([key, name]) => (
-                  <option key={key} value={STYLE + key}>
-                    {name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
+          <span className="relative inline-flex shrink-0 items-center">
+            <select
+              value={genre}
+              onChange={(e) => setGenre(e.target.value)}
+              aria-label="Genre"
+              className="min-h-11 max-w-[10.5rem] appearance-none cursor-pointer truncate rounded-control border border-line-strong bg-surface-1 py-2 pl-3 pr-7 text-sm text-text focus:border-accent focus:outline-none sm:min-h-9"
+            >
+              <option value="">All genres</option>
+              {parents.map((p) => (
+                <option key={p} value={GROUP + p}>
+                  {p}
+                </option>
+              ))}
+              {families.length > 0 && (
+                <optgroup label="Families">
+                  {families.map((f) => (
+                    <option key={f} value={FAMILY + f}>
+                      {f}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {umbrellas.length > 0 && (
+                <optgroup label="Including related genres">
+                  {umbrellas.map(([key, name]) => (
+                    <option key={key} value={UMBRELLA + key}>
+                      {name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {styles.length > 0 && (
+                <optgroup label="Styles">
+                  {styles.map(([key, name]) => (
+                    <option key={key} value={STYLE + key}>
+                      {name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-text-muted" aria-hidden="true" />
+          </span>
         )}
-        <Segmented
+        <MenuButton
           label="Order"
           value={sort}
           onChange={setSort}
-          stretch
-          compact
-          className="order-last w-full flex-nowrap! sm:order-none sm:w-auto sm:shrink-0"
           options={ARTIST_SORTS.map((s) => ({ value: s.value, label: s.label }))}
+          className="shrink-0 [&>button]:border-line-strong"
         />
         <Segmented
           label="View"
