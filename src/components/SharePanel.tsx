@@ -6,6 +6,7 @@ import { ShareLinkView, shareApi } from '../services/lineupApi';
 import type { ShareSettings } from '../server/share/types';
 import type { LoggedEvent } from '../server/events/types';
 import { mostSeenCardImage } from './ShareCards';
+import { SharePreviewMockup } from './SharePreviewMockup';
 import { useMemberPortraits } from '../services/portraits';
 
 // "Your link" on the Share page: make a read-only link to your history, choose
@@ -190,94 +191,100 @@ export const SharePanel: React.FC<SharePanelProps> = ({ sample, events = [], tod
           <Equalizer /> Loading…
         </p>
       ) : (
-        <>
-          <section className="space-y-2">
-            <label className="block text-sm text-text-muted" htmlFor="share-name">
-              Name on the page
-            </label>
-            <div className="flex gap-2">
-              <input
-                id="share-name"
-                value={settings.displayName}
-                maxLength={60}
-                onChange={(e) => change({ displayName: e.target.value })}
-                placeholder="Your name"
-                className="min-h-11 min-w-0 flex-1 rounded-control border border-line-strong bg-surface-1 px-3 py-2 text-sm text-text placeholder:text-text-faint focus:border-accent focus:outline-none sm:min-h-9"
-              />
-              {nameChanged && (
-                <button
-                  className={button}
-                  disabled={!!busy || !settings.displayName.trim()}
-                  onClick={() => run('save', async () => setLink(await shareApi.update(settings)))}
-                >
-                  Save
-                </button>
-              )}
-            </div>
-          </section>
-
-          <section className="space-y-3">
-            {toggle('showDates', 'Show exact dates', 'Off: years only, and events in a year listed A to Z.')}
-            {toggle('showVenues', 'Show venues', 'Off: city only.')}
-            {toggle('showFormat', 'Show format', 'Club night, warehouse party and the like.')}
-            <label className="flex items-start gap-3 text-sm">
-              <input type="checkbox" checked={!!settings.previewPhotos} onChange={(e) => setPreview(e.target.checked)} disabled={!!busy} className="mt-1" />
-              <span>
-                <span className="text-text">Show artist photos in the link preview</span>
-                <span className="block text-xs text-text-muted">
-                  Apps that show a picture when you paste a link show your Most seen card: your totals, top artists and their photos.
-                  {busy === 'preview' && ' Drawing the picture…'}
-                  {busy !== 'preview' && settings.previewPhotos && link?.previewReady && ' The picture is ready.'}
-                </span>
-                {settings.previewPhotos && link?.previewReady && (
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start">
+          <div className="space-y-5">
+            <section className="space-y-2">
+              <label className="block text-sm text-text-muted" htmlFor="share-name">
+                Name on the page
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="share-name"
+                  value={settings.displayName}
+                  maxLength={60}
+                  onChange={(e) => change({ displayName: e.target.value })}
+                  placeholder="Your name"
+                  className="min-h-11 min-w-0 flex-1 rounded-control border border-line-strong bg-surface-1 px-3 py-2 text-sm text-text placeholder:text-text-faint focus:border-accent focus:outline-none sm:min-h-9"
+                />
+                {nameChanged && (
                   <button
-                    type="button"
-                    className="mt-1 text-xs font-semibold text-accent hover:underline disabled:opacity-40"
-                    disabled={!!busy}
-                    onClick={() => run('preview', async () => setLink(await uploadPicture()))}
+                    className={button}
+                    disabled={!!busy || !settings.displayName.trim()}
+                    onClick={() => run('save', async () => setLink(await shareApi.update(settings)))}
                   >
-                    Update the picture
+                    Save
                   </button>
                 )}
-              </span>
-            </label>
-          </section>
+              </div>
+            </section>
 
-          {link ? (
-            <section className="space-y-3 rounded-card border border-line bg-surface-1 p-4">
-              <p className="text-sm text-text-muted">Link active since <span className="font-mono tabular-nums text-text">{day(link.createdAt)}</span>.</p>
-              {url ? (
-                <div className="flex gap-2">
-                  <input readOnly value={url} onFocus={(e) => e.target.select()} className="min-h-11 min-w-0 flex-1 rounded-control border border-line-strong bg-page px-3 py-2 font-mono text-xs text-text sm:min-h-9" />
-                  <button className={button} onClick={copy}>
-                    {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? 'Copied' : 'Copy'}
+            <section className="space-y-3">
+              {toggle('showDates', 'Show exact dates', 'Off: years only, and events in a year listed A to Z.')}
+              {toggle('showVenues', 'Show venues', 'Off: city only.')}
+              {toggle('showFormat', 'Show format', 'Club night, warehouse party and the like.')}
+              <label className="flex items-start gap-3 text-sm">
+                <input type="checkbox" checked={!!settings.previewPhotos} onChange={(e) => setPreview(e.target.checked)} disabled={!!busy} className="mt-1" />
+                <span>
+                  <span className="text-text">Show artist photos in the link preview</span>
+                  <span className="block text-xs text-text-muted">
+                    Apps that show a picture when you paste a link show your Most seen card: your totals, top artists and their photos.
+                    {busy === 'preview' && ' Drawing the picture…'}
+                    {busy !== 'preview' && settings.previewPhotos && link?.previewReady && ' The picture is ready.'}
+                  </span>
+                  {settings.previewPhotos && link?.previewReady && (
+                    <button
+                      type="button"
+                      className="mt-1 text-xs font-semibold text-accent hover:underline disabled:opacity-40"
+                      disabled={!!busy}
+                      onClick={() => run('preview', async () => setLink(await uploadPicture()))}
+                    >
+                      Update the picture
+                    </button>
+                  )}
+                </span>
+              </label>
+            </section>
+
+            {link ? (
+              <section className="space-y-3 rounded-card border border-line bg-surface-1 p-4">
+                <p className="text-sm text-text-muted">Link active since <span className="font-mono tabular-nums text-text">{day(link.createdAt)}</span>.</p>
+                {url ? (
+                  <div className="flex gap-2">
+                    <input readOnly value={url} onFocus={(e) => e.target.select()} className="min-h-11 min-w-0 flex-1 rounded-control border border-line-strong bg-page px-3 py-2 font-mono text-xs text-text sm:min-h-9" />
+                    <button className={button} onClick={copy}>
+                      {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-xs text-text-muted">
+                    For safety only a fingerprint of the link is kept, so it can't be shown again here. Make a new link to copy one (the old one stops
+                    working).
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <a className={button} href={shareApi.previewUrl} target="_blank" rel="noreferrer">
+                    <ExternalLink className="h-4 w-4" /> Preview
+                  </a>
+                  <button className={button} disabled={!!busy} onClick={create}>
+                    {busy === 'create' && <Equalizer size="sm" />} New link
+                  </button>
+                  <button className={button} disabled={!!busy} onClick={turnOff}>
+                    {busy === 'off' && <Equalizer size="sm" />} Turn off
                   </button>
                 </div>
-              ) : (
-                <p className="text-xs text-text-muted">
-                  For safety only a fingerprint of the link is kept, so it can't be shown again here. Make a new link to copy one (the old one stops
-                  working).
-                </p>
-              )}
-              <div className="flex flex-wrap gap-2">
-                <a className={button} href={shareApi.previewUrl} target="_blank" rel="noreferrer">
-                  <ExternalLink className="h-4 w-4" /> Preview
-                </a>
-                <button className={button} disabled={!!busy} onClick={create}>
-                  {busy === 'create' && <Equalizer size="sm" />} New link
-                </button>
-                <button className={button} disabled={!!busy} onClick={turnOff}>
-                  {busy === 'off' && <Equalizer size="sm" />} Turn off
-                </button>
-              </div>
-              <p className="text-xs text-text-muted">New link and Turn off stop the current link at once. Anyone you sent it to sees "This link isn't active".</p>
-            </section>
-          ) : (
-            <button className={primary} disabled={!!busy || !settings.displayName.trim()} onClick={create}>
-              {busy === 'create' && <Equalizer size="sm" />} Create link
-            </button>
-          )}
-        </>
+                <p className="text-xs text-text-muted">New link and Turn off stop the current link at once. Anyone you sent it to sees "This link isn't active".</p>
+              </section>
+            ) : (
+              <button className={primary} disabled={!!busy || !settings.displayName.trim()} onClick={create}>
+                {busy === 'create' && <Equalizer size="sm" />} Create link
+              </button>
+            )}
+          </div>
+
+          <div className="lg:sticky lg:top-20">
+            <SharePreviewMockup settings={settings} events={events} today={today} portraits={portraits} />
+          </div>
+        </div>
       )}
     </div>
   );
