@@ -3,7 +3,7 @@ import { useIsOwner } from './MeContext';
 import { noteView } from '../services/vaultSession';
 import { draftAfterStoredChange } from '../services/fieldDraft';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Calendar, CalendarCheck, CalendarRange, Check, ChevronDown, CircleHelp, CloudSun, ExternalLink, FolderCog, Globe, Heart, Info, Lightbulb, Layers, ListFilter, ListMusic, Loader2, MapPin, Plus, RefreshCw, Search, Star, StickyNote, Tag, Ticket, Trash2, Type, Users, X, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, Calendar, CalendarCheck, CalendarRange, Check, ChevronDown, CircleHelp, CloudSun, ExternalLink, FolderCog, Globe, Heart, Info, Lightbulb, Layers, ListFilter, ListMusic, Loader2, MapPin, Plus, RefreshCw, Search, Sparkles, Star, StickyNote, Tag, Ticket, Trash2, Type, Users, X, type LucideIcon } from 'lucide-react';
 import {
   ArtistSuggestion,
   canonicalApi,
@@ -43,6 +43,8 @@ import { NameList } from './ui/NameList';
 import { editionGuests, guestOffers, type GuestOffer } from '../services/editionGuests';
 import { FormatPicker } from './FormatPicker';
 import { BadgeRow } from './ui/BadgeRow';
+import { CountBubble } from './ui/Pill';
+import { Stars } from './ui/Stars';
 import { badgesFor } from '../services/badges';
 import { formatLabel, HOUSE_RULES, settingOf, SETTING_LABELS } from '../shared/formats';
 import { usePlaceAutofill } from './PlaceFields';
@@ -196,7 +198,7 @@ const NotesReadRow: React.FC<{
       icon={StickyNote}
       label="Notes"
       value={locked ? `🔒 ${view.badge}` : shown ? shown : undefined}
-      emptyText="Not set"
+      emptyText="Write some notes about this event"
       disabled={locked}
       flash={flash}
       open={open}
@@ -2022,14 +2024,9 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
   };
   // The guided card asks the question for the gap the strip's Next went to, until that gap is filled.
   const [guide, setGuide] = useState<Gap | null>(null);
+  // HeroBar (status pills + gap strip) collapses by default; opens via "Fill Gaps" or stays open after "Next with gaps".
+  const [fillGapsOpen, setFillGapsOpen] = useState(false);
   const fx = useFx([event]);
-  // The Your night summary: who you went with and what the ticket cost, when you've said. Locked names stay hidden.
-  const night = [
-    !event.peopleLocked && event.companions.length ? `With ${event.companions.join(', ')}` : '',
-    event.ticketPrice != null ? `Ticket ${event.ticketCurrency ? priceLabel(event.ticketPrice, event.ticketCurrency) : event.ticketPrice}` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
   const current = guide && gapsLeft.includes(guide) ? guide : (gapsLeft[0] ?? null);
   const at = current ? gapsLeft.indexOf(current) : -1;
   const [notesOpen] = useState(() => sectionOpen('notes', true));
@@ -2081,7 +2078,27 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
       rows={rows}
       openId={event.id}
       closeDisabled={reviewing}
-      status={<SaveStatus track={track} onRetry={retrySaves} hint={hint} />}
+      status={
+        <div className="flex min-w-0 items-center gap-2.5">
+          <button
+            type="button"
+            aria-expanded={fillGapsOpen}
+            onClick={() => setFillGapsOpen((o) => !o)}
+            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-control border px-2.5 text-xs font-semibold transition-colors ${
+              fillGapsOpen
+                ? 'border-accent-tint-line bg-accent-tint text-text'
+                : 'border-line-strong bg-surface-1 text-text hover:border-accent-tint-line'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5 text-second" aria-hidden="true" />
+            <span>Fill Gaps</span>
+            {gapsLeft.length > 0 && <CountBubble tone={fillGapsOpen ? 'solid' : 'soft'}>{gapsLeft.length}</CountBubble>}
+          </button>
+          <SaveStatus track={track} onRetry={retrySaves} hint={hint} />
+        </div>
+      }
+      headerRight={<Stars value={event.rating ?? null} onChange={(rating) => void save({ rating })} size="md" />}
+      onNextWithGaps={() => setFillGapsOpen(true)}
       hero={
         <>
           <PosterHeader
@@ -2103,8 +2120,6 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
             state={state}
             confirmedBy={confirmations.length}
             lineupCount={edition ? edition.performances.filter((p) => p.status !== 'cancelled').length : 0}
-            rating={event.rating ?? null}
-            onRate={(rating) => void save({ rating })}
             onShowSources={() => document.getElementById("event-sources")?.scrollIntoView({ behavior: scrollBehavior(), block: "nearest" })}
             onWent={wentHere}
             onMissed={() => void save({ attendance: 'missed' })}
@@ -2113,6 +2128,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
             needsWeekend={needsWeekendPrompt(event, edition)}
             onPick={showGap}
             onNext={() => showGap(gapsLeft[(at + 1) % gapsLeft.length])}
+            collapsed={!fillGapsOpen}
           />
         </>
       }
@@ -2538,7 +2554,6 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
         >
           <summary className={`${cardTitle} flex cursor-pointer list-none items-center justify-between gap-2`}>
             <span className="flex-1">Your night</span>
-            {night && <span className="truncate text-sm font-normal text-text-muted">{night}</span>}
             <ChevronDown className="h-4 w-4 text-text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
           </summary>
 
@@ -2547,7 +2562,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
               icon={Users}
               label="Went with"
               value={event.peopleLocked ? "🔒 Vault locked" : event.companions.length ? event.companions.join(", ") : undefined}
-              emptyText="Not set"
+              emptyText="Add who you went with"
               disabled={Boolean(event.peopleLocked)}
               flash={flashing.includes("companions")}
               open={openRow === "companions"}
@@ -2563,12 +2578,6 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
               )}
             />
 
-            {badges.length > 0 && (
-              <div className="py-1.5">
-                <BadgeRow badges={badges} />
-              </div>
-            )}
-
             <ReadRow
               icon={Tag}
               label="Format"
@@ -2580,7 +2589,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
                   </span>
                 ) : undefined
               }
-              emptyText={event.editionId ? "Not set" : "Link this event to set a Format"}
+              emptyText={event.editionId ? "Add format" : "Link this event to set a Format"}
               flash={flashing.includes("format")}
               open={openRow === "format"}
               onOpenChange={(o) => setOpenRow(o ? "format" : null)}
@@ -2619,7 +2628,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
                     ? [priceLabel(event.ticketPrice, event.ticketCurrency), usdHint(event.ticketPrice, event.ticketCurrency, fx)].filter(Boolean).join(' ')
                     : String(event.ticketPrice)
               }
-              emptyText="Not set"
+              emptyText="Add ticket price"
               {...infoFor({ source: event.sources.ticketPrice })}
               flash={flashing.includes("ticketPrice")}
               open={openRow === "ticketPrice"}
@@ -2646,36 +2655,51 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
             />
           </ReadList>
 
-          {((onManage && manageLinks(event).length > 0) || (canManageEdition && event.editionId)) && (
-            <p className="flex flex-wrap items-center gap-1.5 border-t border-line pt-3 text-[11px] text-text-muted">
-              <FolderCog className="h-3 w-3" /> Edit on every event in Manage:
-              {onManage && manageLinks(event).map((m) => (
-                <button
-                  key={`${m.target.kind}:${m.target.id}`}
-                  onClick={() => onManage(m.target)}
-                  className="rounded-full border border-line px-2 py-0.5 text-text-muted hover:text-accent"
-                >
-                  {m.label}
-                </button>
-              ))}
-              {canManageEdition && event.editionId && (
-                <a
-                  href={editionUrl(event.editionId)}
-                  onClick={(e) => {
-                    if (isModifiedClick(e)) return;
-                    e.preventDefault();
-                    const url = editionUrl(event.editionId!);
-                    window.history.pushState({ fromManageList: false }, "", url);
-                    rememberManageSearch(new URL(url, window.location.origin).search);
-                    window.dispatchEvent(new PopStateEvent("popstate"));
-                  }}
-                  className="rounded-full border border-line px-2 py-0.5 text-text-muted hover:text-accent"
-                >
-                  Edition
-                </a>
-              )}
-            </p>
+          {badges.length > 0 && (
+            <div className="pt-1">
+              <BadgeRow badges={badges} />
+            </div>
           )}
+
+          {(() => {
+            const links = onManage ? manageLinks(event) : [];
+            if (canManageEdition && event.editionId) {
+              return (
+                <div className="border-t border-line pt-3">
+                  <a
+                    href={editionUrl(event.editionId)}
+                    onClick={(e) => {
+                      if (isModifiedClick(e)) return;
+                      e.preventDefault();
+                      const url = editionUrl(event.editionId!);
+                      window.history.pushState({ fromManageList: false }, "", url);
+                      rememberManageSearch(new URL(url, window.location.origin).search);
+                      window.dispatchEvent(new PopStateEvent("popstate"));
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs text-text-muted hover:text-accent hover:underline"
+                  >
+                    <FolderCog className="h-3.5 w-3.5" aria-hidden="true" />
+                    Edit on every event in Manage
+                  </a>
+                </div>
+              );
+            }
+            if (onManage && links.length > 0) {
+              return (
+                <div className="border-t border-line pt-3">
+                  <button
+                    type="button"
+                    onClick={() => onManage(links[0].target)}
+                    className="inline-flex items-center gap-1.5 text-xs text-text-muted hover:text-accent hover:underline"
+                  >
+                    <FolderCog className="h-3.5 w-3.5" aria-hidden="true" />
+                    Edit on every event in Manage
+                  </button>
+                </div>
+              );
+            }
+            return null;
+          })()}
         </details>
 
           </div>
