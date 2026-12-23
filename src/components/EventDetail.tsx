@@ -2078,25 +2078,23 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
       rows={rows}
       openId={event.id}
       closeDisabled={reviewing}
-      status={
-        <div className="flex min-w-0 items-center gap-2.5">
-          <button
-            type="button"
-            aria-expanded={fillGapsOpen}
-            onClick={() => setFillGapsOpen((o) => !o)}
-            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-control border px-2.5 text-xs font-semibold transition-colors ${
-              fillGapsOpen
-                ? 'border-accent-tint-line bg-accent-tint text-text'
-                : 'border-line-strong bg-surface-1 text-text hover:border-accent-tint-line'
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5 text-second" aria-hidden="true" />
-            <span>Fill Gaps</span>
-            {gapsLeft.length > 0 && <CountBubble tone={fillGapsOpen ? 'solid' : 'soft'}>{gapsLeft.length}</CountBubble>}
-          </button>
-          <SaveStatus track={track} onRetry={retrySaves} hint={hint} />
-        </div>
+      headerLeft={
+        <button
+          type="button"
+          aria-expanded={fillGapsOpen}
+          onClick={() => setFillGapsOpen((o) => !o)}
+          className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control border px-2.5 text-xs font-semibold transition-colors sm:min-h-9 ${
+            fillGapsOpen
+              ? 'border-accent-tint-line bg-accent-tint text-text'
+              : 'border-line-strong bg-surface-1 text-text hover:border-accent-tint-line'
+          }`}
+        >
+          <Sparkles className="h-3.5 w-3.5 text-second" aria-hidden="true" />
+          <span>Fill Gaps</span>
+          {gapsLeft.length > 0 && <CountBubble tone={fillGapsOpen ? 'solid' : 'soft'}>{gapsLeft.length}</CountBubble>}
+        </button>
       }
+      status={<SaveStatus track={track} onRetry={retrySaves} hint={hint} />}
       headerRight={<Stars value={event.rating ?? null} onChange={(rating) => void save({ rating })} size="md" />}
       onNextWithGaps={() => setFillGapsOpen(true)}
       hero={
