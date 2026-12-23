@@ -292,7 +292,7 @@ export const LineupTable: React.FC<LineupTableProps> = ({
                 </th>
                 {showTimes && (
                   <>
-                    <th scope="col" className="hidden whitespace-nowrap px-1.5 py-2 font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted sm:table-cell">
+                    <th scope="col" className="hidden max-w-[9rem] whitespace-nowrap px-1.5 py-2 font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted sm:table-cell">
                       Stage
                     </th>
                     <th scope="col" className="whitespace-nowrap py-2 pl-1.5 pr-3 text-right font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted">
@@ -386,11 +386,15 @@ export const LineupTable: React.FC<LineupTableProps> = ({
                     {showTimes && (
                     <>
                     <td
-                      className="hidden whitespace-nowrap px-1.5 py-2 align-middle text-xs sm:table-cell"
+                      className="hidden max-w-[9rem] whitespace-normal break-words px-1.5 py-2 align-middle text-xs leading-snug sm:table-cell"
                       title={stages.length > 0 ? stages.join(', ') : undefined}
                     >
                       {shortStages.length > 0 ? (
-                        <span className="text-text">{shortStages.join(', ')}</span>
+                        <span className="flex flex-col gap-0.5 text-text">
+                          {shortStages.map((st) => (
+                            <span key={st}>{st}</span>
+                          ))}
+                        </span>
                       ) : (
                         <span className="text-text-faint">Not known yet</span>
                       )}
