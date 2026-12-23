@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Building2,
   Calendar,
+  CalendarClock,
   CircleCheck,
   Clock,
   DollarSign,
@@ -202,6 +203,9 @@ const DetailsCell: React.FC<{
   if (!e.rating && !hasPrice && !email && !needs && !confirmed && state === 'went' && formats.length === 0 && !hasKind && !e.series) return dash;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
+      {state === 'upcoming' && (
+        <IconBadge icon={CalendarClock} label={ATTENDANCE_LABELS.upcoming} tooltip="Upcoming" tone="neutral" expanded={expandLabels} />
+      )}
       {eventKind === 'festival' && (
         <IconBadge icon={Tent} label="Festival" tooltip="Festival" tone="accent" expanded={expandLabels} />
       )}
@@ -225,21 +229,21 @@ const DetailsCell: React.FC<{
           }
         />
       )}
+      {confirmed && (
+        <IconBadge icon={CircleCheck} label="Confirmed" tooltip="Lineup confirmed" tone="good" expanded={expandLabels} />
+      )}
+      {email && (
+        <IconBadge icon={Mail} label="Email" tooltip="Added from a ticket email" tone="neutral" expanded={expandLabels} />
+      )}
       {e.rating ? <Stars value={e.rating} size="sm" /> : null}
       {hasPrice && (
         <span className="font-mono text-xs tabular-nums text-text-muted" title={`Ticket price: ${priceLabel(e.ticketPrice!, e.ticketCurrency)}`}>
           {priceLabel(e.ticketPrice!, e.ticketCurrency)}
         </span>
       )}
-      {email && (
-        <IconBadge icon={Mail} label="Email" tooltip="Added from a ticket email" tone="neutral" expanded={expandLabels} />
-      )}
       {needs && <HintPill tone="needs">{NEEDS_LABELS[needs]}</HintPill>}
-      {state !== 'went' && (
+      {state !== 'went' && state !== 'upcoming' && (
         <HintPill tone={state === 'confirm' ? 'needs' : 'info'}>{ATTENDANCE_LABELS[state]}</HintPill>
-      )}
-      {confirmed && (
-        <IconBadge icon={CircleCheck} label="Confirmed" tooltip="Lineup confirmed" tone="good" expanded={expandLabels} />
       )}
       {formats.map((f) => (
         <FormatChip key={f} value={f} inferred={isGuessedFormat(e.editionFormatReason) ? e.editionFormatReason?.reason : undefined} />
