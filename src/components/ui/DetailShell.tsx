@@ -286,15 +286,15 @@ export function DetailShell({ title, rows, openId, closeDisabled = false, header
         <header className="border-b border-line-strong bg-surface-1 px-3 py-1.5 sm:px-4">
           <div className="flex w-full items-center gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-1.5">
-              {headerLeft}
+              {headerLeft && <div className="hidden md:flex md:items-center">{headerLeft}</div>}
               {rows.length > 1 && (
-                <button type="button" disabled={!nextGap} onClick={goNextGap} className={`${navButton} shrink-0`}>
+                <button type="button" disabled={!nextGap} onClick={goNextGap} className={`${navButton} hidden shrink-0 md:inline-flex`}>
                   Next with gaps <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               )}
               {status && <div className="min-w-0 pl-1">{status}</div>}
             </div>
-            {headerRight && <div className="flex shrink-0 items-center">{headerRight}</div>}
+            {headerRight && <div className="hidden shrink-0 items-center md:flex">{headerRight}</div>}
             {mode !== 'split' && (
               <>
                 {place >= 0 && rows.length > 1 && (

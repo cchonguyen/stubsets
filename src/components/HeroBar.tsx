@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import type { AttendanceState } from '../server/events/attendance';
 import type { Gap } from '../services/table';
@@ -25,10 +26,13 @@ interface Props {
   onPick: (gap: Gap) => void;
   onNext: () => void;
   collapsed?: boolean;
+  // Shown only on mobile (< md) so Fill Gaps, Next with gaps, and Rating live in the hero bar instead of crowding the top bar.
+  mobileBar?: ReactNode;
 }
 
 // Collapsible bar under the ticket: status, dates confirmed, lineup count, "Did you go?", and what is still to fill in.
-// Stars live in the DetailShell top bar. When collapsed, only unconfirmed past shows keep their "Did you go?" buttons visible.
+// On desktop (>= md), Fill Gaps and Rating live in the DetailShell top bar and this bar collapses by default.
+// On mobile (< md), this bar stays visible with Fill Gaps and Rating so the top bar stays uncluttered.
 export function HeroBar({
   state,
   confirmedBy,
@@ -42,31 +46,41 @@ export function HeroBar({
   onPick,
   onNext,
   collapsed = false,
+  mobileBar,
 }: Props) {
   const status = STATUS[state];
 
   if (collapsed) {
-    if (state !== 'confirm') return null;
+    if (state !== 'confirm' && !mobileBar) return null;
     return (
-      <section aria-label="Confirm attendance" className="space-y-2 border-b border-line-strong px-5 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Pill tone="warn">{status.text}</Pill>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="primary" className="min-h-11 sm:min-h-9" onClick={onWent}>
-              Yes, I went
-            </Button>
-            <Button className="min-h-11 sm:min-h-9" onClick={onMissed}>
-              No, I didn't go
-            </Button>
+      <section
+        aria-label={state === 'confirm' ? 'Confirm attendance' : 'Fill gaps and rating'}
+        className={`space-y-3 border-b border-line-strong px-4 py-3 sm:px-5 ${state === 'confirm' ? '' : 'md:hidden'}`}
+      >
+        {mobileBar && <div className="md:hidden">{mobileBar}</div>}
+        {state === 'confirm' && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Pill tone="warn">{status.text}</Pill>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="primary" className="min-h-11 sm:min-h-9" onClick={onWent}>
+                  Yes, I went
+                </Button>
+                <Button className="min-h-11 sm:min-h-9" onClick={onMissed}>
+                  No, I didn't go
+                </Button>
+              </div>
+            </div>
+            <p className="text-xs text-text-muted">It's over, and it stays out of Stats, Artists and the Map until you say.</p>
           </div>
-        </div>
-        <p className="text-xs text-text-muted">It's over, and it stays out of Stats, Artists and the Map until you say.</p>
+        )}
       </section>
     );
   }
 
   return (
-    <section aria-label="Status and gaps" className="space-y-3 border-b border-line-strong px-5 py-4">
+    <section aria-label="Status and gaps" className="space-y-3 border-b border-line-strong px-4 py-3.5 sm:px-5 sm:py-4">
+      {mobileBar && <div className="md:hidden">{mobileBar}</div>}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <Pill tone={status.tone}>
