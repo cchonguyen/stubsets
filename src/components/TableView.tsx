@@ -499,15 +499,15 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
           type="button"
           onClick={toggleExpandLabels}
           aria-pressed={expandLabels}
-          title={expandLabels ? 'Show compact icons in Details column' : 'Expand icons with text labels in Details column'}
-          className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control border px-3 text-sm sm:min-h-9 ${
+          title={expandLabels ? 'Show compact icons in Details' : 'Expand icons with text labels in Details'}
+          className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control border px-3 text-sm md:hidden ${
             expandLabels
               ? 'border-accent-tint-line bg-accent-tint font-medium text-text'
               : 'border-line-strong bg-surface-1 text-text-muted hover:border-accent-tint-line hover:text-text'
           }`}
         >
           <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-          <span className="hidden sm:inline">{expandLabels ? 'Compact icons' : 'Expand labels'}</span>
+          <span className="hidden sm:inline">{expandLabels ? 'Compact' : 'Expand labels'}</span>
         </button>
         {fillButton}
       </div>
@@ -739,6 +739,24 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
                           <span aria-hidden="true">· {rows.length < events.length ? `${rows.length} of ${events.length}` : events.length}</span>
                         </span>
                       )}
+                    </span>
+                  ) : c.label === 'Details' ? (
+                    <span className="flex items-center justify-between gap-2">
+                      <span>{c.label}</span>
+                      <button
+                        type="button"
+                        onClick={toggleExpandLabels}
+                        aria-pressed={expandLabels}
+                        title={expandLabels ? 'Show compact icons' : 'Expand icons with text labels'}
+                        className={`inline-flex items-center gap-1 rounded-control border px-1.5 py-0.5 font-sans text-[11px] font-medium normal-case tracking-normal transition-colors ${
+                          expandLabels
+                            ? 'border-accent-tint-line bg-accent-tint text-text'
+                            : 'border-line bg-surface-1 text-text-muted hover:border-line-strong hover:text-text'
+                        }`}
+                      >
+                        <Eye className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>{expandLabels ? 'Compact' : 'Expand labels'}</span>
+                      </button>
                     </span>
                   ) : (
                     c.label
