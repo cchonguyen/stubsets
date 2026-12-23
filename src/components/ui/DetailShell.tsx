@@ -185,7 +185,7 @@ export function DetailShell({ title, rows, openId, closeDisabled = false, header
       ? 'relative flex min-w-0 flex-1 flex-col bg-page'
       : mode === 'slide'
         ? 'absolute inset-y-0 right-0 flex w-[92%] flex-col border-l border-line-strong bg-page shadow-2xl'
-        : 'absolute inset-x-0 bottom-0 flex h-[92vh] flex-col rounded-t-2xl border-t border-line-strong bg-page pb-[env(safe-area-inset-bottom)] shadow-2xl';
+        : 'absolute inset-x-0 bottom-0 flex h-[92dvh] max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)] flex-col overflow-hidden rounded-t-2xl border-t border-line-strong bg-page pb-[env(safe-area-inset-bottom)] shadow-2xl';
 
   // The split view's content is the Table's width (max-w-6xl in App), so the detail reads as part of the same page.
   const width = mode === 'split' ? 'max-w-6xl' : 'max-w-2xl';
@@ -283,14 +283,18 @@ export function DetailShell({ title, rows, openId, closeDisabled = false, header
             <span className="h-1 w-10 rounded-full bg-line-strong" />
           </div>
         )}
-        <header className="border-b border-line-strong bg-surface-1 px-3 py-1.5 sm:px-4">
+        <header className="shrink-0 border-b border-line-strong bg-surface-1 px-3 py-1.5 sm:px-4">
           <div className="flex w-full items-center gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-1.5">
-              {headerLeft && <div className="hidden md:flex md:items-center">{headerLeft}</div>}
-              {rows.length > 1 && (
-                <button type="button" disabled={!nextGap} onClick={goNextGap} className={`${navButton} hidden shrink-0 md:inline-flex`}>
-                  Next with gaps <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
+              {(headerLeft || rows.length > 1) && (
+                <div className="hidden items-center gap-1.5 md:flex">
+                  {headerLeft}
+                  {rows.length > 1 && (
+                    <button type="button" disabled={!nextGap} onClick={goNextGap} className={`${navButton} shrink-0`}>
+                      Next with gaps <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
               )}
               {status && <div className="min-w-0 pl-1">{status}</div>}
             </div>
