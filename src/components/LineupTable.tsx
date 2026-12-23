@@ -295,7 +295,7 @@ export const LineupTable: React.FC<LineupTableProps> = ({
                     <th scope="col" className="hidden max-w-[9rem] whitespace-nowrap px-1.5 py-2 font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted sm:table-cell">
                       Stage
                     </th>
-                    <th scope="col" className="whitespace-nowrap py-2 pl-1.5 pr-3 text-right font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted">
+                    <th scope="col" className="max-w-[8rem] whitespace-nowrap py-2 pl-1.5 pr-3 text-right font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted">
                       Set time
                     </th>
                   </>
@@ -399,11 +399,22 @@ export const LineupTable: React.FC<LineupTableProps> = ({
                         <span className="text-text-faint">Not known yet</span>
                       )}
                     </td>
-                    <td className="whitespace-nowrap py-2 pl-1.5 pr-3 text-right align-middle font-mono text-xs tabular-nums">
+                    <td
+                      className="max-w-[8rem] whitespace-normal py-2 pl-1.5 pr-3 text-right align-middle font-mono text-xs leading-snug tabular-nums"
+                      title={fullTimes.length > 0 ? fullTimes.join(', ') : undefined}
+                    >
                       {fullTimes.length > 0 ? (
                         <>
-                          <span className="hidden text-text sm:inline">{fullTimes.join(', ')}</span>
-                          <span className="text-text sm:hidden">{startOnly[0]}</span>
+                          <span className="hidden flex-col items-end gap-0.5 text-text sm:inline-flex">
+                            {fullTimes.map((t) => (
+                              <span key={t} className="whitespace-nowrap">{t}</span>
+                            ))}
+                          </span>
+                          <span className="inline-flex flex-col items-end gap-0.5 text-text sm:hidden">
+                            {startOnly.map((t) => (
+                              <span key={t} className="whitespace-nowrap">{t}</span>
+                            ))}
+                          </span>
                         </>
                       ) : (
                         <span className="text-text-faint">No time</span>
