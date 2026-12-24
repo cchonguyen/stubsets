@@ -38,6 +38,7 @@ import { pastArtistNames, shortDateRange, weatherLine, weekendLabel } from '../s
 import { buildPastPlaces, cityPickPatch, formatPlaceLabel, unanimousPlace } from '../services/placeAutofill';
 import { seedMultiWeekends } from '../services/weekends';
 import { seriesDisplayName } from '../services/series';
+import { tourNightName } from '../server/tours/nightName';
 import { Button } from './ui/Button';
 import { Callout } from './ui/Callout';
 import { Equalizer } from './ui/Equalizer';
@@ -3437,18 +3438,40 @@ const EditionFactsForm: React.FC<{ edition: Edition; onCancel: () => void; onSav
               </div>
             );
           }
+          const selectedSeries = seriesList.find((s) => s.slug === seriesSlug);
+          const derivedTourName =
+            f.key === 'name' && selectedSeries?.kind === 'tour'
+              ? tourNightName(selectedSeries, {
+                  id: edition.id,
+                  city: values.city || edition.city,
+                  venue: values.venue || edition.venue,
+                  startDate: values.startDate || edition.startDate,
+                  format: edition.format,
+                })
+              : null;
           return (
-            <label key={f.key} className="space-y-1 text-xs text-text-muted">
-              <span className="block font-mono text-[11px] uppercase tracking-wider text-text-muted">{f.label}</span>
-              <input
-                type={f.type ?? 'text'}
-                aria-label={f.label}
-                className={`${field} w-full`}
-                placeholder={f.type ? undefined : 'Not known'}
-                value={values[f.key] ?? ''}
-                onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
-              />
-            </label>
+            <div key={f.key} className="space-y-1 text-xs text-text-muted">
+              <label className="block space-y-1">
+                <span className="block font-mono text-[11px] uppercase tracking-wider text-text-muted">{f.label}</span>
+                <input
+                  type={f.type ?? 'text'}
+                  aria-label={f.label}
+                  className={`${field} w-full`}
+                  placeholder={f.type ? undefined : 'Not known'}
+                  value={values[f.key] ?? ''}
+                  onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                />
+              </label>
+              {derivedTourName && derivedTourName !== (values.name ?? '').trim() && (
+                <button
+                  type="button"
+                  onClick={() => setValues((v) => ({ ...v, name: derivedTourName }))}
+                  className="block text-left text-xs text-accent hover:underline"
+                >
+                  Use “{derivedTourName}”
+                </button>
+              )}
+            </div>
           );
         })}
       </div>
