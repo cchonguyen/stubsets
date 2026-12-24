@@ -18,17 +18,27 @@ test('helpers: year removed, brand prefix removed', () => {
   assert.equal(qualifierFrom('Tension Tour', 'Kylie Minogue'), 'Tension Tour');
 });
 
-test('a series with no brand: one act across its editions is offered as the brand, else its own name', () => {
-  const series: SeriesRecord[] = [{ slug: 'alive', name: 'Alive' }, { slug: 'ultra', name: 'Ultra' }];
-  const editions = [ed('e1', 'Alive 2007', 'alive'), ed('e2', 'Ultra 2024', 'ultra')];
+test('a series with no brand: one act across its editions is offered as the brand; standalone festivals and artistKeys-linked tours are left alone', () => {
+  const series: SeriesRecord[] = [
+    { slug: 'alive', name: 'Alive' },
+    { slug: 'ultra', name: 'Ultra', kind: 'festival' },
+    { slug: 'ctrl-escape', name: 'John Summit: CTRL ESCAPE', kind: 'tour', artistKeys: ['john summit'] },
+  ];
+  const editions = [
+    ed('e1', 'Alive 2007', 'alive'),
+    ed('e2', 'Ultra 2024', 'ultra'),
+    ed('e3', 'CTRL ESCAPE – LA', 'ctrl-escape'),
+  ];
   const acts = [
     { editionId: 'e1', artistKey: 'daft punk', name: 'Daft Punk', status: 'billed' as const },
     { editionId: 'e2', artistKey: 'a', name: 'A', status: 'billed' as const },
     { editionId: 'e2', artistKey: 'b', name: 'B', status: 'billed' as const },
+    { editionId: 'e3', artistKey: 'john summit', name: 'John Summit', status: 'billed' as const },
   ];
   const issues = findSeriesIssues({ series, editions, acts, events: [] });
   assert.deepEqual(issues.find((i) => i.id === 'no-brand:alive')?.steps, [{ op: 'series', slug: 'alive', brand: 'Daft Punk', qualifier: 'Alive', aliases: ['Alive'] }]);
-  assert.deepEqual(issues.find((i) => i.id === 'no-brand:ultra')?.steps, [{ op: 'series', slug: 'ultra', brand: 'Ultra' }]);
+  assert.equal(issues.find((i) => i.id === 'no-brand:ultra'), undefined);
+  assert.equal(issues.find((i) => i.id === 'no-brand:ctrl-escape'), undefined);
 });
 
 test('the owner’s own ticks on linked events count as acts', () => {

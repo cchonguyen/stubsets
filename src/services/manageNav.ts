@@ -20,6 +20,7 @@ export interface ManageRouteState {
   section?: ArchiveSection;
   edition?: string;
   series?: string;
+  brand?: string;
   artist?: string;
   status?: EditionStatus;
   q?: string;
@@ -54,6 +55,7 @@ export function parseManageParams(search: string): ManageRouteState {
   const id = params.get('id')?.trim() || undefined;
   const edition = params.get('edition')?.trim() || undefined;
   const series = params.get('series')?.trim() || undefined;
+  const brand = params.get('brand')?.trim() || undefined;
   const artist = params.get('artist')?.trim() || undefined;
   const q = params.get('q')?.trim() || undefined;
 
@@ -64,6 +66,7 @@ export function parseManageParams(search: string): ManageRouteState {
     ...(id !== undefined ? { id } : {}),
     ...(edition !== undefined ? { edition } : {}),
     ...(series !== undefined ? { series } : {}),
+    ...(brand !== undefined ? { brand } : {}),
     ...(artist !== undefined ? { artist } : {}),
     ...(status !== undefined ? { status } : {}),
     ...(q !== undefined ? { q } : {}),
@@ -99,6 +102,10 @@ export function buildManageSearch(state: Partial<ManageRouteState> = {}): string
 
   if (state.series?.trim()) {
     params.set('series', state.series.trim());
+  }
+
+  if (state.brand?.trim()) {
+    params.set('brand', state.brand.trim());
   }
 
   if (state.artist?.trim()) {
@@ -140,6 +147,16 @@ export function seriesUrl(slug: string, extra?: Partial<ManageRouteState>): stri
     scope: 'archive',
     section: 'series',
     series: slug,
+    ...extra,
+  });
+}
+
+// Deep link to a canonical brand
+export function brandUrl(id: string, extra?: Partial<ManageRouteState>): string {
+  return buildManageUrl({
+    scope: 'archive',
+    section: 'brands',
+    brand: id,
     ...extra,
   });
 }

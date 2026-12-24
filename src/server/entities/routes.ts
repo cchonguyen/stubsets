@@ -1,4 +1,6 @@
 import { Response, Router } from 'express';
+import { getSupabaseClient } from '../supabase';
+import { createSupabaseBrandStore } from '../brands/store';
 import { runSeriesCleanup } from './seriesCleanup';
 import { SERIES_CLEANUP_PLAN } from './seriesCleanupPlan';
 import { fixSeriesIssue, seriesHealth } from './seriesHealth';
@@ -1382,13 +1384,36 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
           return null;
         }
       };
-      const [artist, artistRefs, ownerNames, communityCounts, aliases, portrait] = await Promise.all([
+      const getTours = async () => {
+        if (typeof store.listSeriesByArtistKey !== 'function') return [];
+        try {
+          const list = await store.listSeriesByArtistKey(key);
+          return list.map((s) => ({ slug: s.slug, name: s.name, kind: s.kind, qualifier: s.qualifier }));
+        } catch {
+          return [];
+        }
+      };
+      const getBrands = async () => {
+        const db = getSupabaseClient();
+        if (!db) return [];
+        try {
+          const bStore = createSupabaseBrandStore(db);
+          if (typeof bStore.listBrandsByArtistKey !== 'function') return [];
+          const list = await bStore.listBrandsByArtistKey(key);
+          return list.map((b) => ({ id: b.id, name: b.name }));
+        } catch {
+          return [];
+        }
+      };
+      const [artist, artistRefs, ownerNames, communityCounts, aliases, portrait, tours, brands] = await Promise.all([
         store.getArtist(key),
         store.listEditionArtistRefs({ artistKey: key }),
         store.listSeenArtistNames(),
         store.communityCounts(),
         store.getAliases(),
         getPortrait(),
+        getTours(),
+        getBrands(),
       ]);
       const matchingOwnerNames = ownerNames.filter((n) => normalizeName(n) === key);
       if (!artist && !matchingOwnerNames.length) throw new ManageError('No such artist.', 404);
@@ -1406,7 +1431,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
         aliases,
       ).find((a) => a.key === key);
       if (!row) throw new ManageError('No such artist.', 404);
-      return { artist: row, appearances: appearancesFromRefs(headers, artistRefs, key), portrait };
+      return { artist: row, appearances: appearancesFromRefs(headers, artistRefs, key), portrait, tours, brands };
     }),
   );
   // Catalog artists as records (GA3): rename, merge, AKAs. Each one writes a history entry, so Undo works.
