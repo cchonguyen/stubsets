@@ -37,11 +37,18 @@ export interface ComingUpEventLine {
   moreGenres: number;
 }
 
+export interface TourFollowerHighlight {
+  series: string;
+  stops: number;
+  cities: string[];
+}
+
 export type SpotlightCard =
   | { kind: 'comingUp'; items: ComingUpEventLine[] }
   | { kind: 'onThisDay'; items: OnThisDayItem[] }
   | { kind: 'streakOrGap'; data: StreakOrGap }
   | { kind: 'mostSeen'; data: MostSeenThisYear }
+  | { kind: 'tourFollower'; data: TourFollowerHighlight }
   | { kind: 'nextMilestone'; data: NextMilestone };
 
 export const ON_THIS_DAY_LIMIT = 3;
@@ -238,6 +245,33 @@ export function comingUpEvents(
   return out;
 }
 
+// Tour series where the member attended 2+ stops (docs/specs/event-taxonomy-and-hierarchy.md §5).
+// Picks the tour with the most stops (ties break by most recent stop, then name).
+export function tourFollowerCard(events: LoggedEvent[], today: string): TourFollowerHighlight | null {
+  const groups = new Map<string, { series: string; stops: number; lastDate: string; cities: string[] }>();
+  for (const e of wentTo(events, today)) {
+    if (e.seriesKind !== 'concert') continue;
+    const key = e.seriesSlug?.trim() || e.series?.trim().toLowerCase();
+    const label = e.series?.trim();
+    if (!key || !label) continue;
+    const d = eventSortDate(e) ?? '';
+    const city = e.city?.split(',')[0]?.trim();
+    const existing = groups.get(key);
+    if (existing) {
+      existing.stops += 1;
+      if (d > existing.lastDate) existing.lastDate = d;
+      if (city && !existing.cities.includes(city)) existing.cities.push(city);
+    } else {
+      groups.set(key, { series: label, stops: 1, lastDate: d, cities: city ? [city] : [] });
+    }
+  }
+  const ranked = [...groups.values()]
+    .filter((g) => g.stops >= 2)
+    .sort((a, b) => b.stops - a.stops || b.lastDate.localeCompare(a.lastDate) || a.series.localeCompare(b.series));
+  const top = ranked[0];
+  return top ? { series: top.series, stops: top.stops, cities: top.cities } : null;
+}
+
 export function spotlightCards(input: {
   events: LoggedEvent[];
   byArtist: Map<string, ArtistGenres>;
@@ -252,6 +286,8 @@ export function spotlightCards(input: {
   if (streak) cards.push({ kind: 'streakOrGap', data: streak });
   const mostSeen = mostSeenThisYear(input.events, input.today);
   if (mostSeen) cards.push({ kind: 'mostSeen', data: mostSeen });
+  const tour = tourFollowerCard(input.events, input.today);
+  if (tour) cards.push({ kind: 'tourFollower', data: tour });
   const milestone = nextMilestone(input.events, input.today);
   if (milestone) cards.push({ kind: 'nextMilestone', data: milestone });
   return cards;

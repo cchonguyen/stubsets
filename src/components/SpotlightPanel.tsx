@@ -14,6 +14,7 @@ function cardTitle(card: SpotlightCard): string {
   if (card.kind === 'comingUp') return 'Coming up';
   if (card.kind === 'onThisDay') return 'On this day';
   if (card.kind === 'mostSeen') return `Most seen in ${card.data.year}`;
+  if (card.kind === 'tourFollower') return 'On tour';
   if (card.kind === 'nextMilestone') return 'Next milestone';
   return card.data.kind === 'streak' ? 'Streak' : 'Since your last show';
 }
@@ -192,6 +193,17 @@ export const SpotlightPanel: React.FC<SpotlightPanelProps> = ({ cards, onOpenEve
               />
               <span>{`${card.data.runnerUp.name}, ${card.data.runnerUp.count} shows`}</span>
             </p>
+          )}
+        </div>
+      )}
+
+      {card.kind === 'tourFollower' && (
+        <div className="space-y-1">
+          <p className="font-display text-lg text-text">
+            {`${card.data.stops} stops on ${card.data.series}`}
+          </p>
+          {card.data.cities.length > 0 && (
+            <p className="text-xs text-text-muted">{card.data.cities.join(' · ')}</p>
           )}
         </div>
       )}
