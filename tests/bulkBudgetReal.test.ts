@@ -5,9 +5,13 @@ import test from 'node:test';
 import { inWorkerBudget } from './helpers/fakeSupabase.ts';
 import { prodSupabase, PROD } from './helpers/prodSeed.ts';
 import { SupabaseLineupStore } from '../src/server/lineup/store/supabaseStore.ts';
+import { createSupabaseBrandStore } from '../src/server/brands/store.ts';
 import { applyGenresCsv, previewGenresCsv } from '../src/server/events/genreCsvApply.ts';
 import { planFormatFill, applyFormatFill, FORMAT_FILL_BATCH } from '../src/server/events/formatFill.ts';
 import { planVenueFill, applyVenueFill } from '../src/server/canon/venueFill.ts';
+import { previewArtistBrandCleanup, applyArtistBrandCleanup } from '../src/server/entities/artistBrandCleanup.ts';
+import { tourNightRenames, renameTourNights } from '../src/server/entities/tourNames.ts';
+import { MANAGE_TOOLS, type ManageToolId } from '../src/services/manageNav.ts';
 
 const NOW = new Date('2026-12-14T08:00:00Z');
 const report = (what: string, run: { used: number; cpuMs: number }, rows: number, bytes: number) =>
@@ -63,4 +67,118 @@ test('Fill locations preview and apply stay inside one request and say what is l
   assert.ok(apply.used <= 45);
   assert.ok(applyBytes <= 10_000, `${applyBytes} bytes read`);
   assert.ok(apply.value!.left > 0 || apply.value!.filled.length === ids.length);
+});
+
+test('Clean up artist brands preview and apply fit one request on production-sized catalog', async () => {
+  const fake = prodSupabase({
+    rpc: {
+      list_canonical_series_summary: () =>
+        (fake.tables.get('event_series') ?? []).map((s) => ({ ...s, edition_count: 1 })),
+    },
+  });
+  // Seed two brands whose names match existing canonical artists, with linked tour series.
+  const brandsTable = fake.tables.get('brands')!;
+  brandsTable[0] = { ...brandsTable[0], name: 'Artist 0042', name_key: 'artist 0042', artist_keys: [] };
+  brandsTable[1] = { ...brandsTable[1], name: 'Artist 0100', name_key: 'artist 0100', artist_keys: [] };
+  const seriesTable = fake.tables.get('event_series')!;
+  seriesTable[0] = { ...seriesTable[0], kind: 'tour', name: 'Artist 0042 World Tour', brand: 'Artist 0042', brand_id: brandsTable[0].id, artist_keys: [] };
+  seriesTable[4] = { ...seriesTable[4], kind: 'tour', name: 'Artist 0100 Live Tour', brand: 'Artist 0100', brand_id: brandsTable[1].id, artist_keys: [] };
+
+  const store = new SupabaseLineupStore(fake.db as any);
+  const brandStore = createSupabaseBrandStore(fake.db as any);
+
+  const preview = await inWorkerBudget(() => previewArtistBrandCleanup(store, brandStore));
+  report('Artist brand cleanup preview', preview, fake.rowsRead.n, fake.bytesRead.n);
+  assert.equal(preview.error, undefined, String(preview.error));
+  assert.equal(preview.value!.groups.length, 2);
+  assert.equal(preview.value!.groups.reduce((n, g) => n + g.seriesMoves.length, 0), 2);
+  assert.ok(preview.used <= 6, `${preview.used} subrequests`);
+  // Must use targeted store.getArtists(candidateKeys), NEVER scanning all 3,257 canonical_artists.
+  assert.ok(fake.rowsRead.n <= 400, `expected <= 400 rows read (targeted artists), got ${fake.rowsRead.n}`);
+  assert.ok(fake.bytesRead.n <= 80_000, `${fake.bytesRead.n} bytes read`);
+
+  const beforeApplyRows = fake.rowsRead.n;
+  const beforeApplyBytes = fake.bytesRead.n;
+  const ids = preview.value!.groups.map((g) => g.brandId);
+  const apply = await inWorkerBudget(() => applyArtistBrandCleanup(store, brandStore, ids));
+  const applyRows = fake.rowsRead.n - beforeApplyRows;
+  const applyBytes = fake.bytesRead.n - beforeApplyBytes;
+  report('Artist brand cleanup apply', apply, applyRows, applyBytes);
+  assert.equal(apply.error, undefined, String(apply.error));
+  assert.equal(apply.value!.seriesUpdated, 2);
+  assert.equal(apply.value!.brandsRemoved, 2);
+  assert.deepEqual(apply.value!.remainingBrandIds, []);
+  assert.ok(apply.used <= 25, `${apply.used} subrequests`);
+  assert.ok(applyRows <= 400, `expected <= 400 rows read on apply, got ${applyRows}`);
+  assert.ok(applyBytes <= 80_000, `${applyBytes} bytes read`);
+});
+
+test('Tour names preview and apply fit one request on production-sized catalog', async () => {
+  const fake = prodSupabase({
+    rpc: {
+      list_canonical_series_summary: () =>
+        (fake.tables.get('event_series') ?? []).map((s) => ({ ...s, edition_count: 1 })),
+    },
+  });
+  // Give a handful of seeded tour editions auto-made names so renameTourNights executes real writes.
+  for (const e of fake.tables.get('event_editions')!) {
+    if (e.series_slug === 'fest-0000' || e.series_slug === 'fest-0004') {
+      e.name = `Festival ${e.series_slug.slice(-4)} – ${e.venue}`;
+    }
+  }
+  const store = new SupabaseLineupStore(fake.db as any);
+
+  const plan = await inWorkerBudget(() => tourNightRenames(store));
+  report('Tour names preview', plan, fake.rowsRead.n, fake.bytesRead.n);
+  assert.equal(plan.error, undefined, String(plan.error));
+  assert.ok(plan.value!.renames.length > 0, 'expected tour night renames on seeded tour editions');
+  assert.ok(plan.used <= 5, `${plan.used} subrequests`);
+  assert.ok(fake.bytesRead.n <= 180_000, `${fake.bytesRead.n} bytes read`);
+
+  const beforeApplyBytes = fake.bytesRead.n;
+  const apply = await inWorkerBudget(() => renameTourNights(store));
+  const applyBytes = fake.bytesRead.n - beforeApplyBytes;
+  report('Tour names apply', apply, fake.rowsRead.n, applyBytes);
+  assert.equal(apply.error, undefined, String(apply.error));
+  assert.ok(apply.value!.renamed.length > 0, 'expected at least one tour edition renamed in batch');
+  assert.ok(apply.used <= 45, `${apply.used} subrequests`);
+  assert.ok(applyBytes <= 220_000, `${applyBytes} bytes read`);
+});
+
+test('guardrail: every MANAGE_TOOLS entry is accounted for in production-sized budget tests', () => {
+  // Any NEW tool added to MANAGE_TOOLS in src/services/manageNav.ts MUST have a prodSupabase() +
+  // inWorkerBudget() test in bulkBudgetReal.test.ts or importBudgetReal.test.ts (proving subrequest,
+  // rowsRead, and bytesRead ceilings). Never add new tools to LEGACY_OR_NON_BULK_TOOLS.
+  const BUDGET_TESTED_TOOLS = new Set<ManageToolId>([
+    'artist-genres',
+    'format-fill',
+    'venue-fill',
+    'import-festivals',
+    'import-tour',
+    'artist-brand-cleanup',
+    'tour-names',
+  ]);
+
+  // Existing pre-guardrail or non-bulk/queue-only tools (one-way ratchet: only shrink this list).
+  const LEGACY_OR_NON_BULK_TOOLS: Record<string, string> = {
+    'genre-files': 'UI-only Genres tab file controls (no bulk server scan)',
+    'portrait-backfill': 'Queues background portrait job (no inline bulk mutation)',
+    'muse-refresh': 'Queues background AI reader refresh job',
+    'artist-cleanup': 'Legacy pre-guardrail tool (migrate to prodSupabase() budget test when touched)',
+    'same-artist': 'Legacy pre-guardrail tool (migrate to prodSupabase() budget test when touched)',
+    'series-cleanup': 'Legacy pre-guardrail tool (migrate to prodSupabase() budget test when touched)',
+    'edition-name-gaps': 'Legacy pre-guardrail tool (migrate to prodSupabase() budget test when touched)',
+    'venue-merge': 'Legacy pre-guardrail tool (migrate to prodSupabase() budget test when touched)',
+  };
+
+  const uncovered = MANAGE_TOOLS
+    .map((t) => t.id)
+    .filter((id) => !BUDGET_TESTED_TOOLS.has(id) && !(id in LEGACY_OR_NON_BULK_TOOLS));
+
+  assert.deepEqual(
+    uncovered,
+    [],
+    `Unbudgeted Manage tool(s): ${uncovered.join(', ')}. ` +
+      'Add a prodSupabase() + inWorkerBudget() test in tests/bulkBudgetReal.test.ts (asserting subrequests <= 45, rowsRead, and bytesRead) and register the tool in BUDGET_TESTED_TOOLS.',
+  );
 });
