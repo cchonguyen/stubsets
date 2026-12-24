@@ -126,6 +126,14 @@ export function resolveEvent(
   } else {
     delete out.seriesKind;
   }
+  if (edition.seriesBrand) out.seriesBrand = edition.seriesBrand;
+  else delete out.seriesBrand;
+  if (edition.seriesQualifier) out.seriesQualifier = edition.seriesQualifier;
+  else delete out.seriesQualifier;
+  if (edition.seriesArtistKeys?.length) out.seriesArtistKeys = [...edition.seriesArtistKeys];
+  else delete out.seriesArtistKeys;
+  if (edition.seriesBrandArtistKeys?.length) out.seriesBrandArtistKeys = [...edition.seriesBrandArtistKeys];
+  else delete out.seriesBrandArtistKeys;
   // The edition's weather record is shared, so a linked event shows it. The event's own copy stays as the fallback.
   if (edition.weather) out.weather = edition.weather;
   // The edition's shared Format and house rules (0081), falling back to the venue's default Format/Setting (0086).
@@ -174,6 +182,30 @@ export function resolveEvent(
     }
   } else if (edition.year && out.year === undefined) {
     out.year = edition.year;
+  }
+  // Structural headliner inheritance (docs/specs/event-taxonomy-and-hierarchy.md §3):
+  // Precedence: user choice (s.role) > explicit source billing (p.billing) > structural inheritance.
+  // - Tour series with artist_keys: linked artist(s) inherit headliner, other acts inherit support.
+  // - Artist-curated brand with artist_keys: curating artist(s) inherit headliner when present; other acts stay neutral.
+  if (out.seen?.length) {
+    const sourceBilling = new Map<string, string>();
+    if ('performances' in edition && Array.isArray(edition.performances)) {
+      for (const p of edition.performances) {
+        if (p.status !== 'cancelled' && p.billing && !sourceBilling.has(p.artistKey)) {
+          sourceBilling.set(p.artistKey, p.billing);
+        }
+      }
+    }
+    const tourArtists = edition.seriesKind === 'tour' && edition.seriesArtistKeys?.length ? new Set(edition.seriesArtistKeys) : null;
+    const brandArtists = edition.seriesBrandArtistKeys?.length ? new Set(edition.seriesBrandArtistKeys) : null;
+    if (tourArtists || brandArtists) {
+      out.seen = out.seen.map((s) => {
+        if (s.role || sourceBilling.has(s.key)) return s;
+        if (tourArtists) return { ...s, role: tourArtists.has(s.key) ? 'headliner' : 'support' };
+        if (brandArtists?.has(s.key)) return { ...s, role: 'headliner' };
+        return s;
+      });
+    }
   }
   return out;
 }

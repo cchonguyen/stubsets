@@ -5,15 +5,25 @@
 import { priceLabel } from './money';
 import type { Billing } from '../server/lineup/billing';
 import { wentTo } from '../server/events/attendance';
+import { stripRedundantLead } from './series';
 
 // guests: surprise guests during this act's set (docs/specs/surprise-guests.md),
 // printed after the acts with "(guest)" so they never read as acts seen.
 export type TicketAct = { name: string; role?: Billing; inferred?: boolean; guests?: string[] };
 
+export interface TicketTaxonomy {
+  kind?: 'concert' | 'festival';
+  seriesBrand?: string;
+  seriesQualifier?: string;
+  seriesArtistKeys?: string[];
+}
+
 export interface TicketLines {
   big: string[];
   bigIsEvent: boolean;
   showEventLine: boolean;
+  // Concise event/tour subtitle when different from eventName (e.g. "CTRL ESCAPE" under "John Summit").
+  eventLine?: string;
   small: string[];
   moreHeadliners: number;
   askWhoSaw: boolean;
@@ -23,19 +33,27 @@ export interface TicketLines {
 const sameKey = (s: string) => s.replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
 const sameText = (a: string, b: string): boolean => sameKey(a) === sameKey(b);
 
-// The big and small lines on a ticket. Headliners come only from a stored or
-// inferred role, never from list order.
-export function ticketLines(eventName: string, acts: TicketAct[]): TicketLines {
+// The big and small lines on a ticket. Follows event taxonomy when provided
+// (docs/specs/event-taxonomy-and-hierarchy.md §2):
+// - Festivals always put the festival title in the big headline.
+// - Brand/label tours (brand with no tour artist_keys) put the brand/tour title in the big headline.
+// - Artist tours put the headlining artist(s) in the big headline and only the concise tour name below.
+// - Standalone concerts put headliner(s) in the big headline.
+export function ticketLines(eventName: string, acts: TicketAct[], taxonomy?: TicketTaxonomy): TicketLines {
   const askWhoSaw = acts.length === 0;
   const anyRole = acts.some((a) => a.role !== undefined);
   const headIdx = acts.map((a, i) => (a.role === 'headliner' ? i : -1)).filter((i) => i >= 0);
+
+  const isFestival = taxonomy?.kind === 'festival';
+  const isBrandTour = taxonomy?.kind === 'concert' && Boolean(taxonomy.seriesBrand) && !taxonomy.seriesArtistKeys?.length;
+  const isArtistTour = taxonomy?.kind === 'concert' && Boolean(taxonomy.seriesArtistKeys?.length) && !taxonomy.seriesBrand;
 
   let bigIdx: number[] = [];
   let bigIsEvent = false;
   let moreHeadliners = 0;
   const hidden = new Set<number>();
 
-  if (acts.length === 0) {
+  if (acts.length === 0 || isFestival || isBrandTour) {
     bigIsEvent = true;
   } else if (headIdx.length === 1 || headIdx.length === 2) {
     bigIdx = headIdx;
@@ -65,9 +83,16 @@ export function ticketLines(eventName: string, acts: TicketAct[]): TicketLines {
   }
   const small = [...[...supports, ...others].map((i) => acts[i].name), ...guestNames];
 
-  const showEventLine = !bigIsEvent && !sameText(eventName, big.join(' & '));
+  // For artist tours, show only the concise tour qualifier underneath the big artist headline (no duplicate artist name).
+  let eventLine = eventName;
+  if (!bigIsEvent && isArtistTour && taxonomy?.seriesQualifier) {
+    const cleaned = big.reduce((acc, artistName) => stripRedundantLead(acc, artistName), taxonomy.seriesQualifier.trim());
+    eventLine = cleaned || taxonomy.seriesQualifier.trim();
+  }
 
-  return { big, bigIsEvent, showEventLine, small, moreHeadliners, askWhoSaw };
+  const showEventLine = !bigIsEvent && Boolean(eventLine) && !sameText(eventLine, big.join(' & '));
+
+  return { big, bigIsEvent, showEventLine, ...(showEventLine ? { eventLine } : {}), small, moreHeadliners, askWhoSaw };
 }
 
 // The admit count on the stub: you, plus each non-blank name in "With".

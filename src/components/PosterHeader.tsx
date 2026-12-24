@@ -67,6 +67,12 @@ export function PosterHeader({ title, dateLine, placeLine, kind, event, state, s
       ...(s.role ? { name: s.name, role: s.role } : { name: s.name, role: inferredBilling[s.key]?.role, inferred: Boolean(inferredBilling[s.key]) }),
       ...(s.guests?.length ? { guests: s.guests.map((g) => g.name) } : {}),
     })),
+    {
+      kind,
+      seriesBrand: event.seriesBrand,
+      seriesQualifier: event.seriesQualifier,
+      seriesArtistKeys: event.seriesArtistKeys,
+    },
   );
   const year = event.startDate?.match(/^\d{4}/)?.[0] ?? (event.year !== undefined ? String(event.year) : undefined);
   const kicker = [kind ? KIND_LABELS[kind] : '', year ?? ''].filter(Boolean);
@@ -148,7 +154,7 @@ export function PosterHeader({ title, dateLine, placeLine, kind, event, state, s
       {photoLayer}
       {kicker.length > 0 && <TicketKicker items={kicker} />}
       <TicketHeadline names={lines.big} />
-      {lines.showEventLine && <TicketEventLine>{title}</TicketEventLine>}
+      {lines.showEventLine && <TicketEventLine>{lines.eventLine ?? title}</TicketEventLine>}
       {smallText && <TicketSmallLine>{smallText}</TicketSmallLine>}
       {lines.askWhoSaw && (
         <button
