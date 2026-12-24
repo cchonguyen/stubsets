@@ -5,9 +5,11 @@ import { dbError } from '../lineup/budget';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   BrandError,
+  artistsOf,
   brandKey,
   normalizeBrandName,
   organizersOf,
+  planArtists,
   planMerge,
   planOrganization,
   planRename,
@@ -27,6 +29,7 @@ export interface BrandHistoryRow {
 export interface BrandStore {
   listBrands(): Promise<BrandRow[]>;
   getBrand(id: string): Promise<BrandRow | null>;
+  listBrandsByArtistKey?(artistKey: string): Promise<BrandRow[]>;
   listSeriesLinks(): Promise<SeriesLink[]>;
   // Every edition that belongs to a series (id, series slug, name, year, start date, status).
   listSeriesEditions(): Promise<EditionBrief[]>;
@@ -34,6 +37,8 @@ export interface BrandStore {
   removeBrand(id: string): Promise<void>;
   // brandId null takes the series out of any brand (festivals import undo).
   moveSeries(slugs: readonly string[], brandId: string | null): Promise<void>;
+  // Keeps event_series.brand text aligned with brands.name on rename/merge/undo.
+  syncSeriesBrandName?(brandId: string, name: string): Promise<void>;
   writeHistory(row: BrandHistoryRow): Promise<void>;
   getHistory(id: string): Promise<BrandHistoryRow | null>;
   markUndone(id: string, at: string): Promise<void>;
@@ -57,13 +62,23 @@ async function requireBrand(store: BrandStore, id: string): Promise<BrandRow> {
 // the history row, so a failed history write leaves a change without undo (logged by the caller).
 async function commit(deps: ApplyDeps, change: BrandChangeRecord): Promise<BrandHistoryRow> {
   const { store } = deps;
-  const after: BrandRow = { id: change.brandId, name: change.after.name, aliases: [...change.after.aliases], organizationIds: organizersOf(change.after) };
+  const after: BrandRow = {
+    id: change.brandId,
+    name: change.after.name,
+    aliases: [...change.after.aliases],
+    organizationIds: organizersOf(change.after),
+    artistKeys: artistsOf(change.after),
+  };
   if (change.operation === 'merge') {
     await store.moveSeries(change.seriesMoved.map((s) => s.slug), change.brandId);
     await store.saveBrand(after);
     if (change.mergedFromId) await store.removeBrand(change.mergedFromId);
+    if (store.syncSeriesBrandName) await store.syncSeriesBrandName(change.brandId, after.name);
   } else {
     await store.saveBrand(after);
+    if (change.operation === 'rename' && store.syncSeriesBrandName) {
+      await store.syncSeriesBrandName(change.brandId, after.name);
+    }
   }
   const row: BrandHistoryRow = { id: deps.newId(), change, undoneAt: null };
   await store.writeHistory(row);
@@ -86,6 +101,15 @@ export async function setBrandOrganizations(
   return commit(deps, planOrganization(brand, organizationIds, (deps.at ?? nowIso)()));
 }
 
+export async function setBrandArtists(
+  deps: ApplyDeps,
+  brandId: string,
+  artistKeys: readonly string[],
+): Promise<BrandHistoryRow> {
+  const brand = await requireBrand(deps.store, brandId);
+  return commit(deps, planArtists(brand, artistKeys, (deps.at ?? nowIso)()));
+}
+
 export async function mergeBrands(deps: ApplyDeps, sourceId: string, targetId: string): Promise<BrandHistoryRow> {
   const source = await requireBrand(deps.store, sourceId);
   const target = await requireBrand(deps.store, targetId);
@@ -106,8 +130,12 @@ export async function undoBrandChange(deps: ApplyDeps, historyId: string): Promi
     const back = new Map<string, string[]>();
     for (const r of undo.relinkSeries) back.set(r.brandId, [...(back.get(r.brandId) ?? []), r.slug]);
     for (const [brandId, slugs] of back) await store.moveSeries(slugs, brandId);
+    if (store.syncSeriesBrandName) await store.syncSeriesBrandName(undo.restoreBrand.id, undo.restoreBrand.name);
   }
   await store.saveBrand({ ...undo.restoreTarget });
+  if (history.change.operation === 'rename' && store.syncSeriesBrandName) {
+    await store.syncSeriesBrandName(undo.restoreTarget.id, undo.restoreTarget.name);
+  }
   const at = (deps.at ?? nowIso)();
   await store.markUndone(historyId, at);
   return { ...history, undoneAt: at };
@@ -119,7 +147,12 @@ export function createMemoryBrandStore(
   series: SeriesLink[] = [],
   editions: EditionBrief[] = [],
 ): BrandStore & { brands: Map<string, BrandRow>; series: Map<string, SeriesLink>; history: Map<string, BrandHistoryRow> } {
-  const copy = (b: BrandRow): BrandRow => ({ ...b, aliases: [...b.aliases], organizationIds: [...b.organizationIds] });
+  const copy = (b: BrandRow): BrandRow => ({
+    ...b,
+    aliases: [...b.aliases],
+    organizationIds: [...b.organizationIds],
+    artistKeys: artistsOf(b),
+  });
   const brandMap = new Map(brands.map((b) => [b.id, copy(b)]));
   const seriesMap = new Map(series.map((s) => [s.slug, { ...s }]));
   const history = new Map<string, BrandHistoryRow>();
@@ -133,6 +166,9 @@ export function createMemoryBrandStore(
     async getBrand(id) {
       const b = brandMap.get(id);
       return b ? copy(b) : null;
+    },
+    async listBrandsByArtistKey(artistKey) {
+      return [...brandMap.values()].filter((b) => artistsOf(b).includes(artistKey)).map(copy);
     },
     async listSeriesLinks() {
       return [...seriesMap.values()].map((s) => ({ ...s }));
@@ -194,8 +230,10 @@ export function createSupabaseBrandStore(db: SupabaseClient): BrandStore {
   const fail = (what: string, error: { message: string } | null) => {
     if (error) throw dbError(error, `${what}: ${error.message}`);
   };
+  const isMissingArtistKeys = (err: { message?: string } | null | undefined) =>
+    /artist_keys/i.test(err?.message ?? '') && /does not exist|schema cache/i.test(err?.message ?? '');
   // organization_ids (migration 0080) holds every organizer; a row with an empty list and an organization_id
-  // reads as that one organizer.
+  // reads as that one organizer. artist_keys (migration 0087) holds optional curating/founding artist keys.
   const toRow = (r: any): BrandRow => ({
     id: r.id,
     name: r.name,
@@ -206,18 +244,28 @@ export function createSupabaseBrandStore(db: SupabaseClient): BrandStore {
         : r.organization_id
           ? [r.organization_id]
           : [],
+    artistKeys: Array.isArray(r.artist_keys) ? r.artist_keys : [],
   });
-  const COLUMNS = 'id, name, aliases, organization_id, organization_ids';
+  const COLUMNS = 'id, name, aliases, organization_id, organization_ids, artist_keys';
+  const LEGACY_COLUMNS = 'id, name, aliases, organization_id, organization_ids';
   return {
     async listBrands() {
-      const res = await db.from('brands').select(COLUMNS);
+      let res = await db.from('brands').select(COLUMNS);
+      if (isMissingArtistKeys(res.error)) res = await db.from('brands').select(LEGACY_COLUMNS);
       fail('listBrands', res.error);
       return (res.data ?? []).map(toRow);
     },
     async getBrand(id) {
-      const res = await db.from('brands').select(COLUMNS).eq('id', id).maybeSingle();
+      let res = await db.from('brands').select(COLUMNS).eq('id', id).maybeSingle();
+      if (isMissingArtistKeys(res.error)) res = await db.from('brands').select(LEGACY_COLUMNS).eq('id', id).maybeSingle();
       fail('getBrand', res.error);
       return res.data ? toRow(res.data) : null;
+    },
+    async listBrandsByArtistKey(artistKey) {
+      const res = await db.from('brands').select(COLUMNS).contains('artist_keys', [artistKey]);
+      if (isMissingArtistKeys(res.error)) return [];
+      fail('listBrandsByArtistKey', res.error);
+      return (res.data ?? []).map(toRow);
     },
     async listSeriesLinks() {
       const res = await db.from('event_series').select('slug, brand_id, name');
@@ -243,7 +291,7 @@ export function createSupabaseBrandStore(db: SupabaseClient): BrandStore {
       }
     },
     async saveBrand(row) {
-      const res = await db.from('brands').upsert({
+      const payload: Record<string, any> = {
         id: row.id,
         name: row.name,
         name_key: brandKey(row.name),
@@ -251,8 +299,14 @@ export function createSupabaseBrandStore(db: SupabaseClient): BrandStore {
         // organization_id stays equal to the first organizer, for its foreign key and older reads.
         organization_ids: row.organizationIds,
         organization_id: row.organizationIds[0] ?? null,
+        artist_keys: artistsOf(row),
         updated_at: new Date().toISOString(),
-      });
+      };
+      let res = await db.from('brands').upsert(payload);
+      if (isMissingArtistKeys(res.error)) {
+        delete payload.artist_keys;
+        res = await db.from('brands').upsert(payload);
+      }
       fail('saveBrand', res.error);
     },
     async removeBrand(id) {
@@ -263,6 +317,10 @@ export function createSupabaseBrandStore(db: SupabaseClient): BrandStore {
       if (slugs.length === 0) return;
       const res = await db.from('event_series').update({ brand_id: brandId }).in('slug', [...slugs]);
       fail('moveSeries', res.error);
+    },
+    async syncSeriesBrandName(brandId, name) {
+      const res = await db.from('event_series').update({ brand: name }).eq('brand_id', brandId);
+      fail('syncSeriesBrandName', res.error);
     },
     async writeHistory(row) {
       const res = await db.from('brand_history').insert({

@@ -8,6 +8,7 @@ import {
   createSupabaseBrandStore,
   mergeBrands,
   renameBrand,
+  setBrandArtists,
   setBrandOrganizations,
   undoBrandChange,
   type BrandHistoryRow,
@@ -19,6 +20,8 @@ export interface BrandActions {
   rename(id: string, name: unknown): Promise<BrandHistoryRow>;
   // The brand's whole organizer list, in order. An empty list removes every organizer.
   setOrganizations(id: string, organizationIds: unknown): Promise<BrandHistoryRow>;
+  // The brand's whole curating/founding canonical artist key list, in order. Empty removes all.
+  setArtists(id: string, artistKeys: unknown): Promise<BrandHistoryRow>;
   merge(sourceId: unknown, targetId: unknown): Promise<BrandHistoryRow>;
   undo(historyId: string): Promise<BrandHistoryRow>;
 }
@@ -38,6 +41,15 @@ const organizationsOf = (raw: unknown): string[] => {
   });
 };
 
+const artistKeysOf = (raw: unknown): string[] => {
+  if (raw === null || raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new BrandError('Pick valid artists or none.');
+  return raw.map((k) => {
+    if (typeof k !== 'string' || !k.trim()) throw new BrandError('Pick valid artists or none.');
+    return k.trim();
+  });
+};
+
 export function brandActions(store: BrandStore, newId: () => string = () => crypto.randomUUID()): BrandActions {
   const deps: ApplyDeps = { store, newId };
   return {
@@ -50,6 +62,8 @@ export function brandActions(store: BrandStore, newId: () => string = () => cryp
     rename: async (id, name) => renameBrand(deps, idOf(id, 'brand'), name),
     setOrganizations: async (id, organizationIds) =>
       setBrandOrganizations(deps, idOf(id, 'brand'), organizationsOf(organizationIds)),
+    setArtists: async (id, artistKeys) =>
+      setBrandArtists(deps, idOf(id, 'brand'), artistKeysOf(artistKeys)),
     merge: async (sourceId, targetId) =>
       mergeBrands(deps, idOf(sourceId, 'brand to merge'), idOf(targetId, 'brand to keep')),
     undo: async (historyId) => undoBrandChange(deps, idOf(historyId, 'change')),
@@ -88,6 +102,9 @@ export function brandsRouter(opts: { store?: BrandStore; isOwner: (req: Request)
   );
   router.patch('/manage/brands/:id/organization', (req, res) =>
     guard(req, res, (a) => a.setOrganizations(req.params.id, req.body?.organizationIds)),
+  );
+  router.patch('/manage/brands/:id/artists', (req, res) =>
+    guard(req, res, (a) => a.setArtists(req.params.id, req.body?.artistKeys)),
   );
   router.post('/manage/brands/merge', (req, res) =>
     guard(req, res, (a) => a.merge(req.body?.sourceId, req.body?.targetId)),
