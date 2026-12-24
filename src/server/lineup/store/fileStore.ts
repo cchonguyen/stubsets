@@ -1012,6 +1012,13 @@ export class FileLineupStore implements LineupStore {
     return clone(Object.values((await this.load()).artists));
   }
 
+  async listCanonicalArtistNames(): Promise<Array<{ key: string; name: string }>> {
+    return Object.values((await this.load()).artists ?? {})
+      .map((a) => ({ key: a.key, name: a.name }))
+      .filter((a) => Boolean(a.key && a.name))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
   async listArtistIdCollisions(): Promise<[string, string][]> {
     const state = await this.load();
     return (state.artistIdCollisions ?? [])

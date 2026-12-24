@@ -178,6 +178,7 @@ const GET_CACHE_TTLS: ReadonlyArray<[string, number]> = [
   ['/api/collaborations', 45_000],
   ['/api/portraits', 60_000],
   ['/api/canon/venues/suggest', 30 * 60_000],
+  ['/api/canon/artists/suggest', 30 * 60_000],
   ['/api/manage/canonical/artists', 60_000],
   ['/api/manage/canonical/places-and-venues', 15 * 60_000],
   ['/api/manage/needs-you', 30_000],
@@ -222,6 +223,7 @@ function cacheTtlFor(url: string): number {
   if (parsed.pathname === '/api/portraits') return 60_000;
   // Shared venue autocomplete list is cacheable with or without ?q= filter.
   if (parsed.pathname === '/api/canon/venues/suggest') return 30 * 60_000;
+  if (parsed.pathname === '/api/canon/artists/suggest') return 30 * 60_000;
   if (parsed.search) return 0;
   for (const [path, ttl] of GET_CACHE_TTLS) {
     if (parsed.pathname === path) return ttl;
@@ -1050,6 +1052,20 @@ export function sharedVenueNamesOnce(): Promise<string[]> {
       });
   }
   return sharedVenueNames;
+}
+
+// Shared canonical artist key+name list (GET /api/canon/artists/suggest): cached for 30 min in memory & browser storage.
+let sharedCanonicalArtists: Promise<Array<{ key: string; name: string }>> | undefined;
+export function sharedCanonicalArtistsOnce(): Promise<Array<{ key: string; name: string }>> {
+  if (!sharedCanonicalArtists) {
+    sharedCanonicalArtists = request<{ artists: Array<{ key: string; name: string }> }>('/api/canon/artists/suggest')
+      .then((r) => r.artists ?? [])
+      .catch(() => {
+        sharedCanonicalArtists = undefined;
+        return [] as Array<{ key: string; name: string }>;
+      });
+  }
+  return sharedCanonicalArtists;
 }
 
 // Global Archive (owner only): the shared catalog, not your log.

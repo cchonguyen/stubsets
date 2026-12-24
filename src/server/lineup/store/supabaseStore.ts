@@ -3360,6 +3360,20 @@ export class SupabaseLineupStore implements LineupStore {
     return (rows ?? []).map((r) => String(r.name ?? '')).filter(Boolean);
   }
 
+  async listCanonicalArtistNames(): Promise<Array<{ key: string; name: string }>> {
+    const out: Array<{ key: string; name: string }> = [];
+    for (let from = 0; ; from += 1000) {
+      const rows = (this.check(
+        await this.db.from('canonical_artists').select('key, name').order('name').range(from, from + 999),
+        'listCanonicalArtistNames',
+      ) ?? []) as Array<{ key?: string; name?: string }>;
+      for (const r of rows) {
+        if (r.key && r.name) out.push({ key: r.key, name: r.name });
+      }
+      if (rows.length < 1000) return out;
+    }
+  }
+
   async getVenueFormatMap(ids: string[]): Promise<Map<string, VenueFormatInfo>> {
     const out = new Map<string, VenueFormatInfo>();
     const unique = [...new Set(ids.filter(Boolean))];
