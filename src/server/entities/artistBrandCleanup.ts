@@ -108,13 +108,14 @@ export async function previewArtistBrandCleanup(
   store: LineupStore,
   brandStore: BrandStore,
 ): Promise<ArtistBrandCleanupPreview> {
-  const [brands, series, artists] = await Promise.all([
+  const [brands, series] = await Promise.all([
     brandStore.listBrands(),
     store.listSeries({ limit: 5000 }),
-    typeof store.listCanonicalArtistNames === 'function'
-      ? store.listCanonicalArtistNames()
-      : (await store.listArtists()).map((a) => ({ key: a.key, name: a.name })),
   ]);
+  // Targeted .in('key', ...) lookup for only the brand names instead of scanning all 3,200+ canonical artists
+  // (keeps preview well within Workers Free 10 ms CPU and Supabase Free egress budgets).
+  const candidateKeys = [...new Set(brands.map((b) => normalizeName(b.name)).filter(Boolean))];
+  const artists = candidateKeys.length > 0 ? await store.getArtists(candidateKeys) : [];
   return planArtistBrandCleanup({ brands, series, artists });
 }
 
@@ -132,7 +133,15 @@ export async function applyArtistBrandCleanup(
   const wanted = [...new Set(brandIds.map((id) => id.trim()).filter(Boolean))];
   if (!wanted.length) return { seriesUpdated: 0, brandsRemoved: 0, remainingBrandIds: [] };
 
-  const preview = await previewArtistBrandCleanup(store, brandStore);
+  const [allBrands, series] = await Promise.all([
+    brandStore.listBrands(),
+    store.listSeries({ limit: 5000 }),
+  ]);
+  const wantedSet = new Set(wanted);
+  const targetBrands = allBrands.filter((b) => wantedSet.has(b.id));
+  const candidateKeys = [...new Set(targetBrands.map((b) => normalizeName(b.name)).filter(Boolean))];
+  const artists = candidateKeys.length > 0 ? await store.getArtists(candidateKeys) : [];
+  const preview = planArtistBrandCleanup({ brands: targetBrands, series, artists });
   const byId = new Map(preview.groups.map((g) => [g.brandId, g]));
 
   let seriesUpdated = 0;
