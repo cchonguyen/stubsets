@@ -910,6 +910,8 @@ export interface CanonicalArtistDetail {
   artist: CanonicalArtistRecord;
   appearances: ArtistAppearance[];
   portrait: ArtistPortrait | null;
+  tours?: Array<{ slug: string; name: string; kind?: SeriesKind; qualifier?: string }>;
+  brands?: Array<{ id: string; name: string }>;
 }
 
 export interface PortraitBackfillResponse {
@@ -1259,6 +1261,7 @@ export const canonicalApi = {
     slug?: string;
     kind?: SeriesKind;
     brand?: string;
+    artistKeys?: string[];
     qualifier?: string;
     city?: string | null;
     region?: string | null;
@@ -1274,6 +1277,7 @@ export const canonicalApi = {
       name?: string;
       kind?: SeriesKind;
       brand?: string | null;
+      artistKeys?: string[] | null;
       qualifier?: string | null;
       city?: string | null;
       region?: string | null;

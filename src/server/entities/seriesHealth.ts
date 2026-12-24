@@ -66,6 +66,9 @@ export function findSeriesIssues(input: SeriesHealthInput): SeriesHealthIssue[] 
     const brand = s.brand?.trim();
     const qualifier = s.qualifier?.trim();
     if (!brand) {
+      // Tour series linked via canonical artist_keys, and standalone festivals, do not need a redundant 1:1 brand
+      // (docs/specs/event-taxonomy-and-hierarchy.md §4). Only flag an unlinked 1-artist series.
+      if (s.artistKeys?.length) continue;
       const acts = [...actsOf(bySeries.get(s.slug) ?? new Set(), input).values()];
       if (acts.length === 1 && !same(acts[0], s.name)) {
         issues.push({
@@ -74,14 +77,6 @@ export function findSeriesIssues(input: SeriesHealthInput): SeriesHealthIssue[] 
           title: `"${s.name}" has no brand`,
           offer: `Every edition lists only ${acts[0]}: make ${acts[0]} the brand and "${s.name}" the name after it`,
           steps: [{ op: 'series', slug: s.slug, brand: acts[0], qualifier: s.name, aliases: withAlias(s, s.name) }],
-        });
-      } else {
-        issues.push({
-          id: `no-brand:${s.slug}`,
-          kind: 'no-brand',
-          title: `"${s.name}" has no brand`,
-          offer: `Use "${s.name}" as its brand`,
-          steps: [{ op: 'series', slug: s.slug, brand: s.name }],
         });
       }
       continue;

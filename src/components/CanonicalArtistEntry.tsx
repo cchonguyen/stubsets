@@ -15,7 +15,7 @@ import {
 import type { SaveTrack } from '../services/saveStatus';
 import type { ArtistAppearance, ArtistChangeImpact, CanonicalArtistRecord } from '../server/entities/canonicalManage';
 import { normalizeName } from '../server/lineup/text';
-import { buildManageUrl, editionUrl, isModifiedClick, rememberManageSearch } from '../services/manageNav';
+import { brandUrl, buildManageUrl, editionUrl, isModifiedClick, rememberManageSearch, seriesUrl } from '../services/manageNav';
 import { Button } from './ui/Button';
 import { Callout } from './ui/Callout';
 import { Equalizer } from './ui/Equalizer';
@@ -106,6 +106,8 @@ export interface SavedChange {
 export interface CanonicalArtistEntryProps {
   artist: CanonicalArtistRecord;
   appearances: ArtistAppearance[];
+  tours?: Array<{ slug: string; name: string; kind?: string; qualifier?: string }>;
+  brands?: Array<{ id: string; name: string }>;
   // Every catalog artist, to pick a merge target from.
   artists: CanonicalArtistRecord[];
   portrait?: ArtistPortrait | null;
@@ -139,6 +141,8 @@ const ImpactCounts: React.FC<{ impact: ArtistChangeImpact }> = ({ impact }) => (
 export const CanonicalArtistEntry: React.FC<CanonicalArtistEntryProps> = ({
   artist,
   appearances,
+  tours = [],
+  brands = [],
   artists,
   portrait,
   onPortraitChanged,
@@ -755,6 +759,52 @@ export const CanonicalArtistEntry: React.FC<CanonicalArtistEntryProps> = ({
           </div>
         )}
       </div>
+
+      {(tours.length > 0 || brands.length > 0) && (
+        <div className="space-y-2">
+          <h3 className={sectionTitle}>Tours &amp; brands</h3>
+          <div className="flex flex-wrap gap-2">
+            {brands.map((b) => {
+              const url = brandUrl(b.id);
+              return (
+                <a
+                  key={`brand-${b.id}`}
+                  href={url}
+                  onClick={(e) => {
+                    if (isModifiedClick(e)) return;
+                    e.preventDefault();
+                    window.history.pushState({ fromManageList: true }, '', url);
+                    rememberManageSearch(new URL(url, window.location.origin).search);
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                  }}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-pill border border-line bg-surface-1 px-3 py-1 text-xs font-medium text-accent hover:underline"
+                >
+                  <span className="text-text-muted">Brand:</span> {b.name}
+                </a>
+              );
+            })}
+            {tours.map((t) => {
+              const url = seriesUrl(t.slug);
+              return (
+                <a
+                  key={`tour-${t.slug}`}
+                  href={url}
+                  onClick={(e) => {
+                    if (isModifiedClick(e)) return;
+                    e.preventDefault();
+                    window.history.pushState({ fromManageList: true }, '', url);
+                    rememberManageSearch(new URL(url, window.location.origin).search);
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                  }}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-pill border border-line bg-surface-1 px-3 py-1 text-xs font-medium text-accent hover:underline"
+                >
+                  <span className="text-text-muted">{t.kind === 'festival' ? 'Festival:' : 'Tour:'}</span> {t.name}
+                </a>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="space-y-2">
         <h3 className={sectionTitle}>Appearances</h3>

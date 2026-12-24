@@ -49,6 +49,7 @@ import { VersionPicker } from './ui/VersionPicker';
 import { PasteSetTimes } from './PasteSetTimes';
 import { GenresPanel } from './GenresPanel';
 import {
+  brandUrl,
   buildManageUrl,
   canonicalArtistUrl,
   editionUrl,
@@ -256,8 +257,14 @@ const ArchiveArtists: React.FC<{
   useEffect(() => {
     setPage(1);
   }, [query, sort, portraitFilter]);
-  const [detail, setDetail] = useState<{ artist: CanonicalArtistRecord; appearances: ArtistAppearance[]; portrait: ArtistPortrait | null } | null>(null);
-  const detailRef = useRef<{ artist: CanonicalArtistRecord; appearances: ArtistAppearance[]; portrait: ArtistPortrait | null } | null>(null);
+  const [detail, setDetail] = useState<{
+    artist: CanonicalArtistRecord;
+    appearances: ArtistAppearance[];
+    portrait: ArtistPortrait | null;
+    tours?: Array<{ slug: string; name: string; kind?: SeriesKind; qualifier?: string }>;
+    brands?: Array<{ id: string; name: string }>;
+  } | null>(null);
+  const detailRef = useRef<typeof detail>(null);
   detailRef.current = detail;
   // The last saved change, with its Undo (the history entry's id).
   const [notice, setNotice] = useState<{ text: string; undo?: string } | null>(null);
@@ -513,6 +520,8 @@ const ArchiveArtists: React.FC<{
             <CanonicalArtistEntry
               artist={detail.artist}
               appearances={detail.appearances}
+              tours={detail.tours}
+              brands={detail.brands}
               artists={artists ?? []}
               portrait={detail.portrait}
               onPortraitChanged={(next) => handlePortraitUpdated(detail.artist.key, next)}
@@ -611,8 +620,21 @@ const ArchiveBrands: React.FC<{ query: string; sort?: SortKey }> = ({ query, sor
   const [brands, setBrands] = useState<BrandRecord[] | null>(null);
   const [organizations, setOrganizations] = useState<Array<{ id: string; name: string }>>([]);
   const [editing, setEditing] = useState<{ id: string; mode: 'rename' | 'merge' } | null>(null);
-  // Brands whose series and editions are showing (folded until tapped).
-  const [unfolded, setUnfolded] = useState<Set<string>>(() => new Set());
+  const [artistDraftByBrand, setArtistDraftByBrand] = useState<Record<string, string>>({});
+  // Deep-linked brand id from ?brand=<id> (docs/specs/event-taxonomy-and-hierarchy.md §4).
+  const [focusedBrandId, setFocusedBrandId] = useState<string | undefined>(() =>
+    typeof window !== 'undefined' ? parseManageParams(window.location.search).brand : undefined,
+  );
+  useEffect(() => {
+    const sync = () => setFocusedBrandId(parseManageParams(window.location.search).brand);
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, []);
+  // Brands whose series and editions are showing (folded until tapped; auto-unfolded when deep-linked).
+  const [unfolded, setUnfolded] = useState<Set<string>>(() => (focusedBrandId ? new Set([focusedBrandId]) : new Set()));
+  useEffect(() => {
+    if (focusedBrandId) setUnfolded((prev) => (prev.has(focusedBrandId) ? prev : new Set([...prev, focusedBrandId])));
+  }, [focusedBrandId]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -640,11 +662,15 @@ const ArchiveBrands: React.FC<{ query: string; sort?: SortKey }> = ({ query, sor
 
   const orgName = useMemo(() => new Map(organizations.map((o) => [o.id, o.name])), [organizations]);
   const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
     const rows = brands ?? [];
+    if (focusedBrandId) {
+      const hit = rows.filter((b) => b.id === focusedBrandId);
+      if (hit.length > 0) return hit;
+    }
+    const q = query.trim().toLowerCase();
     if (!q) return rows;
-    return rows.filter((b) => [b.name, ...b.aliases].some((n) => n.toLowerCase().includes(q)));
-  }, [brands, query]);
+    return rows.filter((b) => [b.name, ...b.aliases, ...(b.artistKeys ?? [])].some((n) => n.toLowerCase().includes(q)));
+  }, [brands, query, focusedBrandId]);
 
   const rowItems: BrandRow[] = visible.map((b) => ({ id: b.id, name: b.name, count: b.series.length, b }));
   const sorted = sortItems<BrandRow>(rowItems, sort);
@@ -675,6 +701,15 @@ const ArchiveBrands: React.FC<{ query: string; sort?: SortKey }> = ({ query, sor
 
   return (
     <section className="space-y-3">
+      {focusedBrandId && (
+        <a
+          href={buildManageUrl({ scope: 'archive', section: 'brands' })}
+          onClick={(e) => openEditionLink(e, buildManageUrl({ scope: 'archive', section: 'brands' }))}
+          className="inline-flex min-h-11 items-center text-sm text-accent hover:underline sm:min-h-9"
+        >
+          ← All brands
+        </a>
+      )}
       {error && <Notice tone="warning">{error}</Notice>}
       {notice && (
         <div className="flex flex-wrap items-center gap-2">
@@ -782,6 +817,59 @@ const ArchiveBrands: React.FC<{ query: string; sort?: SortKey }> = ({ query, sor
                       </option>
                     ))}
                 </select>
+              </div>
+              {/* Curating / founding canonical artists (docs/specs/event-taxonomy-and-hierarchy.md §1). */}
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Curating artists of ${b.name}`}>
+                <span className="text-xs text-text-muted">Curating artists:</span>
+                {(b.artistKeys ?? []).map((key) => {
+                  const aUrl = canonicalArtistUrl(key);
+                  return (
+                    <Pill key={key} tone="neutral">
+                      <a href={aUrl} onClick={(ev) => openEditionLink(ev, aUrl)} className="text-accent hover:underline">
+                        {key}
+                      </a>
+                      <button
+                        type="button"
+                        aria-label={`Remove artist ${key} from ${b.name}`}
+                        disabled={busy}
+                        className="inline-flex min-h-6 min-w-6 items-center justify-center text-text-muted hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+                        onClick={() =>
+                          void run(`Removed ${key} from ${b.name}.`, () =>
+                            brandsApi.setArtists(b.id, (b.artistKeys ?? []).filter((x) => x !== key)),
+                          )
+                        }
+                      >
+                        <X className="h-3 w-3" aria-hidden />
+                      </button>
+                    </Pill>
+                  );
+                })}
+                <form
+                  className="inline-flex items-center gap-1.5"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const nextKey = (artistDraftByBrand[b.id] ?? '').trim();
+                    if (!nextKey || busy) return;
+                    setArtistDraftByBrand((prev) => ({ ...prev, [b.id]: '' }));
+                    void run(`Added ${nextKey} to ${b.name}.`, () =>
+                      brandsApi.setArtists(b.id, [...(b.artistKeys ?? []), nextKey]),
+                    );
+                  }}
+                >
+                  <input
+                    aria-label={`Add a curating artist to ${b.name}`}
+                    placeholder="Add artist…"
+                    className={`${field} w-36`}
+                    value={artistDraftByBrand[b.id] ?? ''}
+                    disabled={busy}
+                    onChange={(e) => setArtistDraftByBrand((prev) => ({ ...prev, [b.id]: e.target.value }))}
+                  />
+                  {(artistDraftByBrand[b.id] ?? '').trim() && (
+                    <Button type="submit" disabled={busy}>
+                      Add
+                    </Button>
+                  )}
+                </form>
               </div>
               {editing?.id === b.id && editing.mode === 'rename' && (
                 <form
@@ -1022,9 +1110,13 @@ const ArchiveSeries: React.FC<{ query: string; sort?: SortKey; onActions?: (a: {
     );
   }
 
+  const [kindFilter, setKindFilter] = useState<'all' | 'festival' | 'tour'>('all');
   const brands = [...new Set((seriesList ?? []).map((s) => s.brand).filter((b): b is string => Boolean(b)))].sort();
 
-  const rowItems: SeriesRow[] = (seriesList ?? []).map((s) => ({ id: s.slug, name: s.name, count: s.editionCount, s }));
+  const filteredSeries = (seriesList ?? []).filter((s) =>
+    kindFilter === 'all' ? true : kindFilter === 'tour' ? s.kind === 'tour' : s.kind !== 'tour',
+  );
+  const rowItems: SeriesRow[] = filteredSeries.map((s) => ({ id: s.slug, name: s.name, count: s.editionCount, s }));
   const sorted = sortItems<SeriesRow>(rowItems, sort);
   const pageNow = clampPage(page, sorted.length);
   const rows = pageSlice(sorted, pageNow);
@@ -1033,6 +1125,20 @@ const ArchiveSeries: React.FC<{ query: string; sort?: SortKey; onActions?: (a: {
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
+        <Segmented
+          compact
+          label="Filter series by type"
+          value={kindFilter}
+          onChange={(v) => {
+            setKindFilter(v as 'all' | 'festival' | 'tour');
+            setPage(1);
+          }}
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'festival', label: 'Festivals' },
+            { value: 'tour', label: 'Tours' },
+          ]}
+        />
         <input
           type="search"
           aria-label="Filter series by brand"
@@ -1258,6 +1364,7 @@ const SeriesDetail: React.FC<{
   const [kind, setKind] = useState<SeriesKind | null>(null);
   const [name, setName] = useState('');
   const [brand, setBrand] = useState('');
+  const [artistKeysText, setArtistKeysText] = useState('');
   const [qualifier, setQualifier] = useState('');
   const [city, setCity] = useState('');
   const [region, setRegion] = useState('');
@@ -1295,6 +1402,7 @@ const SeriesDetail: React.FC<{
       setKind(res.series.kind === 'tour' || res.series.kind === 'festival' ? res.series.kind : null);
       setName(res.series.name);
       setBrand(res.series.brand ?? '');
+      setArtistKeysText((res.series.artistKeys ?? []).join(', '));
       setQualifier(res.series.qualifier ?? '');
       setCity(res.series.city ?? '');
       setRegion(res.series.region ?? '');
@@ -1332,6 +1440,7 @@ const SeriesDetail: React.FC<{
         name: (builtName ?? name).trim(),
         ...(kind ? { kind } : {}),
         brand: brand.trim() || null,
+        artistKeys: parseAliasText(artistKeysText),
         qualifier: qualifier.trim() || null,
         ...(kind !== 'tour'
           ? {
@@ -1384,12 +1493,52 @@ const SeriesDetail: React.FC<{
 
   return (
     <div className="space-y-4">
+      {(series.brand || (series.artistKeys && series.artistKeys.length > 0)) && (
+        <nav aria-label="Series hierarchy" className="flex flex-wrap items-center gap-1.5 text-xs text-text-muted">
+          {series.brand && (
+            series.brandId ? (
+              <a
+                href={brandUrl(series.brandId)}
+                onClick={(ev) => openEditionLink(ev, brandUrl(series.brandId!))}
+                className="font-medium text-accent hover:underline"
+              >
+                {series.brand}
+              </a>
+            ) : (
+              <span className="font-medium text-text">{series.brand}</span>
+            )
+          )}
+          {series.brand && series.artistKeys && series.artistKeys.length > 0 && <span aria-hidden>·</span>}
+          {series.artistKeys?.map((k, idx) => (
+            <React.Fragment key={k}>
+              {idx > 0 && <span aria-hidden>,</span>}
+              <a
+                href={canonicalArtistUrl(k)}
+                onClick={(ev) => openEditionLink(ev, canonicalArtistUrl(k))}
+                className="font-medium text-accent hover:underline"
+              >
+                {k}
+              </a>
+            </React.Fragment>
+          ))}
+          <span aria-hidden>›</span>
+          <span className="text-text">{series.name}</span>
+        </nav>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-display text-xl font-normal text-text">{series.name}</h3>
             <Pill tone="neutral">{series.kind === 'tour' ? 'Tour' : series.kind === 'festival' ? 'Festival' : 'Not set'}</Pill>
-            {series.brand && <Pill tone="accent">{series.brand}</Pill>}
+            {series.brand && (
+              series.brandId ? (
+                <a href={brandUrl(series.brandId)} onClick={(ev) => openEditionLink(ev, brandUrl(series.brandId!))} className="hover:underline">
+                  <Pill tone="accent">{series.brand}</Pill>
+                </a>
+              ) : (
+                <Pill tone="accent">{series.brand}</Pill>
+              )
+            )}
             {seriesPlaceLabel && <span className="text-xs text-text-muted">{seriesPlaceLabel}</span>}
           </div>
           <p className="font-mono text-xs text-text-faint">Slug: {series.slug}</p>
@@ -1490,6 +1639,15 @@ const SeriesDetail: React.FC<{
                 value={qualifier}
                 onChange={(e) => setQualifier(e.target.value)}
                 maxLength={120}
+              />
+            </label>
+            <label className="space-y-1 text-xs text-text-muted">
+              <span className="block text-[11px] uppercase text-text-muted">Headlining artists (comma-separated)</span>
+              <input
+                className={`${field} w-full`}
+                placeholder="Optional, e.g. john summit, porter robinson"
+                value={artistKeysText}
+                onChange={(e) => setArtistKeysText(e.target.value)}
               />
             </label>
             {kind !== 'tour' ? (
@@ -2535,8 +2693,38 @@ const EditionDetail: React.FC<{
     { label: 'Status', value: editionStatusWords(edition.status) },
   ];
   const seriesHref = edition.seriesSlug ? seriesUrl(edition.seriesSlug) : null;
+  const brandHref = edition.seriesBrandId ? brandUrl(edition.seriesBrandId) : null;
   return (
     <div className="space-y-4">
+      {(edition.seriesBrand || (edition.seriesArtistKeys && edition.seriesArtistKeys.length > 0) || edition.seriesSlug) && (
+        <nav aria-label="Edition hierarchy" className="flex flex-wrap items-center gap-1.5 text-xs text-text-muted">
+          {edition.seriesBrand && (
+            brandHref ? (
+              <a href={brandHref} onClick={(ev) => openEditionLink(ev, brandHref)} className="font-medium text-accent hover:underline">
+                {edition.seriesBrand}
+              </a>
+            ) : (
+              <span className="font-medium text-text">{edition.seriesBrand}</span>
+            )
+          )}
+          {!edition.seriesBrand && edition.seriesArtistKeys?.map((k, idx) => (
+            <React.Fragment key={k}>
+              {idx > 0 && <span aria-hidden>,</span>}
+              <a href={canonicalArtistUrl(k)} onClick={(ev) => openEditionLink(ev, canonicalArtistUrl(k))} className="font-medium text-accent hover:underline">
+                {k}
+              </a>
+            </React.Fragment>
+          ))}
+          {(edition.seriesBrand || (edition.seriesArtistKeys && edition.seriesArtistKeys.length > 0)) && edition.seriesSlug && <span aria-hidden>›</span>}
+          {edition.seriesSlug && seriesHref && (
+            <a href={seriesHref} onClick={(ev) => openEditionLink(ev, seriesHref)} className="font-medium text-accent hover:underline">
+              {edition.seriesName ?? edition.seriesSlug}
+            </a>
+          )}
+          <span aria-hidden>›</span>
+          <span className="text-text">{edition.name}</span>
+        </nav>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="font-display text-xl font-normal text-text">
@@ -2646,7 +2834,15 @@ const EditionDetail: React.FC<{
                     ) : (
                       <span className="text-text">{edition.seriesName ?? edition.seriesSlug}</span>
                     )}
-                    {edition.seriesBrand && <Pill tone="accent">{edition.seriesBrand}</Pill>}
+                    {edition.seriesBrand && (
+                      brandHref ? (
+                        <a href={brandHref} onClick={(ev) => openEditionLink(ev, brandHref)} className="hover:underline">
+                          <Pill tone="accent">{edition.seriesBrand}</Pill>
+                        </a>
+                      ) : (
+                        <Pill tone="accent">{edition.seriesBrand}</Pill>
+                      )
+                    )}
                   </>
                 ) : (
                   <span className="italic text-text-muted">None</span>
