@@ -16,6 +16,7 @@ export type BadgeId =
   | 'weeknight'
   | 'with_friends'
   | 'residency'
+  | 'tour_multi_stop'
   | 'regular'
   | 'first_festival'
   | 'first_venue'
@@ -35,7 +36,9 @@ export interface Badge {
   id: BadgeId;
   label: string;
   acts?: BadgeAct[]; // the acts a per-act badge is about
-  count?: number; // Regular: the visit number
+  count?: number; // Regular: visit number; Tour follower: stop number (1-based)
+  total?: number; // Tour follower: total attended stops on this tour
+  series?: string; // Tour follower: tour series display name
 }
 
 export const BADGE_LABELS: Record<BadgeId, string> = {
@@ -48,6 +51,7 @@ export const BADGE_LABELS: Record<BadgeId, string> = {
   weeknight: 'Weeknight',
   with_friends: 'With friends',
   residency: 'Residency',
+  tour_multi_stop: 'Tour follower',
   regular: 'Regular',
   first_festival: 'First festival',
   first_venue: 'First visit',
@@ -129,6 +133,19 @@ export function badgesFor(events: LoggedEvent[], opts: BadgeOptions): Map<string
   // Days someone went out, to find nights next to each other.
   const ranges = went.filter((e) => startOf(e)).map((e) => ({ id: e.id, s: dayNo(startOf(e)!), t: dayNo(endOf(e)!) }));
 
+  // Tour stops grouped by tour series (docs/specs/event-taxonomy-and-hierarchy.md §5):
+  // 2+ attended stops of the same tour series earn the Tour follower badge with stop position.
+  const tourStops = new Map<string, string[]>();
+  const tourKeyOf = (e: LoggedEvent): string | null => {
+    if (e.seriesKind !== 'concert') return null;
+    return e.seriesSlug?.trim() || (e.series ? norm(e.series) : null);
+  };
+  for (const e of went) {
+    const tk = tourKeyOf(e);
+    if (!tk) continue;
+    tourStops.set(tk, [...(tourStops.get(tk) ?? []), e.id]);
+  }
+
   for (const e of went) {
     const badges: Badge[] = [];
     const add = (b: Badge) => badges.push(b);
@@ -173,6 +190,21 @@ export function badgesFor(events: LoggedEvent[], opts: BadgeOptions): Map<string
     }
     if ((e.companions?.length ?? 0) > 0 || (e.personIds?.length ?? 0) > 0) add({ id: 'with_friends', label: BADGE_LABELS.with_friends });
     if (residents.length) add({ id: 'residency', label: BADGE_LABELS.residency, acts: residents });
+
+    const tk = tourKeyOf(e);
+    if (tk) {
+      const stops = tourStops.get(tk) ?? [];
+      if (stops.length >= 2) {
+        const idx = stops.indexOf(e.id);
+        add({
+          id: 'tour_multi_stop',
+          label: BADGE_LABELS.tour_multi_stop,
+          count: idx + 1,
+          total: stops.length,
+          ...(e.series ? { series: e.series } : {}),
+        });
+      }
+    }
 
     const v = venueKey(e);
     if (v) {

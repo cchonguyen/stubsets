@@ -2666,11 +2666,32 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
             />
           </ReadList>
 
-          {badges.length > 0 && (
-            <div className="pt-1">
-              <BadgeRow badges={badges} />
-            </div>
-          )}
+          {(() => {
+            const tourBadge = badges.find((b) => b.id === 'tour_multi_stop' && b.count && b.total);
+            if (!tourBadge && badges.length === 0) return null;
+            const seriesFilterUrl = tourBadge?.series
+              ? `${window.location.pathname}?view=table&series=${encodeURIComponent(tourBadge.series)}`
+              : null;
+            return (
+              <div className="space-y-2 pt-1">
+                {tourBadge && (
+                  <p className="text-xs text-text-muted">
+                    {seriesFilterUrl ? (
+                      <a
+                        href={seriesFilterUrl}
+                        className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
+                      >
+                        {`Stop ${tourBadge.count} of ${tourBadge.total}${tourBadge.series ? ` on ${tourBadge.series}` : ''}`}
+                      </a>
+                    ) : (
+                      <span>{`Stop ${tourBadge.count} of ${tourBadge.total}`}</span>
+                    )}
+                  </p>
+                )}
+                {badges.length > 0 && <BadgeRow badges={badges} />}
+              </div>
+            );
+          })()}
 
           {(() => {
             const links = onManage ? manageLinks(event) : [];
