@@ -33,7 +33,7 @@ export function artistOnlySlugs(series: SeriesRecord[], headers: EditionHeader[]
   const out = new Set<string>();
   for (const s of series) {
     if (s.kind !== 'tour' || s.qualifier?.trim()) continue;
-    if (s.brand?.trim()) {
+    if (s.brand?.trim() || (s.artistKeys && s.artistKeys.length > 0)) {
       out.add(s.slug);
       continue;
     }
@@ -46,11 +46,16 @@ export function artistOnlySlugs(series: SeriesRecord[], headers: EditionHeader[]
 export function planTourNightRenames(series: SeriesRecord[], headers: EditionHeader[]): TourNightPlan {
   const artistOnly = artistOnlySlugs(series, headers);
   const tours = new Map(series.filter((s) => s.kind === 'tour' && !artistOnly.has(s.slug)).map((s) => [s.slug, s]));
+  const siblingsBySeries = new Map<string, EditionHeader[]>();
+  for (const h of headers) {
+    if (!h.seriesSlug || h.status === 'draft' || !tours.has(h.seriesSlug)) continue;
+    siblingsBySeries.set(h.seriesSlug, [...(siblingsBySeries.get(h.seriesSlug) ?? []), h]);
+  }
   const plan: TourNightPlan = { renames: [], kept: [] };
   for (const h of headers) {
     const s = h.seriesSlug ? tours.get(h.seriesSlug) : undefined;
     if (!s || h.status === 'draft') continue;
-    const to = tourNightName(s, h);
+    const to = tourNightName(s, h, siblingsBySeries.get(s.slug));
     if (h.name === to) continue;
     const item: TourNightRename = { id: h.id, seriesSlug: s.slug, seriesName: s.name, ...(h.startDate ? { date: h.startDate } : {}), from: h.name, to };
     const seriesNames = [s.name, s.brand ?? '', s.qualifier ?? '', ...(s.aliases ?? [])].filter(Boolean);

@@ -82,3 +82,29 @@ test('artist-only series keep their night names; a brandless tour still renames'
   assert.deepEqual(plan.renames.map((r) => [r.id, r.to]), [['j', 'CTRL ESCAPE – Boston']]);
   assert.deepEqual(plan.kept, []);
 });
+
+test('multi-stop cities get Day 1 / Day 2 while Afterparty sits in its own bucket without inflating Day N', async () => {
+  const s = await fresh();
+  await s.upsertSeries({
+    slug: 'ctrl-escape',
+    name: 'John Summit: CTRL ESCAPE',
+    kind: 'tour',
+    qualifier: 'CTRL ESCAPE',
+    artistKeys: ['john summit'],
+  });
+  await save(s, ed('la1', { seriesSlug: 'ctrl-escape', name: 'John Summit at Kia Forum', venue: 'Kia Forum', city: 'Los Angeles, CA', startDate: '2026-11-14' }));
+  await save(s, ed('la2', { seriesSlug: 'ctrl-escape', name: 'John Summit at Kia Forum', venue: 'Kia Forum', city: 'Los Angeles, CA', startDate: '2026-11-15' }));
+  await save(s, ed('la-after', { seriesSlug: 'ctrl-escape', name: 'John Summit at Sound', venue: 'Sound', city: 'Los Angeles, CA', startDate: '2026-11-15', format: 'afterparty' }));
+  await save(s, ed('sea', { seriesSlug: 'ctrl-escape', name: 'John Summit at WAMU', venue: 'WAMU', city: 'Seattle, WA', startDate: '2026-11-20' }));
+
+  const plan = planTourNightRenames(await s.listSeries({ limit: 100 }), await s.listEditionHeaders({ limit: 100 }));
+  assert.deepEqual(
+    plan.renames.map((r) => [r.id, r.to]),
+    [
+      ['la1', 'CTRL ESCAPE – Los Angeles Day 1'],
+      ['la2', 'CTRL ESCAPE – Los Angeles Day 2'],
+      ['la-after', 'CTRL ESCAPE – Los Angeles Afterparty'],
+      ['sea', 'CTRL ESCAPE – Seattle'],
+    ],
+  );
+});
