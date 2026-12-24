@@ -422,6 +422,22 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
+  // Slim canonical artist key+name list for Brands/Series autocomplete (cached client-side for 30 min).
+  router.get('/canon/artists/suggest', (_req: any, res: Response, next: () => void) =>
+    currentMember() ? next() : res.status(401).json({ error: 'Sign in to see artist names.' }), async (_req, res) => {
+    try {
+      const artists =
+        typeof store.listCanonicalArtistNames === 'function'
+          ? await store.listCanonicalArtistNames()
+          : (await store.listArtists()).map((a) => ({ key: a.key, name: a.name }));
+      res.set('Cache-Control', 'private, max-age=300');
+      res.json({ artists });
+    } catch (err) {
+      logServerError('entitiesRouter', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
   // Member lineup offers: the catalog acts named in the given linked editions' names that their lineups lack.
   // Returns catalog names and edition ids only, never a personal field. The member tap uses POST /canon/lineup-proposals.
   router.get('/canon/lineup-offers', (_req: any, res: Response, next: () => void) =>

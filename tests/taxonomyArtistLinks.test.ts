@@ -17,6 +17,7 @@ import {
 } from '../src/server/brands/store';
 import { FileLineupStore } from '../src/server/lineup/store/fileStore';
 import { SupabaseLineupStore } from '../src/server/lineup/store/supabaseStore';
+import { persistentTtlFor } from '../src/services/clientCache';
 import { fakeSupabase } from './helpers/fakeSupabase';
 
 test('planArtists normalizes, deduplicates, and preserves order; setBrandArtists + undo round-trip', async () => {
@@ -108,4 +109,19 @@ test('SupabaseLineupStore listSeriesByArtistKey and replaceTaxonomyArtistKey use
   await store.replaceTaxonomyArtistKey('john summit', 'johnny summit');
   assert.deepEqual(fake.tables.get('event_series')?.[0].artist_keys, ['johnny summit']);
   assert.deepEqual(fake.tables.get('brands')?.[0].artist_keys, ['johnny summit']);
+});
+
+test('listCanonicalArtistNames returns slim key+name pairs and /api/canon/artists/suggest is persistently cached', async () => {
+  const fake = fakeSupabase();
+  fake.seed('canonical_artists', [
+    { key: 'seven lions', name: 'Seven Lions', mbid: 'mb-1' },
+    { key: 'isoxo', name: 'ISOxo', mbid: 'mb-2' },
+  ]);
+  const store = new SupabaseLineupStore(fake.db);
+  const rows = await store.listCanonicalArtistNames();
+  assert.deepEqual(rows, [
+    { key: 'isoxo', name: 'ISOxo' },
+    { key: 'seven lions', name: 'Seven Lions' },
+  ]);
+  assert.equal(persistentTtlFor('/api/canon/artists/suggest'), 30 * 60_000);
 });

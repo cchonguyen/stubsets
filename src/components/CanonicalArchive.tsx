@@ -7,6 +7,7 @@ import {
   FIELD_SOURCE_LABELS,
   inboxApi,
   lineupApi,
+  sharedCanonicalArtistsOnce,
   type ArtistPortrait,
   type CanonicalArtistSummary,
   type LineupStatus,
@@ -22,6 +23,7 @@ import type { Edition, EditionPerformance, EditionWeekend, SeriesKind, SeriesRec
 import type { DetailCandidate, EventDetails } from '../server/events/types';
 import type { ArtistAppearance, CanonicalArtistRecord, CanonicalEditionSummary } from '../server/entities/canonicalManage';
 import { sameCountry } from '../server/events/regions';
+import { normalizeName } from '../server/lineup/normalizeName';
 import { emptyPlaceFields, type VenueLocation } from '../server/canon/venueLocation';
 import { CanonicalArtistEntry, ORIGIN_LABEL, type SavedChange } from './CanonicalArtistEntry';
 import { CheckDetails, type Suggestion } from './CheckDetails';
@@ -609,6 +611,26 @@ const BrandSeriesList: React.FC<{ brand: BrandRecord; open: boolean; onToggle: (
   );
 };
 
+// Cached canonical artist key+name lookup for Brands & Series autocomplete (30-min persistent cache).
+function useCanonicalArtistLookup() {
+  const [list, setList] = useState<Array<{ key: string; name: string }>>([]);
+  useEffect(() => {
+    let alive = true;
+    void sharedCanonicalArtistsOnce().then((rows) => {
+      if (alive) setList(rows);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const byKey = useMemo(() => new Map(list.map((a) => [a.key, a.name])), [list]);
+  const byName = useMemo(() => new Map(list.map((a) => [a.name.toLowerCase(), a.key])), [list]);
+  const names = useMemo(() => list.map((a) => a.name), [list]);
+  const labelOf = useCallback((key: string) => byKey.get(key) ?? key, [byKey]);
+  const keyOf = useCallback((raw: string) => byName.get(raw.trim().toLowerCase()) ?? normalizeName(raw), [byName]);
+  return { names, labelOf, keyOf };
+}
+
 // A brand row on the list kit: the name sorts and pages it, the brand is what it shows.
 type BrandRow = ListItem & { b: BrandRecord };
 
@@ -621,6 +643,7 @@ const ArchiveBrands: React.FC<{ query: string; sort?: SortKey }> = ({ query, sor
   const [organizations, setOrganizations] = useState<Array<{ id: string; name: string }>>([]);
   const [editing, setEditing] = useState<{ id: string; mode: 'rename' | 'merge' } | null>(null);
   const [artistDraftByBrand, setArtistDraftByBrand] = useState<Record<string, string>>({});
+  const artistLookup = useCanonicalArtistLookup();
   // Deep-linked brand id from ?brand=<id> (docs/specs/event-taxonomy-and-hierarchy.md §4).
   const [focusedBrandId, setFocusedBrandId] = useState<string | undefined>(() =>
     typeof window !== 'undefined' ? parseManageParams(window.location.search).brand : undefined,
@@ -823,18 +846,19 @@ const ArchiveBrands: React.FC<{ query: string; sort?: SortKey }> = ({ query, sor
                 <span className="text-xs text-text-muted">Curating artists:</span>
                 {(b.artistKeys ?? []).map((key) => {
                   const aUrl = canonicalArtistUrl(key);
+                  const displayName = artistLookup.labelOf(key);
                   return (
                     <Pill key={key} tone="neutral">
                       <a href={aUrl} onClick={(ev) => openEditionLink(ev, aUrl)} className="text-accent hover:underline">
-                        {key}
+                        {displayName}
                       </a>
                       <button
                         type="button"
-                        aria-label={`Remove artist ${key} from ${b.name}`}
+                        aria-label={`Remove artist ${displayName} from ${b.name}`}
                         disabled={busy}
                         className="inline-flex min-h-6 min-w-6 items-center justify-center text-text-muted hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
                         onClick={() =>
-                          void run(`Removed ${key} from ${b.name}.`, () =>
+                          void run(`Removed ${displayName} from ${b.name}.`, () =>
                             brandsApi.setArtists(b.id, (b.artistKeys ?? []).filter((x) => x !== key)),
                           )
                         }
@@ -848,21 +872,31 @@ const ArchiveBrands: React.FC<{ query: string; sort?: SortKey }> = ({ query, sor
                   className="inline-flex items-center gap-1.5"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    const nextKey = (artistDraftByBrand[b.id] ?? '').trim();
+                    const raw = (artistDraftByBrand[b.id] ?? '').trim();
+                    const nextKey = artistLookup.keyOf(raw);
                     if (!nextKey || busy) return;
                     setArtistDraftByBrand((prev) => ({ ...prev, [b.id]: '' }));
-                    void run(`Added ${nextKey} to ${b.name}.`, () =>
+                    void run(`Added ${artistLookup.labelOf(nextKey)} to ${b.name}.`, () =>
                       brandsApi.setArtists(b.id, [...(b.artistKeys ?? []), nextKey]),
                     );
                   }}
                 >
-                  <input
+                  <SuggestInput
                     aria-label={`Add a curating artist to ${b.name}`}
                     placeholder="Add artist…"
-                    className={`${field} w-36`}
+                    className={`${field} w-44`}
                     value={artistDraftByBrand[b.id] ?? ''}
+                    suggestions={artistLookup.names}
                     disabled={busy}
                     onChange={(e) => setArtistDraftByBrand((prev) => ({ ...prev, [b.id]: e.target.value }))}
+                    onPick={(picked) => {
+                      const nextKey = artistLookup.keyOf(picked);
+                      if (!nextKey || busy) return;
+                      setArtistDraftByBrand((prev) => ({ ...prev, [b.id]: '' }));
+                      void run(`Added ${artistLookup.labelOf(nextKey)} to ${b.name}.`, () =>
+                        brandsApi.setArtists(b.id, [...(b.artistKeys ?? []), nextKey]),
+                      );
+                    }}
                   />
                   {(artistDraftByBrand[b.id] ?? '').trim() && (
                     <Button type="submit" disabled={busy}>
@@ -1364,8 +1398,10 @@ const SeriesDetail: React.FC<{
   const [kind, setKind] = useState<SeriesKind | null>(null);
   const [name, setName] = useState('');
   const [brand, setBrand] = useState('');
-  const [artistKeysText, setArtistKeysText] = useState('');
+  const [artistKeys, setArtistKeys] = useState<string[]>([]);
+  const [artistInput, setArtistInput] = useState('');
   const [qualifier, setQualifier] = useState('');
+  const artistLookup = useCanonicalArtistLookup();
   const [city, setCity] = useState('');
   const [region, setRegion] = useState('');
   const [country, setCountry] = useState('');
@@ -1402,7 +1438,8 @@ const SeriesDetail: React.FC<{
       setKind(res.series.kind === 'tour' || res.series.kind === 'festival' ? res.series.kind : null);
       setName(res.series.name);
       setBrand(res.series.brand ?? '');
-      setArtistKeysText((res.series.artistKeys ?? []).join(', '));
+      setArtistKeys(res.series.artistKeys ?? []);
+      setArtistInput('');
       setQualifier(res.series.qualifier ?? '');
       setCity(res.series.city ?? '');
       setRegion(res.series.region ?? '');
@@ -1440,7 +1477,7 @@ const SeriesDetail: React.FC<{
         name: (builtName ?? name).trim(),
         ...(kind ? { kind } : {}),
         brand: brand.trim() || null,
-        artistKeys: parseAliasText(artistKeysText),
+        artistKeys,
         qualifier: qualifier.trim() || null,
         ...(kind !== 'tour'
           ? {
@@ -1517,7 +1554,7 @@ const SeriesDetail: React.FC<{
                 onClick={(ev) => openEditionLink(ev, canonicalArtistUrl(k))}
                 className="font-medium text-accent hover:underline"
               >
-                {k}
+                {artistLookup.labelOf(k)}
               </a>
             </React.Fragment>
           ))}
@@ -1641,15 +1678,45 @@ const SeriesDetail: React.FC<{
                 maxLength={120}
               />
             </label>
-            <label className="space-y-1 text-xs text-text-muted">
-              <span className="block text-[11px] uppercase text-text-muted">Headlining artists (comma-separated)</span>
-              <input
-                className={`${field} w-full`}
-                placeholder="Optional, e.g. john summit, porter robinson"
-                value={artistKeysText}
-                onChange={(e) => setArtistKeysText(e.target.value)}
-              />
-            </label>
+            <div className="space-y-1 text-xs text-text-muted">
+              <span className="block text-[11px] uppercase text-text-muted">Headlining artists</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {artistKeys.map((k) => (
+                  <Pill key={k} tone="neutral">
+                    {artistLookup.labelOf(k)}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${artistLookup.labelOf(k)}`}
+                      className="inline-flex min-h-5 min-w-5 items-center justify-center text-text-muted hover:text-text"
+                      onClick={() => setArtistKeys((prev) => prev.filter((x) => x !== k))}
+                    >
+                      <X className="h-3 w-3" aria-hidden />
+                    </button>
+                  </Pill>
+                ))}
+                <SuggestInput
+                  aria-label="Add headlining artist"
+                  className={`${field} w-48`}
+                  placeholder="Add artist…"
+                  value={artistInput}
+                  suggestions={artistLookup.names}
+                  onChange={(e) => setArtistInput(e.target.value)}
+                  onPick={(picked) => {
+                    const key = artistLookup.keyOf(picked);
+                    if (key && !artistKeys.includes(key)) setArtistKeys((prev) => [...prev, key]);
+                    setArtistInput('');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && artistInput.trim()) {
+                      e.preventDefault();
+                      const key = artistLookup.keyOf(artistInput);
+                      if (key && !artistKeys.includes(key)) setArtistKeys((prev) => [...prev, key]);
+                      setArtistInput('');
+                    }
+                  }}
+                />
+              </div>
+            </div>
             {kind !== 'tour' ? (
               <>
                 <label className="space-y-1 text-xs text-text-muted">
@@ -2692,6 +2759,7 @@ const EditionDetail: React.FC<{
     },
     { label: 'Status', value: editionStatusWords(edition.status) },
   ];
+  const artistLookup = useCanonicalArtistLookup();
   const seriesHref = edition.seriesSlug ? seriesUrl(edition.seriesSlug) : null;
   const brandHref = edition.seriesBrandId ? brandUrl(edition.seriesBrandId) : null;
   return (
@@ -2711,7 +2779,7 @@ const EditionDetail: React.FC<{
             <React.Fragment key={k}>
               {idx > 0 && <span aria-hidden>,</span>}
               <a href={canonicalArtistUrl(k)} onClick={(ev) => openEditionLink(ev, canonicalArtistUrl(k))} className="font-medium text-accent hover:underline">
-                {k}
+                {artistLookup.labelOf(k)}
               </a>
             </React.Fragment>
           ))}

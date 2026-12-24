@@ -693,6 +693,8 @@ export interface LineupStore {
   listCanonicalVenues(): Promise<CanonicalVenue[]>;
   // Slim name-only list of shared venues for GET /api/canon/venues/suggest (avoids SELECT *).
   listCanonicalVenueNames?(): Promise<string[]>;
+  // Slim key+name list of canonical artists for GET /api/canon/artists/suggest (avoids SELECT *).
+  listCanonicalArtistNames?(): Promise<Array<{ key: string; name: string }>>;
   // Slim batched lookup of defaultFormat and setting for referenced venue_ids (0086).
   getVenueFormatMap?(ids: string[]): Promise<Map<string, VenueFormatInfo>>;
   // Owner-only update of a shared venue's defaultFormat and/or setting (0086).
