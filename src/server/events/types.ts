@@ -171,6 +171,11 @@ export interface LoggedEvent extends EventFacts, LoggedEventInheritance {
   kind?: EventKind; // your choice; absent means worked out by the rule
   // Read-only from the linked canonical edition's series (festival -> 'festival', tour -> 'concert'); never persisted.
   seriesKind?: EventKind;
+  // Read-only taxonomy context from the linked edition's series/brand (0087); never persisted.
+  seriesBrand?: string;
+  seriesQualifier?: string;
+  seriesArtistKeys?: string[];
+  seriesBrandArtistKeys?: string[];
   // The linked edition's shared Format (0081) or inherited venue default Format/Setting (0086), filled in by resolveEvent; never stored on the event.
   editionFormat?: string;
   editionFormatReason?: import('../lineup/types').FormatReason;

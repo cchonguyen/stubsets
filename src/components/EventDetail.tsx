@@ -1511,12 +1511,16 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
   const [edition, setEdition] = useState<Edition | null>(null);
   const [inferred, setInferred] = useState<Partial<Record<InferenceField, InferredView>>>({});
   const [inferredBilling, setInferredBilling] = useState<Record<string, InferredBilling>>({});
-  // The header photo (docs/specs/artist-photo-showcase.md §4): only when the display-only billing rule found the
-  // show is named after one act, and only that act's large photo. Festivals and multi-act bills get no inference.
+  // The header photo (docs/specs/artist-photo-showcase.md §4 & event-taxonomy-and-hierarchy.md §2):
+  // shown for a concert named after one act, or a solo artist tour (seriesArtistKeys of length 1, no brand).
   const namedAfterKey = useMemo(() => {
     const heads = Object.entries(inferredBilling).filter(([, b]) => b.role === 'headliner');
-    return heads.length === 1 ? heads[0][0] : null;
-  }, [inferredBilling]);
+    if (heads.length === 1) return heads[0][0];
+    if (event.seriesKind === 'concert' && !event.seriesBrand && event.seriesArtistKeys?.length === 1) {
+      return event.seriesArtistKeys[0];
+    }
+    return null;
+  }, [inferredBilling, event.seriesKind, event.seriesBrand, event.seriesArtistKeys]);
   const headerMemberPortraits = useMemberPortraits(namedAfterKey ?? undefined);
   const headerEditionPortraits = useEditionPortraits(namedAfterKey ? event.editionId : null);
   const headerPhoto = useMemo(() => {

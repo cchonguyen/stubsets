@@ -42,15 +42,41 @@ export function withPlace(name: string, city?: string): string {
   return `${name} ${town}`;
 }
 
+// Strips a redundant leading prefix from a qualifier (e.g. "Martin Garrix Americas Tour" with lead "Martin Garrix" -> "Americas Tour").
+export function stripRedundantLead(qualifier: string, lead: string): string {
+  const q = qualifier.trim();
+  const l = lead.trim();
+  if (!q || !l) return q;
+  const qk = seriesKey(q);
+  const lk = seriesKey(l);
+  if (!lk || qk === lk) return '';
+  if (!qk.startsWith(`${lk} `)) return q;
+  // Walk raw characters until the prefix's normalized key matches `lk`.
+  let end = 0;
+  for (let i = 1; i <= q.length; i++) {
+    if (seriesKey(q.slice(0, i)) === lk) {
+      end = i;
+      break;
+    }
+  }
+  const rest = q.slice(end).replace(/^[\s:\-–—|·/]+/, '').trim();
+  return rest || q;
+}
+
 // The shown name of a shared series, built from what each level holds: the
 // brand and the words that set this series apart inside it. A festival reads
 // "Dreamstate SoCal", a tour "Andrew Bayer: Duality Tour", and a series with no
 // qualifier is the brand alone. Without a brand (a tour whose artist is not
 // known) the qualifier stands alone, and a series with neither keeps its name.
-export function seriesDisplayName(s: { name: string; brand?: string; qualifier?: string; kind?: 'festival' | 'tour' }): string {
+export function seriesDisplayName(s: { name: string; brand?: string; qualifier?: string; kind?: 'festival' | 'tour'; artistKeys?: string[] }): string {
   const brand = s.brand?.trim();
-  const qualifier = s.qualifier?.trim();
-  if (!brand) return qualifier || s.name;
+  const rawQualifier = s.qualifier?.trim();
+  if (!brand) {
+    if (s.artistKeys?.length && s.name?.trim()) return s.name.trim();
+    return rawQualifier || s.name;
+  }
+  if (!rawQualifier) return brand;
+  const qualifier = stripRedundantLead(rawQualifier, brand);
   if (!qualifier) return brand;
   return s.kind === 'tour' ? `${brand}: ${qualifier}` : `${brand} ${qualifier}`;
 }
@@ -58,11 +84,11 @@ export function seriesDisplayName(s: { name: string; brand?: string; qualifier?:
 // The shared series name a linked event shows: its edition's series, built
 // from brand and qualifier. Undefined when the edition has no series.
 export function sharedSeriesName(
-  edition: { seriesSlug?: string; seriesName?: string; seriesBrand?: string; seriesQualifier?: string; seriesKind?: 'festival' | 'tour' } | null | undefined,
+  edition: { seriesSlug?: string; seriesName?: string; seriesBrand?: string; seriesQualifier?: string; seriesKind?: 'festival' | 'tour'; seriesArtistKeys?: string[] } | null | undefined,
 ): string | undefined {
   const name = edition?.seriesSlug ? edition.seriesName?.trim() : undefined;
   if (!edition || !name) return undefined;
-  return seriesDisplayName({ name, brand: edition.seriesBrand, qualifier: edition.seriesQualifier, kind: edition.seriesKind }) || undefined;
+  return seriesDisplayName({ name, brand: edition.seriesBrand, qualifier: edition.seriesQualifier, kind: edition.seriesKind, artistKeys: edition.seriesArtistKeys }) || undefined;
 }
 
 // The shown title of a shared edition: its series' name, the year unless it is
@@ -113,8 +139,14 @@ export function eventTitleParts(e: LoggedEvent): { artists?: string; name: strin
   if (e.series) {
     // A shared series name already says its place when it needs one, so only your own wording gets the town.
     const shared = e.seriesKind !== undefined && !('series' in (e.overrides ?? {}));
-    const name = shared ? e.series : withPlace(e.series, e.city);
-    const year = eventYear(e);
+    const isSharedTour = shared && e.seriesKind === 'concert';
+    // Deduplicate redundant "<Lead>: <Lead> <Tour>" wording if stored on an older series name.
+    let name = shared ? e.series : withPlace(e.series, e.city);
+    if (isSharedTour && e.seriesBrand && e.seriesQualifier) {
+      name = seriesDisplayName({ name: e.series, brand: e.seriesBrand, qualifier: e.seriesQualifier, kind: 'tour' });
+    }
+    // Shared tours omit the trailing year (consistent with editionTitle); festivals and personal series keep it.
+    const year = isSharedTour ? undefined : eventYear(e);
     const title = year ? `${name} ${year}` : name;
     return { name: e.weekend ? `${title} · Weekend ${e.weekend}` : title };
   }
