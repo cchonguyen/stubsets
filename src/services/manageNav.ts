@@ -265,6 +265,7 @@ export type ManageToolId =
   | 'import-festivals'
   | 'import-tour'
   | 'series-cleanup'
+  | 'artist-brand-cleanup'
   | 'tour-names'
   | 'edition-name-gaps'
   | 'venue-fill'
@@ -291,6 +292,7 @@ export const MANAGE_TOOLS: ManageTool[] = [
   { id: 'import-festivals', area: 'festivals', label: 'Import festivals', ownerOnly: true },
   { id: 'import-tour', area: 'festivals', label: 'Import a tour', ownerOnly: true },
   { id: 'series-cleanup', area: 'festivals', label: 'Series cleanup', ownerOnly: true },
+  { id: 'artist-brand-cleanup', area: 'festivals', label: 'Clean up artist brands', ownerOnly: true },
   { id: 'tour-names', area: 'festivals', label: 'Tour names', ownerOnly: true },
   { id: 'edition-name-gaps', area: 'festivals', label: 'Edition name gaps', ownerOnly: true },
   { id: 'muse-refresh', area: 'festivals', label: 'Re-read with Muse (free week)', ownerOnly: true },
