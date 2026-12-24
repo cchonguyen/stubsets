@@ -784,4 +784,277 @@ test('guardrail: places-and-venues single-scans event_editions, is cached on cli
   assert.ok(workerText.includes('withR2ResponseCache('), 'worker/index.ts must wire withR2ResponseCache for PORTRAITS_BUCKET');
 });
 
+async function walkSourceFiles(dir: string, exts = /\.(ts|tsx)$/): Promise<string[]> {
+  const out: string[] = [];
+  const walk = async (cur: string) => {
+    for (const d of await readdir(cur, { withFileTypes: true })) {
+      const p = path.join(cur, d.name);
+      if (d.isDirectory()) await walk(p);
+      else if (exts.test(d.name)) out.push(p);
+    }
+  };
+  await walk(path.resolve(dir));
+  return out;
+}
+
+const toRel = (abs: string) => path.relative(path.resolve('.'), abs).replace(/\\/g, '/');
+
+test('guardrail: full-table catalog list* calls are locked to explicit allowlists in src/server/', async () => {
+  // One-way ratchet: removing callers from an allowlist always passes; adding any NEW caller of a
+  // full-table catalog scan fails CI immediately. Use targeted PK / .in() lookups (e.g. store.getArtists(keys),
+  // store.getEditionHeaders(ids), store.listArtistGenresByKeys(keys)) instead.
+  const rules: Array<{
+    method: string;
+    pattern: RegExp;
+    allowedFiles: readonly string[];
+    maxTotalCalls?: number;
+    hint: string;
+  }> = [
+    {
+      method: 'listCanonicalArtistNames',
+      pattern: /\blistCanonicalArtistNames\s*\(/g,
+      allowedFiles: ['src/server/entities/routes.ts'],
+      maxTotalCalls: 1,
+      hint: 'Reserved exclusively for cached GET /api/canon/artists/suggest; use store.getArtists(keys) for targeted lookups.',
+    },
+    {
+      method: 'listCanonicalVenueNames',
+      pattern: /\blistCanonicalVenueNames\s*\(/g,
+      allowedFiles: ['src/server/entities/routes.ts'],
+      maxTotalCalls: 1,
+      hint: 'Reserved exclusively for cached GET /api/canon/venues/suggest; use store.getCanonicalVenues(ids) or targeted queries.',
+    },
+    {
+      method: 'listArtistNames',
+      pattern: /\blistArtistNames\s*\(/g,
+      allowedFiles: ['src/server/entities/routes.ts'],
+      maxTotalCalls: 1,
+      hint: 'Full canonical_artists scan; use store.getArtists(keys) instead.',
+    },
+    {
+      method: 'listArtists',
+      pattern: /\blistArtists\s*\(/g,
+      allowedFiles: [
+        'src/server/entities/routes.ts',
+        'src/server/entities/sameArtist.ts',
+        'src/server/events/genreCatalog.ts',
+        'src/server/lineup/pipeline.ts',
+        'src/server/lineup/routes.ts',
+        'src/server/tours/dryRun.ts',
+        'src/server/tours/routes.ts',
+      ],
+      hint: 'Scans 3,200+ canonical_artists rows (trips Workers Free 10 ms CPU & Supabase egress); use store.getArtists(keys).',
+    },
+    {
+      method: 'listArtistPortraits',
+      pattern: /\blistArtistPortraits\s*\(/g,
+      allowedFiles: ['src/server/entities/routes.ts', 'src/server/entities/sameArtist.ts'],
+      hint: 'Scans all artist portraits; use store.getArtistPortrait(key) or store.getArtistPortraits(keys).',
+    },
+    {
+      method: 'listCanonicalVenues',
+      pattern: /\blistCanonicalVenues\s*\(/g,
+      allowedFiles: [
+        'src/server/canon/venueFormatSeed.ts',
+        'src/server/canon/venueMerge.ts',
+        'src/server/entities/routes.ts',
+      ],
+      hint: 'Full canonical_venues scan; use store.getCanonicalVenue(id) / store.listVenuesByAliases(aliases).',
+    },
+    {
+      method: 'listArtistGenres',
+      pattern: /\blistArtistGenres\s*\(/g,
+      allowedFiles: [
+        'src/server/entities/canonicalManage.ts',
+        'src/server/events/genreCsvApply.ts',
+        'src/server/events/genreRoutes.ts',
+        'src/server/events/genreVocabularyManage.ts',
+        'src/server/events/genres.ts',
+      ],
+      hint: 'Full artist_genres scan; use store.listArtistGenresByKeys(keys).',
+    },
+    {
+      method: 'listEditionHeaders',
+      pattern: /\blistEditionHeaders\s*\(/g,
+      allowedFiles: [
+        'src/server/canon/autoLink.ts',
+        'src/server/canon/autoVerifyRun.ts',
+        'src/server/canon/backfill.ts',
+        'src/server/canon/dedupeProvisional.ts',
+        'src/server/canon/match.ts',
+        'src/server/canon/placeCleanup.ts',
+        'src/server/canon/venueFill.ts',
+        'src/server/canon/venueMerge.ts',
+        'src/server/entities/canonicalManage.ts',
+        'src/server/entities/editionHealth.ts',
+        'src/server/entities/routes.ts',
+        'src/server/entities/seriesHealth.ts',
+        'src/server/entities/tourNames.ts',
+        'src/server/entities/tourNamesImport.ts',
+        'src/server/events/formatFill.ts',
+        'src/server/events/routes.ts',
+        'src/server/tours/dryRun.ts',
+        'src/server/tours/routes.ts',
+      ],
+      hint: 'Prefer store.getEditionHeader(id), store.getEditionHeaders(ids), or store.listEditionsBySeriesSlugs(slugs).',
+    },
+    {
+      method: 'listSeries',
+      pattern: /\blistSeries\s*\(/g,
+      allowedFiles: [
+        'src/server/canon/autoLink.ts',
+        'src/server/entities/artistBrandCleanup.ts',
+        'src/server/entities/routes.ts',
+        'src/server/entities/seriesCleanup.ts',
+        'src/server/entities/seriesHealth.ts',
+        'src/server/entities/tourNames.ts',
+        'src/server/entities/tourNamesImport.ts',
+        'src/server/festivals/dryRun.ts',
+        'src/server/lineup/seriesResolve.ts',
+      ],
+      hint: 'Prefer store.getSeries(slug), store.listSeriesByArtistKey(key), or store.listFestivalSeries().',
+    },
+  ];
+
+  const files = (await walkSourceFiles('src/server', /\.ts$/)).filter(
+    (f) => !toRel(f).startsWith('src/server/lineup/store/'),
+  );
+
+  for (const rule of rules) {
+    const allowed = new Set(rule.allowedFiles);
+    const unexpected: string[] = [];
+    let total = 0;
+    for (const f of files) {
+      const rel = toRel(f);
+      const text = await readFile(f, 'utf8');
+      const matches = [...text.matchAll(rule.pattern)];
+      if (matches.length === 0) continue;
+      total += matches.length;
+      if (!allowed.has(rel)) unexpected.push(`${rel} (${matches.length})`);
+    }
+    assert.deepEqual(
+      unexpected,
+      [],
+      `New caller(s) of ${rule.method}() outside allowlist: ${unexpected.join(', ')}. ${rule.hint}`,
+    );
+    if (rule.maxTotalCalls !== undefined) {
+      assert.ok(
+        total <= rule.maxTotalCalls,
+        `${rule.method}() call count grew (${total} > ${rule.maxTotalCalls}). ${rule.hint}`,
+      );
+    }
+  }
+});
+
+test('guardrail: SupabaseLineupStore does not add unregistered list* methods', async () => {
+  // Prevents bypassing the call-site allowlist above by inventing a brand-new full-table listFoo() helper.
+  // Any newly added list* method must be explicitly reviewed, documented, and (if a broad scan) call-site locked.
+  const KNOWN_SUPABASE_STORE_LIST_METHODS = new Set([
+    'listJobs',
+    'listCanonicalJobs',
+    'listPerformerClaims',
+    'listSeries',
+    'listSeriesByArtistKey',
+    'listFestivalSeries',
+    'listEditions',
+    'listEditionHeaders',
+    'listActSets',
+    'listEditionArtistRefs',
+    'listCanonicalEditionsPage',
+    'listEvents',
+    'listAllActiveEventsByUser',
+    'listPendingResearchEvents',
+    'listSeenArtistNames',
+    'listDeletedEvents',
+    'listActivity',
+    'listActivityPage',
+    'listImports',
+    'listImportsByEvent',
+    'listUserSettingsByKeys',
+    'listPendingResearchUserIds',
+    'listArtists',
+    'listArtistNames',
+    'listLoggedEditionWeekends',
+    'listPerformanceBills',
+    'listArtistIdCollisions',
+    'listArtistNotSame',
+    'listArtistPortraits',
+    'listPortraitsNeedingLarge',
+    'listArtistsNeedingPortraits',
+    'listUnresolvedArtists',
+    'listArtistGenres',
+    'listArtistGenresByKeys',
+    'listGenreChanges',
+    'listSeenActNames',
+    'listGenreVocabChanges',
+    'listArtistOrbits',
+    'listOrbitChanges',
+    'listEntities',
+    'listEntityAliases',
+    'listEntityLinks',
+    'listEntityHistory',
+    'listCanonicalHistoryPage',
+    'listShareLinks',
+    'listShareEvents',
+    'listAiCalls',
+    'listIngestTraces',
+    'listVenuesByAlias',
+    'listVenuesByAliases',
+    'listCanonicalVenues',
+    'listCanonicalVenueNames',
+    'listCanonicalArtistNames',
+    'listEditionsByVenueIds',
+    'listEditionsByPlace',
+    'listEditionsByArtistKey',
+    'listEditionsBySeriesSlugs',
+    'listCatalogPlacesAndVenues',
+    'listCatalogPlaceSummaries',
+    'listCatalogVenueSummaries',
+    'listTourLinks',
+    'listSeriesArtists',
+    'listEditionChanges',
+    'listEditionInferences',
+    'listInferenceChildren',
+    'listActiveInferences',
+    'listInferenceVotesFor',
+    'listInferenceVotes',
+    'listReviewItems',
+  ]);
+
+  const src = await readFile(path.resolve('src/server/lineup/store/supabaseStore.ts'), 'utf8');
+  const found = [...src.matchAll(/^\s*(?:async\s+)?(list[A-Z][A-Za-z0-9_]*)\s*\(/gm)].map((m) => m[1]);
+  const unregistered = found.filter((name) => !KNOWN_SUPABASE_STORE_LIST_METHODS.has(name));
+  assert.deepEqual(
+    unregistered,
+    [],
+    `Unregistered SupabaseLineupStore list* method(s): ${unregistered.join(', ')}. ` +
+      'Prefer targeted get*(keys) / .in() SQL queries; if a new list* method is genuinely needed, ' +
+      'add it to KNOWN_SUPABASE_STORE_LIST_METHODS and lock its call sites + prodSupabase() budget test.',
+  );
+});
+
+test('guardrail: UI components never attach unconditional Content-Type headers to GET fetch calls', async () => {
+  const files = await walkSourceFiles('src/components');
+  const violations: string[] = [];
+  for (const f of files) {
+    const text = await readFile(f, 'utf8');
+    // Match any fetch( call whose options object mentions Content-Type.
+    for (const m of text.matchAll(/\bfetch\s*\([\s\S]{0,400}?Content-Type[\s\S]{0,200}?\)/g)) {
+      const snippet = m[0];
+      const hasMutationMethod = /method\s*:\s*['"`](POST|PUT|PATCH|DELETE)['"`]/i.test(snippet);
+      const hasBodyGuard = /body\s*!==\s*undefined|if\s*\([^)]*body/.test(snippet);
+      if (!hasMutationMethod && !hasBodyGuard) {
+        violations.push(`${toRel(f)}: ${snippet.slice(0, 120).replace(/\s+/g, ' ')}`);
+      }
+    }
+  }
+  assert.deepEqual(
+    violations,
+    [],
+    `Unconditional Content-Type on GET fetch() in src/components/: ${violations.join(' | ')}. ` +
+      'Only attach Content-Type when sending a request body (POST/PUT/PATCH).',
+  );
+});
+
+
 
