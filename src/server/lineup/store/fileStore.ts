@@ -382,6 +382,12 @@ export class FileLineupStore implements LineupStore {
         out.seriesName = s.name;
         if (s.brand !== undefined) out.seriesBrand = s.brand;
         else delete out.seriesBrand;
+        if (s.brandId !== undefined) out.seriesBrandId = s.brandId;
+        else delete out.seriesBrandId;
+        if (s.artistKeys?.length) out.seriesArtistKeys = clone(s.artistKeys);
+        else delete out.seriesArtistKeys;
+        if (s.qualifier !== undefined) out.seriesQualifier = s.qualifier;
+        else delete out.seriesQualifier;
         if (s.aliases?.length) out.seriesAliases = clone(s.aliases);
         else delete out.seriesAliases;
         out.seriesKind = s.kind;
@@ -415,6 +421,29 @@ export class FileLineupStore implements LineupStore {
   async upsertSeries(series: SeriesRecord) {
     (await this.load()).series[series.slug] = this.normalizeSeriesRecord(series);
     await this.save();
+  }
+
+  async listSeriesByArtistKey(artistKey: string): Promise<SeriesRecord[]> {
+    const key = normalizeName(artistKey);
+    if (!key) return [];
+    const state = await this.load();
+    return Object.values(state.series)
+      .filter((s) => (s.artistKeys ?? []).includes(key))
+      .map((s) => this.normalizeSeriesRecord(s));
+  }
+
+  async replaceTaxonomyArtistKey(fromKey: string, toKey: string): Promise<void> {
+    const from = normalizeName(fromKey);
+    const to = normalizeName(toKey);
+    if (!from || !to || from === to) return;
+    const state = await this.load();
+    let changed = false;
+    for (const s of Object.values(state.series)) {
+      if (!s.artistKeys?.includes(from)) continue;
+      s.artistKeys = [...new Set(s.artistKeys.map((k) => (k === from ? to : k)))];
+      changed = true;
+    }
+    if (changed) await this.save();
   }
 
   async listSeries(opts: { query?: string; brand?: string; limit?: number } = {}): Promise<SeriesSummary[]> {

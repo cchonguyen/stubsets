@@ -504,17 +504,49 @@ export class SupabaseLineupStore implements LineupStore {
   // Canonical -------------------------------------------------------------
 
   private static readonly EDITION_HEADER_COLUMNS =
-    'id, key, series_slug, year, name, start_date, end_date, venue, city, region, country, weekends, status, venue_id, subject_key, has_lineup, confirmed_at, updated_at, fact_source_note, subtitle, format, format_reason, house_rules, cancelled, event_series(name, brand, qualifier, aliases, kind, city, region, country)';
+    'id, key, series_slug, year, name, start_date, end_date, venue, city, region, country, weekends, status, venue_id, subject_key, has_lineup, confirmed_at, updated_at, fact_source_note, subtitle, format, format_reason, house_rules, cancelled, event_series(name, brand, brand_id, qualifier, aliases, kind, city, region, country, artist_keys, brands(name, artist_keys))';
 
-  private static readonly EDITION_SELECT_WITH_SERIES = '*, event_series(name, brand, qualifier, aliases, kind, city, region, country)';
+  private static readonly EDITION_HEADER_COLUMNS_LEGACY =
+    'id, key, series_slug, year, name, start_date, end_date, venue, city, region, country, weekends, status, venue_id, subject_key, has_lineup, confirmed_at, updated_at, fact_source_note, subtitle, format, format_reason, house_rules, cancelled, event_series(name, brand, brand_id, qualifier, aliases, kind, city, region, country)';
+
+  private static readonly EDITION_SELECT_WITH_SERIES =
+    '*, event_series(name, brand, brand_id, qualifier, aliases, kind, city, region, country, artist_keys, brands(name, artist_keys))';
+
+  private static readonly EDITION_SELECT_WITH_SERIES_LEGACY =
+    '*, event_series(name, brand, brand_id, qualifier, aliases, kind, city, region, country)';
+
+  private artistKeysSupported = true;
+
+  private isMissingArtistKeys(err: { message?: string } | null | undefined): boolean {
+    return /artist_keys/i.test(err?.message ?? '') && /does not exist|schema cache/i.test(err?.message ?? '');
+  }
+
+  private async runWithArtistKeysFallback<T extends { error: any }>(
+    withCols: (cols: string) => Promise<T>,
+    modern: string,
+    legacy: string,
+  ): Promise<T> {
+    if (!this.artistKeysSupported) return withCols(legacy);
+    const res = await withCols(modern);
+    if (this.isMissingArtistKeys(res.error)) {
+      this.artistKeysSupported = false;
+      return withCols(legacy);
+    }
+    return res;
+  }
 
   private rowToSeries(r: any): SeriesRecord {
     const kind: SeriesKind | undefined = r.kind === 'tour' || r.kind === 'festival' ? r.kind : undefined;
+    const joinedBrand = Array.isArray(r.brands) ? r.brands[0] : r.brands;
+    const brandName = (typeof joinedBrand?.name === 'string' && joinedBrand.name.trim()) ? joinedBrand.name : r.brand;
+    const artistKeys = Array.isArray(r.artist_keys) ? r.artist_keys.filter((k: unknown) => typeof k === 'string' && k) : [];
     return {
       slug: r.slug,
       name: r.name,
       ...(kind ? { kind } : {}),
-      ...(r.brand != null ? { brand: r.brand } : {}),
+      ...(brandName != null ? { brand: brandName } : {}),
+      ...(r.brand_id != null ? { brandId: r.brand_id } : {}),
+      ...(artistKeys.length ? { artistKeys } : {}),
       ...(r.qualifier ? { qualifier: r.qualifier } : {}),
       ...(kind !== 'tour' && r.city != null ? { city: r.city } : {}),
       ...(kind !== 'tour' && r.region != null ? { region: r.region } : {}),
@@ -527,7 +559,12 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async getSeries(slug: string) {
-    const r = this.check(await this.db.from('event_series').select('*').eq('slug', slug).maybeSingle(), 'getSeries');
+    const res = await this.runWithArtistKeysFallback(
+      async (cols) => await this.db.from('event_series').select(cols).eq('slug', slug).maybeSingle(),
+      '*, brands(name)',
+      '*',
+    );
+    const r = this.check(res, 'getSeries');
     return r ? this.rowToSeries(r) : null;
   }
 
@@ -551,24 +588,32 @@ export class SupabaseLineupStore implements LineupStore {
     const kind: SeriesKind | null = s.kind === 'tour' || s.kind === 'festival' ? s.kind : null;
     const isTour = kind === 'tour';
     const brandPatch = await this.brandIdPatch(s);
-    this.check(
-      await this.db.from('event_series').upsert({
-        slug: s.slug,
-        name: s.name,
-        kind,
-        brand: s.brand ?? null,
-        qualifier: s.qualifier?.trim() || null,
-        ...brandPatch,
-        city: isTour ? null : (s.city ?? null),
-        region: isTour ? null : (s.region ?? null),
-        country: isTour ? null : (s.country ?? null),
-        aliases: s.aliases ?? [],
-        lineup_url: s.lineupUrl ?? null,
-        clashfinder_slugs: s.clashfinderSlugs ?? {},
-        source_priority: s.sourcePriority ?? null,
-      }),
-      'upsertSeries',
-    );
+    const artistKeys = Array.isArray(s.artistKeys)
+      ? [...new Set(s.artistKeys.map((k) => normalizeName(k)).filter(Boolean))]
+      : [];
+    const payload: Record<string, any> = {
+      slug: s.slug,
+      name: s.name,
+      kind,
+      brand: s.brand ?? null,
+      qualifier: s.qualifier?.trim() || null,
+      ...brandPatch,
+      ...(this.artistKeysSupported ? { artist_keys: artistKeys } : {}),
+      city: isTour ? null : (s.city ?? null),
+      region: isTour ? null : (s.region ?? null),
+      country: isTour ? null : (s.country ?? null),
+      aliases: s.aliases ?? [],
+      lineup_url: s.lineupUrl ?? null,
+      clashfinder_slugs: s.clashfinderSlugs ?? {},
+      source_priority: s.sourcePriority ?? null,
+    };
+    let res = await this.db.from('event_series').upsert(payload);
+    if (this.isMissingArtistKeys(res.error)) {
+      this.artistKeysSupported = false;
+      delete payload.artist_keys;
+      res = await this.db.from('event_series').upsert(payload);
+    }
+    this.check(res, 'upsertSeries');
   }
 
   async listSeries(opts: { query?: string; brand?: string; limit?: number } = {}): Promise<SeriesSummary[]> {
@@ -579,16 +624,81 @@ export class SupabaseLineupStore implements LineupStore {
       p_limit: limit,
     });
     if (error) throw dbError(error, `listSeries (apply 0046_series_kind_and_place.sql): ${error.message}`);
-    // The summary function predates 0058, so qualifiers are read beside it (one small two-column read).
-    const rows = this.check(
-      await this.db.from('event_series').select('slug, qualifier'),
-      'listSeries.qualifier (apply 0058_series_levels.sql)',
-    ) as Array<{ slug: string; qualifier: string | null }> | null;
-    const qualifiers = new Map((rows ?? []).flatMap((q) => (q.qualifier ? [[q.slug, q.qualifier] as const] : [])));
-    return ((data ?? []) as any[]).map((r) => ({
-      ...this.rowToSeries({ ...r, qualifier: qualifiers.get(r.slug) }),
-      editionCount: Number(r.edition_count ?? 0),
-    }));
+    // The summary function predates 0058/0087, so qualifier, brand_id, artist_keys, and live brand name are read beside it.
+    const extraRes = await this.runWithArtistKeysFallback(
+      async (cols) => await this.db.from('event_series').select(cols),
+      'slug, qualifier, brand_id, artist_keys, brands(name)',
+      'slug, qualifier, brand_id, brands(name)',
+    );
+    const rows = this.check(extraRes, 'listSeries.qualifier (apply 0058_series_levels.sql)') as Array<any> | null;
+    const extras = new Map((rows ?? []).map((q) => [q.slug as string, q]));
+    return ((data ?? []) as any[]).map((r) => {
+      const ex = extras.get(r.slug);
+      return {
+        ...this.rowToSeries({
+          ...r,
+          qualifier: ex?.qualifier,
+          brand_id: ex?.brand_id ?? r.brand_id,
+          artist_keys: ex?.artist_keys,
+          brands: ex?.brands,
+        }),
+        editionCount: Number(r.edition_count ?? 0),
+      };
+    });
+  }
+
+  async listSeriesByArtistKey(artistKey: string): Promise<SeriesRecord[]> {
+    if (!this.artistKeysSupported) return [];
+    const key = normalizeName(artistKey);
+    if (!key) return [];
+    const res = await this.db
+      .from('event_series')
+      .select('slug, name, kind, brand, brand_id, qualifier, aliases, city, region, country, artist_keys, brands(name)')
+      .contains('artist_keys', [key]);
+    if (this.isMissingArtistKeys(res.error)) {
+      this.artistKeysSupported = false;
+      return [];
+    }
+    const rows = this.check(res, 'listSeriesByArtistKey') as any[] | null;
+    return (rows ?? []).map((r) => this.rowToSeries(r));
+  }
+
+  async replaceTaxonomyArtistKey(fromKey: string, toKey: string): Promise<void> {
+    if (!this.artistKeysSupported) return;
+    const from = normalizeName(fromKey);
+    const to = normalizeName(toKey);
+    if (!from || !to || from === to) return;
+    const replaceInList = (list: unknown): string[] => {
+      const arr = Array.isArray(list) ? list.filter((k): k is string => typeof k === 'string') : [];
+      const out: string[] = [];
+      for (const k of arr) {
+        const next = k === from ? to : k;
+        if (next && !out.includes(next)) out.push(next);
+      }
+      return out;
+    };
+    const [seriesRes, brandsRes] = await Promise.all([
+      this.db.from('event_series').select('slug, artist_keys').contains('artist_keys', [from]),
+      this.db.from('brands').select('id, artist_keys').contains('artist_keys', [from]),
+    ]);
+    if (this.isMissingArtistKeys(seriesRes.error) || this.isMissingArtistKeys(brandsRes.error)) {
+      this.artistKeysSupported = false;
+      return;
+    }
+    const seriesRows = (this.check(seriesRes, 'replaceTaxonomyArtistKey.series') ?? []) as Array<{ slug: string; artist_keys: string[] }>;
+    const brandRows = (this.check(brandsRes, 'replaceTaxonomyArtistKey.brands') ?? []) as Array<{ id: string; artist_keys: string[] }>;
+    for (const s of seriesRows) {
+      this.check(
+        await this.db.from('event_series').update({ artist_keys: replaceInList(s.artist_keys) }).eq('slug', s.slug),
+        'replaceTaxonomyArtistKey.seriesUpdate',
+      );
+    }
+    for (const b of brandRows) {
+      this.check(
+        await this.db.from('brands').update({ artist_keys: replaceInList(b.artist_keys) }).eq('id', b.id),
+        'replaceTaxonomyArtistKey.brandUpdate',
+      );
+    }
   }
 
   // One slim read: no edition counts (the summary function joins every edition) and no second qualifier read.
@@ -667,13 +777,20 @@ export class SupabaseLineupStore implements LineupStore {
 
   private toEditionHeader(row: any): EditionHeader {
     const series = Array.isArray(row.event_series) ? row.event_series[0] : row.event_series;
+    const brandObj = Array.isArray(series?.brands) ? series.brands[0] : series?.brands;
+    const seriesBrand = (typeof brandObj?.name === 'string' && brandObj.name.trim()) ? brandObj.name : series?.brand;
+    const seriesArtistKeys = Array.isArray(series?.artist_keys) ? series.artist_keys.filter((k: unknown) => typeof k === 'string' && k) : [];
+    const seriesBrandArtistKeys = Array.isArray(brandObj?.artist_keys) ? brandObj.artist_keys.filter((k: unknown) => typeof k === 'string' && k) : [];
     const seriesKind: SeriesKind | undefined = series?.kind === 'tour' || series?.kind === 'festival' ? series.kind : undefined;
     return {
       id: row.id,
       key: row.key,
       ...(row.series_slug != null ? { seriesSlug: row.series_slug } : {}),
       ...(series?.name != null ? { seriesName: series.name } : {}),
-      ...(series?.brand != null ? { seriesBrand: series.brand } : {}),
+      ...(seriesBrand != null ? { seriesBrand } : {}),
+      ...(series?.brand_id != null ? { seriesBrandId: series.brand_id } : {}),
+      ...(seriesArtistKeys.length ? { seriesArtistKeys } : {}),
+      ...(seriesBrandArtistKeys.length ? { seriesBrandArtistKeys } : {}),
       ...(series?.qualifier ? { seriesQualifier: series.qualifier } : {}),
       ...(Array.isArray(series?.aliases) && series.aliases.length ? { seriesAliases: series.aliases } : {}),
       ...(seriesKind ? { seriesKind } : {}),
@@ -719,7 +836,11 @@ export class SupabaseLineupStore implements LineupStore {
     for (let i = 0; i < ids.length; i += 100) {
       const chunk = ids.slice(i, i + 100);
       const rows = this.check(
-        await this.db.from('event_editions').select(SupabaseLineupStore.EDITION_SELECT_WITH_SERIES).in('id', chunk),
+        await this.runWithArtistKeysFallback(
+          async (cols) => await this.db.from('event_editions').select(cols).in('id', chunk),
+          SupabaseLineupStore.EDITION_SELECT_WITH_SERIES,
+          SupabaseLineupStore.EDITION_SELECT_WITH_SERIES_LEGACY,
+        ),
         'getEditions',
       );
       const perfs: any[] = [];
@@ -731,7 +852,7 @@ export class SupabaseLineupStore implements LineupStore {
         perfs.push(...(page ?? []));
         if ((page ?? []).length < 1000) break;
       }
-      for (const r of rows ?? []) out.push(this.toEdition(r, perfs.filter((p: any) => p.edition_id === r.id)));
+      for (const r of (rows ?? []) as any[]) out.push(this.toEdition(r, perfs.filter((p: any) => p.edition_id === r.id)));
     }
     return out;
   }
@@ -741,7 +862,11 @@ export class SupabaseLineupStore implements LineupStore {
     for (let i = 0; i < ids.length; i += 100) {
       const chunk = ids.slice(i, i + 100);
       const rows = this.check(
-        await this.db.from('event_editions').select(SupabaseLineupStore.EDITION_HEADER_COLUMNS).in('id', chunk),
+        await this.runWithArtistKeysFallback(
+          async (cols) => await this.db.from('event_editions').select(cols).in('id', chunk),
+          SupabaseLineupStore.EDITION_HEADER_COLUMNS,
+          SupabaseLineupStore.EDITION_HEADER_COLUMNS_LEGACY,
+        ),
         'getEditionHeaders',
       );
       for (const r of rows ?? []) out.push(this.toEditionHeader(r));
@@ -751,7 +876,11 @@ export class SupabaseLineupStore implements LineupStore {
 
   async getEditionByKey(key: string) {
     const row = this.check(
-      await this.db.from('event_editions').select(SupabaseLineupStore.EDITION_SELECT_WITH_SERIES).eq('key', key).maybeSingle(),
+      await this.runWithArtistKeysFallback(
+        async (cols) => await this.db.from('event_editions').select(cols).eq('key', key).maybeSingle(),
+        SupabaseLineupStore.EDITION_SELECT_WITH_SERIES,
+        SupabaseLineupStore.EDITION_SELECT_WITH_SERIES_LEGACY,
+      ),
       'getEditionByKey',
     );
     return row ? this.loadEdition(row) : null;
@@ -759,7 +888,11 @@ export class SupabaseLineupStore implements LineupStore {
 
   async getEdition(id: string) {
     const row = this.check(
-      await this.db.from('event_editions').select(SupabaseLineupStore.EDITION_SELECT_WITH_SERIES).eq('id', id).maybeSingle(),
+      await this.runWithArtistKeysFallback(
+        async (cols) => await this.db.from('event_editions').select(cols).eq('id', id).maybeSingle(),
+        SupabaseLineupStore.EDITION_SELECT_WITH_SERIES,
+        SupabaseLineupStore.EDITION_SELECT_WITH_SERIES_LEGACY,
+      ),
       'getEdition',
     );
     return row ? this.loadEdition(row) : null;
@@ -767,7 +900,11 @@ export class SupabaseLineupStore implements LineupStore {
 
   async getEditionHeader(id: string): Promise<EditionHeader | null> {
     const row = this.check(
-      await this.db.from('event_editions').select(SupabaseLineupStore.EDITION_HEADER_COLUMNS).eq('id', id).maybeSingle(),
+      await this.runWithArtistKeysFallback(
+        async (cols) => await this.db.from('event_editions').select(cols).eq('id', id).maybeSingle(),
+        SupabaseLineupStore.EDITION_HEADER_COLUMNS,
+        SupabaseLineupStore.EDITION_HEADER_COLUMNS_LEGACY,
+      ),
       'getEditionHeader',
     );
     return row ? this.toEditionHeader(row) : null;
@@ -775,13 +912,18 @@ export class SupabaseLineupStore implements LineupStore {
 
   async findEditionByOccurrence(startDate: string, venueId: string, subjectKey: string): Promise<Edition | null> {
     const row = this.check(
-      await this.db
-        .from('event_editions')
-        .select(SupabaseLineupStore.EDITION_SELECT_WITH_SERIES)
-        .eq('start_date', startDate)
-        .eq('venue_id', venueId)
-        .eq('subject_key', subjectKey)
-        .maybeSingle(),
+      await this.runWithArtistKeysFallback(
+        async (cols) =>
+          await this.db
+            .from('event_editions')
+            .select(cols)
+            .eq('start_date', startDate)
+            .eq('venue_id', venueId)
+            .eq('subject_key', subjectKey)
+            .maybeSingle(),
+        SupabaseLineupStore.EDITION_SELECT_WITH_SERIES,
+        SupabaseLineupStore.EDITION_SELECT_WITH_SERIES_LEGACY,
+      ),
       'findEditionByOccurrence',
     );
     return row ? this.loadEdition(row) : null;
@@ -903,14 +1045,20 @@ export class SupabaseLineupStore implements LineupStore {
   ): Promise<EditionHeader[]> {
     const normalized = typeof opts === 'number' ? { limit: opts } : (opts ?? {});
     const limit = Math.max(0, Math.floor(normalized.limit ?? 500));
-    let query: any = this.db.from('event_editions').select(SupabaseLineupStore.EDITION_HEADER_COLUMNS);
-    if (normalized.startDate) query = query.eq('start_date', normalized.startDate);
-    if (normalized.seriesSlug) query = query.eq('series_slug', normalized.seriesSlug);
-    if (normalized.year !== undefined) query = query.eq('year', normalized.year);
-    if (normalized.status === 'verified' || normalized.status === 'confirmed') query = query.in('status', ['verified', 'confirmed']);
-    else if (normalized.status && normalized.status !== 'all') query = query.eq('status', normalized.status);
     const rows = this.check(
-      await query.order('updated_at', { ascending: false }).limit(limit),
+      await this.runWithArtistKeysFallback(
+        async (cols) => {
+          let query: any = this.db.from('event_editions').select(cols);
+          if (normalized.startDate) query = query.eq('start_date', normalized.startDate);
+          if (normalized.seriesSlug) query = query.eq('series_slug', normalized.seriesSlug);
+          if (normalized.year !== undefined) query = query.eq('year', normalized.year);
+          if (normalized.status === 'verified' || normalized.status === 'confirmed') query = query.in('status', ['verified', 'confirmed']);
+          else if (normalized.status && normalized.status !== 'all') query = query.eq('status', normalized.status);
+          return await query.order('updated_at', { ascending: false }).limit(limit);
+        },
+        SupabaseLineupStore.EDITION_HEADER_COLUMNS,
+        SupabaseLineupStore.EDITION_HEADER_COLUMNS_LEGACY,
+      ),
       'listEditionHeaders',
     ) as any[] | null;
     for (const r of rows ?? []) {
@@ -1006,14 +1154,19 @@ export class SupabaseLineupStore implements LineupStore {
     }
 
     const rows = this.check(
-      await this.db
-        .from('event_editions')
-        .select(SupabaseLineupStore.EDITION_HEADER_COLUMNS)
-        .in('status', ['confirmed', 'verified'])
-        .or(orParts.join(','))
-        // Bound the editions loaded per keystroke; newest first so recent editions are kept.
-        .order('start_date', { ascending: false, nullsFirst: false })
-        .limit(60),
+      await this.runWithArtistKeysFallback(
+        async (cols) =>
+          await this.db
+            .from('event_editions')
+            .select(cols)
+            .in('status', ['confirmed', 'verified'])
+            .or(orParts.join(','))
+            // Bound the editions loaded per keystroke; newest first so recent editions are kept.
+            .order('start_date', { ascending: false, nullsFirst: false })
+            .limit(60),
+        SupabaseLineupStore.EDITION_HEADER_COLUMNS,
+        SupabaseLineupStore.EDITION_HEADER_COLUMNS_LEGACY,
+      ),
       'suggestEditions',
     );
     const candidates = (rows ?? []).map((r: any) => this.toEditionHeader(r));
@@ -1030,24 +1183,27 @@ export class SupabaseLineupStore implements LineupStore {
     const limit = Math.max(0, Math.min(200, Math.floor(options.limit)));
     const offset = Math.max(0, Math.floor(options.offset ?? 0));
     const sort = options.sort ?? 'recent';
-    let query = this.db
-      .from('event_editions')
-      .select(SupabaseLineupStore.EDITION_HEADER_COLUMNS, { count: 'exact' });
-    if (options.status === 'verified' || options.status === 'confirmed') query = query.in('status', ['verified', 'confirmed']);
-    else if (options.status && options.status !== 'all') query = query.eq('status', options.status);
-    if (queryText) {
-      const escaped = queryText.replace(/[\\%_*]/g, '\\$&').replace(/"/g, '\\"');
-      const pattern = `"%${escaped}%"`;
-      query = query.or(`name.ilike.${pattern},series_slug.ilike.${pattern},venue.ilike.${pattern}`);
-    }
-    const ordered =
-      sort === 'az'
-        ? query.order('name', { ascending: true }).order('year', { ascending: false }).order('id', { ascending: true })
-        : sort === 'za'
-          ? query.order('name', { ascending: false }).order('year', { ascending: false }).order('id', { ascending: true })
-          : query.order('year', { ascending: false }).order('name', { ascending: true }).order('id', { ascending: true });
-    // limit 0 keeps today's behaviour (no rows, exact count); a range would be invalid for it.
-    const result = limit === 0 ? await ordered.limit(0) : await ordered.range(offset, offset + limit - 1);
+    const result = await this.runWithArtistKeysFallback(
+      async (cols) => {
+        let query = this.db.from('event_editions').select(cols, { count: 'exact' });
+        if (options.status === 'verified' || options.status === 'confirmed') query = query.in('status', ['verified', 'confirmed']);
+        else if (options.status && options.status !== 'all') query = query.eq('status', options.status);
+        if (queryText) {
+          const escaped = queryText.replace(/[\\%_*]/g, '\\$&').replace(/"/g, '\\"');
+          const pattern = `"%${escaped}%"`;
+          query = query.or(`name.ilike.${pattern},series_slug.ilike.${pattern},venue.ilike.${pattern}`);
+        }
+        const ordered =
+          sort === 'az'
+            ? query.order('name', { ascending: true }).order('year', { ascending: false }).order('id', { ascending: true })
+            : sort === 'za'
+              ? query.order('name', { ascending: false }).order('year', { ascending: false }).order('id', { ascending: true })
+              : query.order('year', { ascending: false }).order('name', { ascending: true }).order('id', { ascending: true });
+        return limit === 0 ? await ordered.limit(0) : await ordered.range(offset, offset + limit - 1);
+      },
+      SupabaseLineupStore.EDITION_HEADER_COLUMNS,
+      SupabaseLineupStore.EDITION_HEADER_COLUMNS_LEGACY,
+    );
     const rows = this.check(result, 'listCanonicalEditionsPage') ?? [];
     if (result.count === null) throw new Error('Supabase listCanonicalEditionsPage did not return an exact count.');
     if (!rows.length) {

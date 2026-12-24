@@ -242,6 +242,9 @@ export interface SeriesRecord {
   name: string;
   kind?: SeriesKind;
   brand?: string;
+  brandId?: string;
+  // Optional headlining canonical artist keys for solo or co-headlined tours (migration 0087).
+  artistKeys?: string[];
   // What sets this series apart inside its brand (0058): a place for a festival ("SoCal"), the tour name for a
   // tour ("Duality Tour"). Absent when the brand alone names it. The shown name is built by seriesDisplayName.
   qualifier?: string;
@@ -301,6 +304,9 @@ export interface Edition {
   seriesSlug?: string;
   seriesName?: string;
   seriesBrand?: string;
+  seriesBrandId?: string;
+  seriesArtistKeys?: string[];
+  seriesBrandArtistKeys?: string[];
   seriesQualifier?: string;
   seriesAliases?: string[];
   seriesKind?: SeriesKind;

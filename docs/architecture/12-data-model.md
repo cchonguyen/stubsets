@@ -12,6 +12,7 @@ Later migrations (from 0083 on, Supabase's GitHub integration applies each one w
 - [`0083_musicbrainz_cache_ttl.sql`](../../supabase/migrations/0083_musicbrainz_cache_ttl.sql): `source_response_cache` keeps MusicBrainz answers up to 7 days; every other source stays capped at 24 hours.
 - [`0084_edition_cancelled.sql`](../../supabase/migrations/0084_edition_cancelled.sql): `event_editions.cancelled` (default false) marks an edition that was announced but not held ([ARCHITECTURE.md](../../ARCHITECTURE.md), "Cancelled editions").
 - [`0085_performance_guests.sql`](../../supabase/migrations/0085_performance_guests.sql): `performances.guests` (JSON array, default empty) holds surprise guests on the host act's shared row, never as performances of their own; the 0037 copy functions keep it through artist rename, merge and undo ([surprise-guests spec](../specs/surprise-guests.md)).
+- [`0087_taxonomy_artist_links.sql`](../../supabase/migrations/0087_taxonomy_artist_links.sql): adds GIN-indexed `artist_keys text[] not null default '{}'` to `brands` (curating/founding artists) and `event_series` (tour headlining artists) ([event-taxonomy-and-hierarchy spec](../specs/event-taxonomy-and-hierarchy.md)).
 
 | Layer | Tables |
 | --- | --- |

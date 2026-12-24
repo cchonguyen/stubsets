@@ -948,7 +948,10 @@ export async function applyArtistChangePlan(store: LineupStore, plan: ArtistChan
   });
   if (plan.operation === 'canonical-rename' || plan.operation === 'canonical-merge') {
     const after = plan.change.artists.after[0];
-    if (after) await carrySharedGenres(store, plan.operation, plan.key, after.key, after.name);
+    if (after) {
+      await carrySharedGenres(store, plan.operation, plan.key, after.key, after.name);
+      if (store.replaceTaxonomyArtistKey) await store.replaceTaxonomyArtistKey(plan.key, after.key);
+    }
   }
   return entry;
 }

@@ -622,6 +622,10 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
         throw new ManageError('Tour series cannot have a fixed city, region, or country.', 400);
       }
       const aliases = body.aliases !== undefined ? parseSeriesAliases(body.aliases) : undefined;
+      const artistKeys =
+        Array.isArray(body.artistKeys)
+          ? [...new Set(body.artistKeys.filter((k): k is string => typeof k === 'string').map((k) => normalizeName(k)).filter(Boolean))]
+          : undefined;
       const lineupUrl = parseSeriesString(body.lineupUrl, 'lineupUrl', 2000);
       const sourcePriority = body.sourcePriority !== undefined ? parseSeriesSourcePriority(body.sourcePriority) : undefined;
 
@@ -630,6 +634,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
         name,
         kind,
         ...(brand ? { brand } : {}),
+        ...(artistKeys?.length ? { artistKeys } : {}),
         ...(qualifier ? { qualifier } : {}),
         ...(city ? { city } : {}),
         ...(region ? { region } : {}),
@@ -699,6 +704,13 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
         const qualifier = parseSeriesString(body.qualifier, 'qualifier', 120);
         if (qualifier) next.qualifier = qualifier;
         else delete next.qualifier;
+      }
+      if ('artistKeys' in body) {
+        const keys = Array.isArray(body.artistKeys)
+          ? [...new Set(body.artistKeys.filter((k): k is string => typeof k === 'string').map((k) => normalizeName(k)).filter(Boolean))]
+          : [];
+        if (keys.length) next.artistKeys = keys;
+        else delete next.artistKeys;
       }
       if ('aliases' in body) {
         const aliases = body.aliases === null ? [] : parseSeriesAliases(body.aliases);

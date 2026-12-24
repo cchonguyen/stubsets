@@ -3,12 +3,16 @@
 // manifest needed to undo it. The store applies a plan and writes brand_history; nothing
 // here touches the database. Shared data only: no personal fields.
 
+import { normalizeName } from '../lineup/normalizeName';
+
 export interface BrandRow {
   id: string;
   name: string;
   aliases: string[];
   // Every organizer, in order (migration 0080). Empty when the brand has none.
   organizationIds: string[];
+  // Optional curating/founding canonical artist keys, in order (migration 0087).
+  artistKeys?: string[];
 }
 
 export interface SeriesLink {
@@ -35,6 +39,7 @@ export interface BrandSeriesRow {
 
 // A brand as the Brands tab shows it: its series, each with its editions, plus the counts.
 export interface BrandListRow extends BrandRow {
+  artistKeys: string[];
   seriesCount: number;
   editionCount: number;
   series: BrandSeriesRow[];
@@ -64,7 +69,7 @@ export function brandCounts(brands: readonly BrandRow[], series: readonly Series
       }))
       .sort((x, y) => x.name.localeCompare(y.name));
     const editionCount = own.reduce((n, s) => n + s.editions.length, 0);
-    return { ...b, aliases: [...b.aliases], seriesCount: own.length, editionCount, series: own };
+    return { ...b, aliases: [...b.aliases], artistKeys: artistsOf(b), seriesCount: own.length, editionCount, series: own };
   });
 }
 
@@ -105,17 +110,23 @@ export function cleanAliases(name: string, aliases: readonly string[]): string[]
   return out;
 }
 
-// A brand's state in a change record. Records written before migration 0080 hold `organizationId` only.
+// A brand's state in a change record. Records written before migration 0080 hold `organizationId` only;
+// records before migration 0087 omit `artistKeys`.
 export interface BrandSnapshot {
   name: string;
   aliases: string[];
   organizationIds?: string[];
   organizationId?: string | null;
+  artistKeys?: string[];
 }
 
 // The organizers of a snapshot, reading older records (one `organizationId`) as a list of zero or one.
 export const organizersOf = (s: BrandSnapshot): string[] =>
   Array.isArray(s.organizationIds) ? [...s.organizationIds] : s.organizationId ? [s.organizationId] : [];
+
+// The curating/founding canonical artist keys of a brand or snapshot.
+export const artistsOf = (s: { artistKeys?: readonly string[] }): string[] =>
+  Array.isArray(s.artistKeys) ? [...s.artistKeys] : [];
 
 // Trimmed, unique, in the order given.
 export function cleanOrganizationIds(ids: readonly string[]): string[] {
@@ -127,10 +138,20 @@ export function cleanOrganizationIds(ids: readonly string[]): string[] {
   return out;
 }
 
+// Normalized canonical artist keys, unique, in the order given.
+export function cleanArtistKeys(keys: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const raw of keys) {
+    const k = normalizeName(raw);
+    if (k && !out.includes(k)) out.push(k);
+  }
+  return out;
+}
+
 const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
 export interface BrandChangeRecord {
-  operation: 'rename' | 'merge' | 'organization';
+  operation: 'rename' | 'merge' | 'organization' | 'artists';
   brandId: string;
   mergedFromId?: string;
   before: BrandSnapshot;
@@ -142,7 +163,12 @@ export interface BrandChangeRecord {
   at: string;
 }
 
-const snapshot = (b: BrandRow) => ({ name: b.name, aliases: [...b.aliases], organizationIds: [...b.organizationIds] });
+const snapshot = (b: BrandRow): BrandSnapshot => ({
+  name: b.name,
+  aliases: [...b.aliases],
+  organizationIds: [...b.organizationIds],
+  ...(artistsOf(b).length > 0 ? { artistKeys: artistsOf(b) } : {}),
+});
 
 // Rename: the old name stays searchable as an alias. A name already used by another brand is refused.
 export function planRename(brand: BrandRow, newName: unknown, others: readonly BrandRow[], at: string): BrandChangeRecord {
@@ -150,11 +176,12 @@ export function planRename(brand: BrandRow, newName: unknown, others: readonly B
   const clash = others.find((o) => o.id !== brand.id && brandKey(o.name) === brandKey(name));
   if (clash) throw new BrandError(`Another brand is already called "${clash.name}". Merge the two instead.`, 409);
   const aliases = cleanAliases(name, [...brand.aliases, ...(brandKey(brand.name) === brandKey(name) ? [] : [brand.name])]);
+  const ak = artistsOf(brand);
   return {
     operation: 'rename',
     brandId: brand.id,
     before: snapshot(brand),
-    after: { name, aliases, organizationIds: [...brand.organizationIds] },
+    after: { name, aliases, organizationIds: [...brand.organizationIds], ...(ak.length > 0 ? { artistKeys: ak } : {}) },
     seriesMoved: [],
     at,
   };
@@ -164,11 +191,26 @@ export function planRename(brand: BrandRow, newName: unknown, others: readonly B
 export function planOrganization(brand: BrandRow, organizationIds: readonly string[], at: string): BrandChangeRecord {
   const ids = cleanOrganizationIds(organizationIds);
   if (sameList(ids, brand.organizationIds)) throw new BrandError('The brand already has these organizers.');
+  const ak = artistsOf(brand);
   return {
     operation: 'organization',
     brandId: brand.id,
     before: snapshot(brand),
-    after: { name: brand.name, aliases: [...brand.aliases], organizationIds: ids },
+    after: { name: brand.name, aliases: [...brand.aliases], organizationIds: ids, ...(ak.length > 0 ? { artistKeys: ak } : {}) },
+    seriesMoved: [],
+    at,
+  };
+}
+
+// Curating/founding canonical artists: the brand's whole list, in order. An empty list detaches every artist.
+export function planArtists(brand: BrandRow, artistKeys: readonly string[], at: string): BrandChangeRecord {
+  const keys = cleanArtistKeys(artistKeys);
+  if (sameList(keys, artistsOf(brand))) throw new BrandError('The brand already has these artists.');
+  return {
+    operation: 'artists',
+    brandId: brand.id,
+    before: snapshot(brand),
+    after: { name: brand.name, aliases: [...brand.aliases], organizationIds: [...brand.organizationIds], artistKeys: keys },
     seriesMoved: [],
     at,
   };
@@ -176,7 +218,7 @@ export function planOrganization(brand: BrandRow, organizationIds: readonly stri
 
 // Merge: the source's series move to the target, the source's name and aliases become
 // aliases of the target, and the source row is removed. The target keeps its own
-// organizers; it takes the source's only when it has none.
+// organizers (taking the source's only when it has none) and unions both artist lists.
 export function planMerge(
   source: BrandRow,
   target: BrandRow,
@@ -186,16 +228,17 @@ export function planMerge(
   if (source.id === target.id) throw new BrandError('Pick two different brands to merge.');
   const aliases = cleanAliases(target.name, [...target.aliases, source.name, ...source.aliases]);
   const organizationIds = target.organizationIds.length > 0 ? [...target.organizationIds] : [...source.organizationIds];
+  const mergedArtists = cleanArtistKeys([...artistsOf(target), ...artistsOf(source)]);
   return {
     operation: 'merge',
     brandId: target.id,
     mergedFromId: source.id,
     before: snapshot(target),
-    after: { name: target.name, aliases, organizationIds },
+    after: { name: target.name, aliases, organizationIds, ...(mergedArtists.length > 0 ? { artistKeys: mergedArtists } : {}) },
     seriesMoved: series
       .filter((s) => s.brandId === source.id)
       .map((s) => ({ slug: s.slug, fromBrandId: source.id, toBrandId: target.id })),
-    removedBrand: { ...source, aliases: [...source.aliases], organizationIds: [...source.organizationIds] },
+    removedBrand: { ...source, aliases: [...source.aliases], organizationIds: [...source.organizationIds], ...(artistsOf(source).length > 0 ? { artistKeys: artistsOf(source) } : {}) },
     at,
   };
 }
@@ -224,6 +267,7 @@ export function planUndo(
   const sameAsAfter =
     currentTarget.name === change.after.name &&
     sameList(currentTarget.organizationIds, organizersOf(change.after)) &&
+    sameList(artistsOf(currentTarget), artistsOf(change.after)) &&
     JSON.stringify(currentTarget.aliases) === JSON.stringify(change.after.aliases);
   if (!sameAsAfter) throw new BrandError('This brand changed after this change. Undo the later change first.', 409);
 
@@ -239,11 +283,12 @@ export function planUndo(
     name: change.before.name,
     aliases: [...change.before.aliases],
     organizationIds: organizersOf(change.before),
+    artistKeys: artistsOf(change.before),
   };
   // A brand removed before migration 0080 was stored with `organizationId`.
   const removed = change.removedBrand as (BrandRow & { organizationId?: string | null }) | undefined;
   const restoreBrand: BrandRow | null = removed
-    ? { id: removed.id, name: removed.name, aliases: [...removed.aliases], organizationIds: organizersOf(removed) }
+    ? { id: removed.id, name: removed.name, aliases: [...removed.aliases], organizationIds: organizersOf(removed), artistKeys: artistsOf(removed) }
     : null;
   return { restoreTarget, restoreBrand, relinkSeries, skippedSeries };
 }
