@@ -4,6 +4,7 @@ import { createSupabaseBrandStore } from '../brands/store';
 import { runSeriesCleanup } from './seriesCleanup';
 import { SERIES_CLEANUP_PLAN } from './seriesCleanupPlan';
 import { fixSeriesIssue, seriesHealth } from './seriesHealth';
+import { applyArtistBrandCleanup, previewArtistBrandCleanup } from './artistBrandCleanup';
 import { InputError, PipelineDeps } from '../lineup/pipeline';
 import { logServerError } from '../lineup/http';
 import { defaultFinders, DetailFinder, researchEditionFacts } from '../events/details';
@@ -1033,6 +1034,32 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
       if (!text.trim()) return res.status(400).json({ error: 'Pick a tour list file first.' });
       const { applyTourList, previewTourList } = await import('./tourNamesImport');
       res.json(req.body?.apply === true ? await applyTourList(store, text) : await previewTourList(store, text));
+    } catch (err) {
+      logServerError('entitiesRouter', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // Preview & apply cleanup for artist-named brands (docs/specs/event-taxonomy-and-hierarchy.md).
+  router.get('/manage/canonical/artist-brand-cleanup', ownerOnly as any, async (_req, res) => {
+    try {
+      const db = getSupabaseClient();
+      if (!db) return res.status(503).json({ error: 'Brands need the database to be configured.' });
+      res.json(await previewArtistBrandCleanup(store, createSupabaseBrandStore(db)));
+    } catch (err) {
+      logServerError('entitiesRouter', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/manage/canonical/artist-brand-cleanup', ownerOnly as any, async (req, res) => {
+    try {
+      const db = getSupabaseClient();
+      if (!db) return res.status(503).json({ error: 'Brands need the database to be configured.' });
+      const brandIds = Array.isArray(req.body?.brandIds)
+        ? req.body.brandIds.filter((id: unknown): id is string => typeof id === 'string' && id.trim().length > 0)
+        : [];
+      res.json(await applyArtistBrandCleanup(store, createSupabaseBrandStore(db), brandIds));
     } catch (err) {
       logServerError('entitiesRouter', err);
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
