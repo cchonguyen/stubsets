@@ -6,9 +6,13 @@ import path from 'node:path';
 import {
   applyArtistBrandCleanup,
   planArtistBrandCleanup,
+  previewArtistBrandCleanup,
 } from '../src/server/entities/artistBrandCleanup';
-import { createMemoryBrandStore } from '../src/server/brands/store';
+import { createMemoryBrandStore, createSupabaseBrandStore } from '../src/server/brands/store';
 import { FileLineupStore } from '../src/server/lineup/store/fileStore';
+import { SupabaseLineupStore } from '../src/server/lineup/store/supabaseStore';
+import { makeBudget, runWithBudget } from '../src/server/lineup/budget';
+import { fakeSupabase } from './helpers/fakeSupabase';
 import type { BrandRow } from '../src/server/brands/plan';
 import type { SeriesRecord } from '../src/server/lineup/types';
 
@@ -78,4 +82,35 @@ test('applyArtistBrandCleanup moves approved tour series to artistKeys and delet
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('previewArtistBrandCleanup uses targeted getArtists lookup and stays well within Workers Free subrequest & egress budgets', async () => {
+  const fake = fakeSupabase({
+    rpc: {
+      list_canonical_series_summary: () => [
+        { slug: 'mg-americas', name: 'Martin Garrix: Americas Tour', kind: 'tour', brand: 'Martin Garrix', edition_count: 4 },
+      ],
+    },
+  });
+  fake.seed('brands', [
+    { id: 'b-mg', name: 'Martin Garrix', aliases: [], organization_ids: [], artist_keys: [] },
+    { id: 'b-edc', name: 'EDC', aliases: [], organization_ids: [], artist_keys: [] },
+  ]);
+  fake.seed('event_series', [
+    { slug: 'mg-americas', name: 'Martin Garrix: Americas Tour', kind: 'tour', brand: 'Martin Garrix', brand_id: 'b-mg', qualifier: 'Americas Tour', artist_keys: [] },
+  ]);
+  // Seed 3,000 unrelated artists plus 1 matching artist to verify we do NOT scan the full artists table.
+  const artists = Array.from({ length: 3000 }, (_, i) => ({ key: `artist ${i}`, name: `Artist ${i}` }));
+  artists.push({ key: 'martin garrix', name: 'Martin Garrix' });
+  fake.seed('canonical_artists', artists);
+
+  const store = new SupabaseLineupStore(fake.db);
+  const brandStore = createSupabaseBrandStore(fake.db);
+  const budget = makeBudget();
+  const preview = await runWithBudget(budget, () => previewArtistBrandCleanup(store, brandStore));
+
+  assert.equal(preview.groups.length, 1);
+  assert.equal(preview.groups[0].brandId, 'b-mg');
+  assert.ok(budget.used <= 6, `expected <= 6 subrequests, got ${budget.used}`);
+  assert.ok(fake.rowsRead.n <= 20, `expected targeted read (<= 20 rows), got ${fake.rowsRead.n}`);
 });
