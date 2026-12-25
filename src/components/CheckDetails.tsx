@@ -43,6 +43,13 @@ interface Props {
   nearMatches?: DetailCandidate[];
   yours?: { startDate?: string; venue?: string; city?: string };
   onKeepMine?: () => void;
+  // Phase 1 escape hatches: transient "Search as…" query (never mutates event.name) and inline pasted text.
+  eventName?: string;
+  eventYear?: number;
+  eventCity?: string;
+  onSearchAs?: (query: string, useGemini?: boolean) => void;
+  onPasteText?: (text: string) => Promise<void> | void;
+  pasteBusy?: boolean;
 }
 
 const ROW_TEXT: Record<CheckRow['state'], string> = {
@@ -71,12 +78,43 @@ function ChipRow({ label, chips, active, onPick }: { label: string; chips: Picke
 
 // Check details: searches the sources for this date and place. Nothing you typed changes. Suggestions are offered, never applied,
 // and Gemini is a separate, opt-in second step.
-export function CheckDetails({ busy, geminiBusy, checkedAt, status, candidates, notes, lineupStatus, suggestions, onCheck, onGemini, onPick, onNone, onDismissCanon, dismissBusy = false, inline = false, nearMatches, yours, onKeepMine }: Props) {
+export function CheckDetails({
+  busy,
+  geminiBusy,
+  checkedAt,
+  status,
+  candidates,
+  notes,
+  lineupStatus,
+  suggestions,
+  onCheck,
+  onGemini,
+  onPick,
+  onNone,
+  onDismissCanon,
+  dismissBusy = false,
+  inline = false,
+  nearMatches,
+  yours,
+  onKeepMine,
+  eventName,
+  eventYear,
+  eventCity,
+  onSearchAs,
+  onPasteText,
+  pasteBusy = false,
+}: Props) {
   const [used, setUsed] = useState<string[]>([]);
   const [nearOpen, setNearOpen] = useState(false);
+  const [searchAsOpen, setSearchAsOpen] = useState(false);
+  const [searchAs, setSearchAs] = useState(eventName ?? '');
+  const [pasteText, setPasteText] = useState('');
   useEffect(() => {
     setUsed([]);
   }, [checkedAt]);
+  useEffect(() => {
+    setSearchAs(eventName ?? '');
+  }, [eventName]);
   const [search, setSearch] = useState('');
   const [city, setCity] = useState<string | null>(null);
   const [month, setMonth] = useState<string | null>(null);
@@ -117,7 +155,11 @@ export function CheckDetails({ busy, geminiBusy, checkedAt, status, candidates, 
         className="min-h-11 sm:min-h-9 flex w-full items-start justify-between gap-3 rounded-control border border-line bg-page p-2.5 text-left hover:border-accent"
       >
         <span className="min-w-0">
-          <span className="block truncate text-sm text-text">{row.name}</span>
+          <span className="flex flex-wrap items-center gap-1.5">
+            <span className="truncate text-sm text-text">{row.name}</span>
+            {c.origin === 'snippet' && <Pill tone="neutral">From search preview</Pill>}
+            {c.origin === 'pasted' && <Pill tone="neutral">From pasted text</Pill>}
+          </span>
           <span className="block truncate text-xs text-text-muted">{row.date} · {row.venue} · {row.place}</span>
           {c.weekends && c.weekends.length > 1 && (
             <span className="block truncate text-[11px] text-accent">
@@ -157,7 +199,19 @@ export function CheckDetails({ busy, geminiBusy, checkedAt, status, candidates, 
   const hasCanonCandidates = candidates.some((c) => Boolean(c.editionId));
   const showChoice = status === 'choose' || (status === 'candidates' && candidates.length > 0);
   const near = status === 'matched' ? (nearMatches ?? []) : [];
-  if (inline && !rows.length && !last && !showChoice && !shown.length && !gemini && !near.length) return live;
+  const showEmptyHelpers = status === 'none' || status === 'needs_date';
+  const showSearchAs = Boolean(onSearchAs) && (showEmptyHelpers || searchAsOpen);
+  const showPasteHelper = Boolean(onPasteText) && showEmptyHelpers;
+  const appendedHints = [
+    eventYear ? `year (${eventYear})` : null,
+    eventCity ? `city (${eventCity})` : null,
+  ].filter(Boolean) as string[];
+  const handlePasteSubmit = async () => {
+    if (!onPasteText || !pasteText.trim()) return;
+    await onPasteText(pasteText);
+    setPasteText('');
+  };
+  if (inline && !rows.length && !last && !showChoice && !shown.length && !gemini && !near.length && !showEmptyHelpers) return live;
   // The fields that differ from what you typed, for one near match (date, venue, city). Venue and city compare
   // case-insensitively here; the server compares them normalized.
   const nearDiffs = (c: DetailCandidate) => {
@@ -335,6 +389,90 @@ export function CheckDetails({ busy, geminiBusy, checkedAt, status, candidates, 
                 </li>
               ))}
             </ul>
+          )}
+        </div>
+      )}
+
+      {onSearchAs && checkedAt && !showEmptyHelpers && !searchAsOpen && (
+        <button
+          type="button"
+          onClick={() => setSearchAsOpen(true)}
+          className="inline-flex min-h-11 items-center sm:min-h-8 text-xs text-text-muted hover:text-text hover:underline"
+        >
+          Search with a different name…
+        </button>
+      )}
+
+      {(showEmptyHelpers || showSearchAs) && (
+        <div className="space-y-3 rounded-control border border-line bg-surface-2/40 p-3">
+          {showEmptyHelpers && (
+            <p className="text-xs text-text-muted">
+              {status === 'needs_date'
+                ? 'Add a year (or search with a venue/city below) to narrow down listings.'
+                : 'No matching listing turned up for this exact title. Try shortening it to the artist or venue name, or paste details from a ticket email or post.'}
+              {appendedHints.length > 0
+                ? ` Searches automatically include your ${appendedHints.join(' and ')}.`
+                : ' No year or city is attached yet.'}
+            </p>
+          )}
+          {showSearchAs && (
+            <div className="space-y-1.5">
+              <label htmlFor="check-details-search-as" className="block text-xs font-medium text-text">
+                Search as…
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  id="check-details-search-as"
+                  type="text"
+                  value={searchAs}
+                  onChange={(e) => setSearchAs(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && searchAs.trim() && !busy && !geminiBusy) {
+                      e.preventDefault();
+                      onSearchAs?.(searchAs.trim(), false);
+                    }
+                  }}
+                  placeholder="Artist, festival, or venue name"
+                  className="min-h-11 min-w-[200px] flex-1 rounded-control border border-line-strong bg-page px-2.5 text-sm text-text placeholder:text-text-muted focus:border-accent focus:outline-none sm:min-h-8"
+                />
+                <Button
+                  onClick={() => searchAs.trim() && onSearchAs?.(searchAs.trim(), false)}
+                  disabled={busy || geminiBusy || !searchAs.trim()}
+                >
+                  {busy ? <Equalizer size="sm" /> : <RefreshCw className="h-3.5 w-3.5" />} Search
+                </Button>
+                {lineupStatus?.gemini && (
+                  <Button
+                    onClick={() => searchAs.trim() && onSearchAs?.(searchAs.trim(), true)}
+                    disabled={busy || geminiBusy || left === 0 || !searchAs.trim()}
+                  >
+                    {geminiBusy ? <Equalizer size="sm" /> : <Search className="h-3.5 w-3.5" />} Deep search
+                  </Button>
+                )}
+              </div>
+              <p className="text-[11px] text-text-muted">Only changes this search — your event title stays as you typed it.</p>
+            </div>
+          )}
+          {showPasteHelper && (
+            <div className="space-y-1.5 border-t border-line pt-2.5">
+              <label htmlFor="check-details-paste-text" className="block text-xs font-medium text-text">
+                Paste event / ticket text
+              </label>
+              <textarea
+                id="check-details-paste-text"
+                rows={3}
+                value={pasteText}
+                onChange={(e) => setPasteText(e.target.value)}
+                placeholder="Paste a copied AXS confirmation, RA event blurb, or Instagram caption…"
+                className="w-full rounded-control border border-line-strong bg-page p-2 text-xs text-text placeholder:text-text-muted focus:border-accent focus:outline-none"
+              />
+              <Button
+                onClick={() => void handlePasteSubmit()}
+                disabled={pasteBusy || busy || geminiBusy || !pasteText.trim()}
+              >
+                {pasteBusy ? <Equalizer size="sm" /> : null} Extract details
+              </Button>
+            </div>
           )}
         </div>
       )}

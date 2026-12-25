@@ -3,7 +3,8 @@ import type { Fetcher, SourceType } from '../lineup/types';
 import { createRateLimitedFetcher, HttpError, parseJson } from '../lineup/http';
 import { InputError } from '../lineup/pipeline';
 import { addDays, decodeEntities, domainOf, normalizeName } from '../lineup/text';
-import { braveWebSearch, eventWords, matchesEventWords } from '../lineup/search';
+import { braveWebSearch, eventWords, matchesEventRelevance } from '../lineup/search';
+import { decomposeBlurb, type BlurbStore, type DecomposedBlurb } from './blurb';
 import { MONTH_NAMES } from '../lineup/months';
 import { findDates, parseEventInput } from './parse';
 import { matchingEvents, ticketmasterEvents, type TmEvent } from '../lineup/adapters/ticketmaster';
@@ -45,6 +46,10 @@ export interface DetailQuery {
   // Canonical edition research may already hold Weekend 1's startDate while
   // looking up additional weekends in the same year.
   fullYearWindow?: boolean;
+  // Populated by local blurb decomposition (src/server/events/blurb.ts).
+  artistKey?: string;
+  artistName?: string;
+  dateWindow?: { from: string; to: string };
 }
 
 export interface DetailFinder {
@@ -66,6 +71,7 @@ function dayDiff(from: string, to: string): number {
 }
 
 export function searchWindow(q: DetailQuery): { from: string; to: string } {
+  if (!q.startDate && q.dateWindow) return q.dateWindow;
   if (!q.year && !q.startDate) return { from: '1950-01-01', to: '2100-12-31' };
   if (q.startDate && !(q.fullYearWindow && q.year)) return { from: addDays(q.startDate, -1), to: addDays(q.endDate ?? q.startDate, 1) };
   if (q.month && q.year) {
@@ -276,14 +282,13 @@ export async function braveResults(q: DetailQuery, fetcher: Fetcher, source = 's
   const reply = await braveWebSearch(fetcher, webQuery(q), process.env.BRAVE_SEARCH_API_KEY!, source);
   if (reply.limited) throw new Error('Brave Search limit reached; look again later.');
   const results = reply.results;
-  const nameWords = eventWords(q.name);
   const place = placeWords(q);
   const out: Array<{ url: string; text: string }> = [];
   for (const r of results) {
     if (!r.url) continue;
     const text = stripTags(`${r.title ?? ''}. ${r.description ?? ''}`);
     const norm = ` ${normalizeName(text)} `;
-    if (matchesEventWords(norm, nameWords) && place.every((word) => norm.includes(` ${word} `))) out.push({ url: r.url, text });
+    if (matchesEventRelevance(norm, q.name, { artistName: q.artistName }) && place.every((word) => norm.includes(` ${word} `))) out.push({ url: r.url, text });
   }
   return out;
 }
@@ -384,6 +389,10 @@ export function mergeCandidates(all: DetailCandidate[]): DetailCandidate[] {
     if (c.weekends?.length) same.weekends = [...c.weekends];
     same.sources.push(...c.sources);
     if (c.performers?.length) same.performers = [...(same.performers ?? []), ...c.performers];
+    // Preserve chooseOnly only when every merged candidate is chooseOnly.
+    if (!same.chooseOnly || !c.chooseOnly) delete same.chooseOnly;
+    // Preserve origin only when every merged candidate shares the same origin.
+    if (same.origin !== c.origin) delete same.origin;
   }
   return out;
 }
@@ -909,7 +918,7 @@ export async function researchEvent(
   now: Date,
   reader?: DetailReader,
   catalog?: ResearchCatalog,
-  opts?: { skipCanon?: boolean; trace?: Trace },
+  opts?: { skipCanon?: boolean; trace?: Trace; searchQuery?: string; store?: BlurbStore },
 ): Promise<LoggedEvent> {
   const checkedAt = now.toISOString();
   const skipCanon = Boolean(opts?.skipCanon || catalog?.skipCanon || event.details?.skipCanon);
@@ -961,29 +970,74 @@ export async function researchEvent(
       : done({ status: 'needs_date', candidates: [], notes: [...notes, 'Add when it was (a year is enough) to look it up.'] });
   }
 
+  const searchName = opts?.searchQuery?.trim() || event.name;
+  let blurb: DecomposedBlurb = { isAfterparty: false };
+  try {
+    blurb = await decomposeBlurb(
+      {
+        name: searchName,
+        year,
+        startDate: event.startDate,
+        endDate: event.endDate,
+        venue: event.venue,
+        city: event.city,
+        eventId: event.id,
+      },
+      opts?.store ?? catalog?.store,
+    );
+  } catch {
+    // Local decomposition is best-effort; never block research.
+  }
+  if (blurb.anchorDate && !event.startDate) {
+    const metro = cityWithRegion(blurb.anchorCity, blurb.anchorRegion);
+    notes.push(`anchor: using ${blurb.anchorDate} (±1 day)${metro ? ` in ${metro}` : ''} from matching event.`);
+  }
+
   const q: DetailQuery = {
-    name: event.name,
+    name: searchName,
     year,
     month: event.month,
     startDate: event.startDate,
     endDate: event.endDate,
+    // Never copy the anchor event's venue onto an afterparty query.
     venue: event.venue,
-    city: cityWithRegion(event.city, event.region),
+    city: cityWithRegion(event.city, event.region) ?? cityWithRegion(blurb.anchorCity, blurb.anchorRegion),
+    ...(blurb.artistKey ? { artistKey: blurb.artistKey } : {}),
+    ...(blurb.artistName ? { artistName: blurb.artistName } : {}),
+    ...(!event.startDate && blurb.dateWindow ? { dateWindow: blurb.dateWindow } : {}),
   };
-  const runFinders = async (list: DetailFinder[], query: DetailQuery) => {
+  const runFinders = async (list: DetailFinder[], query: DetailQuery, tagChooseOnly = false) => {
     const settled = await Promise.allSettled(list.map((f) => timedFind(f, query, fetcher, opts?.trace, now)));
+    let added = 0;
     settled.forEach((r, i) => {
       if (r.status === 'fulfilled') {
-        found.push(...r.value);
+        const items = tagChooseOnly ? r.value.map((c) => ({ ...c, chooseOnly: true })) : r.value;
+        found.push(...items);
+        added += items.length;
         notes.push(`${list[i].id}: ${r.value.length} match(es) for "${query.name}".`);
       } else {
         notes.push(`${list[i].id} failed: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`);
       }
     });
+    return added;
   };
   // The free finders run first. Web search (Brave, id 'discovered') runs only when they leave a gap.
   const search = async (query: DetailQuery) => {
-    await runFinders(enabled.filter((f) => f.id !== 'discovered'), query);
+    const structured = enabled.filter((f) => f.id !== 'discovered');
+    await runFinders(structured, query);
+    // (artist, year/dateWindow) fallback for descriptive 4+ word queries that returned 0 structured hits.
+    if (
+      !found.length &&
+      eventWords(query.name).length >= 4 &&
+      query.artistName &&
+      (query.year || query.dateWindow)
+    ) {
+      const fallbackFinders = structured.filter((f) => f.id === 'setlistfm' || f.id === 'ticketmaster');
+      if (fallbackFinders.length) {
+        const count = await runFinders(fallbackFinders, { ...query, name: query.artistName }, true);
+        notes.push(`fallback: searched ${fallbackFinders.map((f) => f.id).join(', ')} for "${query.artistName}" (${count} match(es)).`);
+      }
+    }
     const web = enabled.filter((f) => f.id === 'discovered');
     if (web.length && leavesGap(event, found)) await runFinders(web, query);
     else if (web.length) notes.push('discovered: not searched; the free sources answered the gaps.');
@@ -993,7 +1047,9 @@ export async function researchEvent(
   // "Coachella Weekend 1"); when the new name finds nothing, the name you
   // first typed is tried once.
   const typedName = parseEventInput(event.input ?? '').name;
-  if (!found.length && typedName && normalizeName(typedName) !== normalizeName(event.name)) await search({ ...q, name: typedName });
+  if (!opts?.searchQuery?.trim() && !found.length && typedName && normalizeName(typedName) !== normalizeName(event.name)) {
+    await search({ ...q, name: typedName });
+  }
   if (reader) {
     const urls = found.flatMap((c) => c.sources.filter((s) => s.sourceType === 'discovered').map((s) => s.sourceUrl));
     found.push(...(await reader.read(q, [...new Set(urls)], fetcher, notes)));
@@ -1009,8 +1065,10 @@ export async function researchEvent(
 
   // Your date is verified when a source covers it; that source (the best
   // supported, if several) fills empty fields on its own.
+  // Candidates flagged chooseOnly (Brave snippets, pasted text, artist-year fallbacks) are never auto-applied.
   if (event.startDate) {
-    const pick = autoPick(merged, event.startDate, event.venue, q.city);
+    const autoEligible = merged.filter((c) => !c.chooseOnly);
+    const pick = autoPick(autoEligible, event.startDate, event.venue, q.city);
     if (pick) {
       await addPlaces([pick], event.name, fetcher);
       const near = nearMatches(pick, merged, { startDate: event.startDate, month: event.month, year, venue: event.venue, city: q.city });
@@ -1019,8 +1077,8 @@ export async function researchEvent(
         applyCandidate(event, pick, false),
       );
     }
-    const hitsExist = merged.some((c) => covers(c, event.startDate!));
-    if (hitsExist && crowdedMetro(merged, q.city).length) {
+    const hitsExist = autoEligible.some((c) => covers(c, event.startDate!));
+    if (hitsExist && crowdedMetro(autoEligible, q.city).length) {
       notes.push('guardrail: the same act has more than one show in your area in this window; pick one.');
     }
   }

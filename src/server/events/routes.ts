@@ -6,6 +6,7 @@ import { MusicBrainzUnavailableError } from '../lineup/musicbrainz';
 import { JobRunner } from '../lineup/service';
 import { DetailFinder, defaultFinders, dismissNearMatches, pickCandidate, researchCatalogFor, researchEvent } from './details';
 import { geminiReader, type ReaderInference } from './detailsGemini';
+import { parsePastedEventText } from './pasteEventText';
 import { cityPoint, citySuggestions, placeGuess } from './place';
 import { applyLinkedPatch, editionPlaceValue, ensureCaptured, loadTourSiblings, loadVenueFormats, recordOverrides, resetEventOverrides, resolveEvent, resolveEvents, unlinkEvent } from './inherit';
 import { applyPatch, clashfinderChoices, EventPatch, lineupSummary, newEvent, newEventFromEdition, sortEvents, withTypedArtist, startBulkLookups, startLineupLookup } from './service';
@@ -825,8 +826,13 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
         if (!deps.reader) throw new InputError('Gemini is not set up on this server.');
         reader = geminiReader(deps.reader, event.id, deps.now, { onInferences: (list) => inferred.push(...list) });
       }
+      const searchQuery = typeof req.body?.searchQuery === 'string' && req.body.searchQuery.trim() ? req.body.searchQuery.trim() : undefined;
       const trace = startTrace('research', { eventId: event.id });
-      const updated = await researchEvent(event, finders, deps.fetcher, deps.now(), reader, undefined, { trace });
+      const updated = await researchEvent(event, finders, deps.fetcher, deps.now(), reader, undefined, {
+        trace,
+        store: deps.store,
+        ...(searchQuery ? { searchQuery } : {}),
+      });
       await trace.finish(deps.store);
       const saved = await saveEvent(updated);
       // Reader inferences go to the shared edition, so only the owner (or a single-user install) writes them.
@@ -840,6 +846,34 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
         }
       }
       res.json({ event: saved });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  // Inline "Paste event / ticket text" escape hatch (copied AXS confirmations, RA blurbs, IG captions).
+  // Extracts a chooseOnly candidate locally without writing pasted text to source_documents.
+  router.post('/events/:id/details/paste', async (req, res) => {
+    try {
+      const event = await load(req.params.id, res);
+      if (!event) return;
+      const raw = typeof req.body?.text === 'string' ? req.body.text : '';
+      if (!raw.trim()) return res.status(400).json({ error: 'Paste some event or ticket text first.' });
+      const c = parsePastedEventText(raw, event.year);
+      if (!c) return res.status(400).json({ error: "Couldn't find a date, venue, or city in that text." });
+      const nowIso = deps.now().toISOString();
+      const updated: LoggedEvent = {
+        ...event,
+        details: {
+          ...event.details,
+          status: 'choose',
+          checkedAt: nowIso,
+          candidates: [c, ...(event.details.candidates ?? [])],
+          notes: [...(event.details.notes ?? []), `pasted: extracted ${c.sources[0].fields.join(', ')} from pasted text.`],
+        },
+        updatedAt: nowIso,
+      };
+      res.json({ event: await saveEvent(updated) });
     } catch (err) {
       fail(res, err);
     }

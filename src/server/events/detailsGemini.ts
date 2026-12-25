@@ -3,7 +3,7 @@ import type { EditionWeekend, Fetcher } from '../lineup/types';
 import { QuotaExhaustedError } from '../lineup/quota';
 import type { GuardedReader } from '../reader/guardedReader';
 import { domainOf, htmlToText, isVerbatim, normalizeName } from '../lineup/text';
-import { braveWebSearch, eventWords, matchesEventWords } from '../lineup/search';
+import { braveWebSearch, matchesEventRelevance } from '../lineup/search';
 import { findDates } from './parse';
 import { applyCandidate, braveFinder, DetailQuery, DetailReader, mergeCandidates, searchWindow, webQuery } from './details';
 import { DetailCandidate, EventField, LoggedEvent } from './types';
@@ -24,11 +24,17 @@ const isAxs = (url: string) => /(^|\.)axs\.com$/.test(domainOf(url));
 
 export function namesEvent(text: string, q: DetailQuery): boolean {
   const page = ` ${normalizeName(text)} `;
-  return matchesEventWords(page, eventWords(q.name)) && (!q.year || page.includes(String(q.year)));
+  const yearOk =
+    !q.year ||
+    page.includes(String(q.year)) ||
+    Boolean(q.dateWindow && page.includes(q.dateWindow.from.slice(0, 4)));
+  return matchesEventRelevance(page, q.name, { artistName: q.artistName }) && yearOk;
 }
 
 // Calls go through the guarded reader (feature details_extract, one job per
 // event per day, one call per page read, at most MAX_GEMINI_PAGES a press).
+// When full fetched pages yield 0 candidates, already-fetched Brave snippets
+// are read once as a strictly chooseOnly fallback (never written to source_documents).
 // Guard blocks and quota errors stop the press the same way: no fallback.
 export function geminiReader(
   reader: GuardedReader,
@@ -40,19 +46,26 @@ export function geminiReader(
   return {
     async read(q, urls, fetcher: Fetcher, notes) {
       let pages = urls;
+      // Keep Brave result titles & descriptions even for AXS URLs (which we never fetch/scrape),
+      // so snippet-only fallback can still read Brave's already-returned previews.
+      const braveSnippets: Array<{ url: string; title: string; description: string }> = [];
       if (braveFinder.enabled()) {
         try {
           const reply = await braveWebSearch(fetcher, webQuery(q), process.env.BRAVE_SEARCH_API_KEY!, 'stage1_gemini');
           if (reply.limited) {
             notes.push('gemini: web search failed: Brave Search limit reached; look again later.');
           } else {
-            const nameWords = eventWords(q.name);
             const matched: string[] = [];
             const other: string[] = [];
             for (const r of reply.results) {
               if (!r.url) continue;
-              const norm = ` ${normalizeName(`${r.title ?? ''}. ${r.description ?? ''}`)} `;
-              if (matchesEventWords(norm, nameWords)) matched.push(r.url);
+              const title = r.title ?? '';
+              const description = r.description ?? '';
+              if (title.trim() || description.trim()) {
+                braveSnippets.push({ url: r.url, title, description });
+              }
+              const norm = ` ${normalizeName(`${title}. ${description}`)} `;
+              if (matchesEventRelevance(norm, q.name, { artistName: q.artistName })) matched.push(r.url);
               else other.push(r.url);
             }
             pages = [...new Set([...urls, ...matched, ...other])];
@@ -62,7 +75,7 @@ export function geminiReader(
         }
       }
       pages = pages.filter((u) => !isAxs(u)); // AXS is never scraped
-      if (!pages.length) {
+      if (!pages.length && !braveSnippets.length) {
         notes.push(
           braveFinder.enabled()
             ? 'gemini: no web page to read (web search returned no pages for this event).'
@@ -73,6 +86,7 @@ export function geminiReader(
       const out: DetailCandidate[] = [];
       let read = 0;
       let fetched = 0;
+      let stoppedOnQuota = false;
       for (const url of pages) {
         if (read >= MAX_GEMINI_PAGES || fetched >= MAX_GEMINI_FETCHES) break;
         fetched += 1;
@@ -100,6 +114,7 @@ export function geminiReader(
         } catch (err) {
           if (!(err instanceof QuotaExhaustedError)) throw err;
           notes.push(`gemini: stopped, ${err.reason}`);
+          stoppedOnQuota = true;
           break;
         }
         const c = checkedCandidate(q, url, text, got);
@@ -111,7 +126,41 @@ export function geminiReader(
           notes.push(`gemini: inferred ${inferred.map((i) => i.field).join(', ')} from ${url}.`);
         }
       }
-      if (!read) notes.push('gemini: none of the pages found named this event, so nothing was sent to the AI.');
+      if (!read && pages.length) notes.push('gemini: none of the pages found named this event, so nothing was sent to the AI.');
+
+      // Brave snippet fallback (zero extra Brave queries, never stored in source_documents).
+      // Only spend a reader call when at least one snippet actually contains a parseable date.
+      if (out.length === 0 && !stoppedOnQuota && braveSnippets.length > 0) {
+        const snippetDoc = braveSnippets
+          .map((s) => `${s.title}\n${s.description}`.trim())
+          .filter(Boolean)
+          .join('\n\n');
+        if (snippetDoc && findDates(snippetDoc).length > 0) {
+          try {
+            const res = await reader.extractEventDetails(
+              { text: snippetDoc, eventName: q.name, year: q.year },
+              { feature: 'details_extract', jobKey: jobKey(), eventId },
+            );
+            if (res.ok) {
+              const dateQuoteNorm = res.value.dateQuote ? normalizeName(res.value.dateQuote) : '';
+              const matchedSnippet =
+                (dateQuoteNorm &&
+                  braveSnippets.find((s) => normalizeName(`${s.title} ${s.description}`).includes(dateQuoteNorm))) ||
+                braveSnippets[0];
+              const c = checkedCandidate(q, matchedSnippet.url, snippetDoc, res.value);
+              if (c) {
+                out.push({ ...c, chooseOnly: true, origin: 'snippet' });
+                notes.push(`gemini: read search previews: ${c.sources[0].fields.join(', ')}.`);
+              } else {
+                notes.push('gemini: read search previews, nothing verified in snippet text.');
+              }
+            }
+          } catch (err) {
+            if (!(err instanceof QuotaExhaustedError)) throw err;
+            notes.push(`gemini: stopped, ${err.reason}`);
+          }
+        }
+      }
       return out;
     },
   };

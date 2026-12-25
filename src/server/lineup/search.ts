@@ -21,6 +21,33 @@ export function eventWords(eventName: string): string[] {
   return normalizeName(eventName.replace(/\b(19|20)\d{2}\b/g, ' ')).split(' ').filter(Boolean);
 }
 
+// Generic event-descriptor words stripped when matching informal titles against real venue listings
+// (e.g. "seven lions red rocks after party" -> core words exclude "after", "party").
+export const EVENT_DESCRIPTOR_STOPWORDS = new Set([
+  'after',
+  'party',
+  'afterparty',
+  'preparty',
+  'pre',
+  'official',
+  'live',
+  'tour',
+  'presents',
+  'show',
+  'concert',
+  'night',
+  'day',
+  'at',
+  'the',
+  'in',
+]);
+
+export function coreEventWords(eventName: string): string[] {
+  const all = eventWords(eventName);
+  const filtered = all.filter((w) => !EVENT_DESCRIPTOR_STOPWORDS.has(w));
+  return filtered.length ? filtered : all;
+}
+
 // Checks that every word in `words` appears in a space-padded normalized text,
 // allowing adjacent words to match either separately ("after party") or joined ("afterparty").
 export function matchesEventWords(normalizedPadded: string, words: string[]): boolean {
@@ -36,6 +63,25 @@ export function matchesEventWords(normalizedPadded: string, words: string[]): bo
     }
   }
   return true;
+}
+
+// Relaxed relevance gate for informal event titles:
+// 1. Full event words (allowing adjacent compound spellings like "after party" / "afterparty"),
+// 2. Core words after stripping generic event-descriptor stopwords,
+// 3. Leading canonical artist match when provided (e.g. "Seven Lions at Gothic Theatre").
+export function matchesEventRelevance(
+  normalizedPadded: string,
+  eventName: string,
+  opts?: { artistName?: string },
+): boolean {
+  if (matchesEventWords(normalizedPadded, eventWords(eventName))) return true;
+  const core = coreEventWords(eventName);
+  if (core.length && matchesEventWords(normalizedPadded, core)) return true;
+  if (opts?.artistName) {
+    const artistWords = eventWords(opts.artistName);
+    if (artistWords.length && matchesEventWords(normalizedPadded, artistWords)) return true;
+  }
+  return false;
 }
 
 export function searchQuery(input: LookupInput): string {
