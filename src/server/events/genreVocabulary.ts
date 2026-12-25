@@ -38,6 +38,22 @@ export function levelOf(g: Pick<VocabGenre, 'level'>): GenreLevel {
   return g.level ?? 'genre';
 }
 
+// Walks primaryParent links to the enclosing macro genre name, cycle-safe.
+export function deriveMacroParent(
+  byKey: ReadonlyMap<string, VocabGenre>,
+  g: VocabGenre | undefined,
+): string | undefined {
+  if (!g) return undefined;
+  const seen = new Set<string>();
+  let cur: VocabGenre | undefined = g;
+  while (cur && !seen.has(cur.key)) {
+    seen.add(cur.key);
+    if (levelOf(cur) === 'macro') return cur.name;
+    cur = cur.primaryParent ? byKey.get(cur.primaryParent) : undefined;
+  }
+  return undefined;
+}
+
 // Accents dropped, lower case, and every character that is not a letter or a digit
 // removed. An empty key means the style has no letter or digit and is refused.
 export function genreKey(style: string): string {

@@ -204,6 +204,10 @@ export function checkUndo(entry: ActivityEntry, current: unknown, vaultLocked: b
   if (entry.field === 'seen' && isSeenDelta(entry.before) && isSeenDelta(entry.after)) {
     return checkSeenDeltaUndo(current, entry.before, entry.after);
   }
+  if (entry.field === 'overrides') {
+    if (!sameValue(canonicalOverrides(current), canonicalOverrides(entry.after))) return { ok: false, reason: 'value-changed' };
+    return { ok: true };
+  }
   if (!sameValue(current, entry.after)) return { ok: false, reason: 'value-changed' };
   return { ok: true };
 }
@@ -211,6 +215,12 @@ export function checkUndo(entry: ActivityEntry, current: unknown, vaultLocked: b
 // Person ids as the log and the event hold them: an empty list and no list are the same thing.
 export function canonicalIds(v: unknown): string[] | null {
   return Array.isArray(v) && v.length ? (v as string[]) : null;
+}
+
+// Overrides as the log and the event hold them: an empty object and null/undefined are equivalent.
+export function canonicalOverrides(v: unknown): Record<string, unknown> | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  return Object.keys(v as Record<string, unknown>).length ? (v as Record<string, unknown>) : null;
 }
 
 // Private text that is not ciphertext (plaintext notes, names in companions) is never kept.
@@ -235,7 +245,8 @@ export interface ActivityDraft {
 
 // Fields that are bookkeeping or derived/system state, not something you chose. They never make a log row.
 // `refs` is derived from venue/city/series/companions and previously leaked companionIds UUIDs with sensitive=false.
-const IGNORED_FIELDS = new Set(['id', 'createdAt', 'updatedAt', 'deletedAt', 'details', 'sources', 'refs', 'weather', 'lineupJobId']);
+// `overrides` is a bookkeeping mirror of linked field edits; undoing a linked field edit syncs overrides automatically.
+const IGNORED_FIELDS = new Set(['id', 'createdAt', 'updatedAt', 'deletedAt', 'details', 'sources', 'refs', 'weather', 'lineupJobId', 'overrides']);
 
 // Work out what changed between the stored event and the one being saved.
 // A new event gives one 'create' row; an edit gives one 'update' row per changed field.

@@ -1,6 +1,6 @@
 # Pass 2: Database Architecture Refactor Spec (P1–P3)
 
-**Status:** P1a (`0089`, PR #1790), P1b (`0090`, PR #1792), P2.0 (`0091`, PR #1794: −455.7 KB / −42.6% per `GET /api/events`), P2.1 (`0092`, PR #1796), P2.2 Step A & B1 (`0093`/`0096`, PRs #1798/#1800/#1806), P2.3 (`0094`, PR #1802: `3,218` performances with structured `schedule`), & P2.4 (`0095`, PR #1804) live; P2.2 Step B2 (`0097`) in progress (`2026-12-25`). Prerequisite Pass 1 (`0088` + Part A + Part B) is complete and live on Supabase `mybwchgqhrpvdczqigma`.
+**Status:** P1a (`0089`, PR #1790), P1b (`0090`, PR #1792), P2.0 (`0091`, PR #1794: −455.7 KB / −42.6% per `GET /api/events`), P2.1 (`0092`, PR #1796), P2.2 (`0093`/`0096`/`0097`, PRs #1798/#1800/#1806/#1808), P2.3 (`0094`, PR #1802: `3,218` performances with structured `schedule`), & P2.4 (`0095`, PR #1804) live. P3 trimmed to high-signal items; **PR 1 (`0098`: P2 wrap-up + P3.7 + P3.6)** in progress (`2026-12-25`). Prerequisite Pass 1 (`0088` + Part A + Part B) is complete and live on Supabase `mybwchgqhrpvdczqigma`.
 
 ---
 
@@ -113,11 +113,20 @@ Total `public` schema size: **45.17 MB across 64 tables**.
 - **Explicit decision:** Keep `activity_log.event_id` as a **soft reference (no FK)** so permanently erased events retain their grouped change history in `LogView.tsx`.
 - **Explicit decision:** Drop `0093b` (full `text → uuid` PK rewrite across 15+ tables/20+ RPCs) — not worth the lock/migration risk at 45 MB total DB size.
 
-### P3 — Long-Term Schema Consolidation (Independent Incremental PRs)
-1. **P3.1 — Split `event_research_state` (1:1):** Move `input`, `details`, `sources`, `captured`, `lineup_job_id` out of `logged_events` so background research never rewrites wide personal tuples.
-2. **P3.2 — Dedicated `user_people` + `logged_event_people`:** Retire polymorphic `user_entities` and all 3 companion columns (`companions`, `companion_ids`, `person_ids`).
-3. **P3.3 — Array-FK join tables:** `brand_organizations`, `brand_artists`, drop redundant `event_series.artist_keys[]` and `performances.b2b[]`.
-4. **P3.4 — Immutable `uuid` surrogate PKs** on `canonical_artists`, `event_series`, `canonical_venues`, `genres` (keep `key`/`slug` `UNIQUE NOT NULL`).
-5. **P3.5 — Consolidate 10 audit tables → 2:** `catalog_audit_log` (single shared trigger) + delta-only `activity_log`.
-6. **P3.6 — Genre hierarchy cleanup:** Fold `genre_umbrellas` into `genre_relations (relation_type = 'umbrella')` and derive macro `genres.parent` from `primary_parent_key`.
-7. **P3.7 — Hybrid canonical read layer:** One slim SQL bundle RPC to cut `GET /api/events` from 6–7 subrequests to 2, while keeping display formatting, override precedence, and `Day N` clustering in shared TypeScript (`inherit.ts` / `series.ts`).
+### P3 — Trimmed High-Signal Consolidation (Explicit Scope)
+
+At ~45 MB total DB size, P3 is intentionally trimmed to high-signal items:
+
+#### In Scope
+1. **P2 wrap-up (`0098`):** Remove `withFullEventsFallback` (all readers on `logged_events_full`), verify `logged_event_sets(logged_event_id, position)` leading index, fix `overrides` Undo bug (`IGNORED_FIELDS` + prune bogus `{}` rows + auto-sync `overrides` on linked field undo). *Note:* `source_documents.body` stays until the R2 drain completes (`236` rows still have `body IS NOT NULL`).
+2. **P3.7 — Hybrid canonical read layer (`0098`):** Add `SECURITY INVOKER` `get_member_events_bundle(p_user_id uuid default null)` returning slim `logged_events` + grouped `logged_event_sets` + `event_editions` headers (with `event_series` + `brands`) + `canonical_venues.default_format` + tour siblings + lineup facts + active jobs (no `candidate` JSONB). Grants `SELECT` + `members_read` RLS policy on `public.brands` to `authenticated`. Cuts `GET /api/events` from 6–7 subrequests to 1–2 while keeping display title, override precedence, and `Day N` clustering in shared TypeScript (`inherit.ts` / `series.ts`).
+3. **P3.6 — Genre hierarchy cleanup (`0098` additive; drop in follow-up):** Fold `genre_umbrellas` (1 row) into `genre_relations (type = 'umbrella')`, update `genre_vocabulary_images` / `genre_vocabulary_write`, and add cycle-safe `deriveMacroParent()` walking `primaryParent` to `level = 'macro'`. Dropping `genre_umbrellas` and `genres.parent` waits for a follow-up migration after the new Worker is live.
+4. **P3.2 — Dedicated `user_people` + `logged_event_people` (PR 2, pending audit approval):** Scope strictly to extracting `person` rows from `user_entities` and the 3 companion columns (`companions`, `companion_ids`, `person_ids`) on `logged_events`. Non-`person` kinds (`artist`, `venue`, `place`, `series`, `label`) remain live in `user_entities*`.
+
+#### Deferred (Only If a Product Feature Triggers It)
+- **P3.1 — Split `event_research_state` (1:1):** Defer until background research tuple churn becomes measurable.
+- **P3.3 — Array-FK join tables:** Defer `brand_organizations`, `brand_artists`, dropping `event_series.artist_keys[]` and `brands.organization_id`.
+
+#### Won't Do (Low ROI at ~45 MB)
+- **P3.4 — Immutable `uuid` surrogate PKs** on `canonical_artists`, `event_series`, `canonical_venues`, `genres`.
+- **P3.5 — Consolidate 10 audit tables → 2.**

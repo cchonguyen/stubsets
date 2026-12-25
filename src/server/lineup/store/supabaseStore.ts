@@ -1783,33 +1783,87 @@ export class SupabaseLineupStore implements LineupStore {
     );
   }
 
-  // Reads from SECURITY INVOKER view logged_events_full (0096, seen from logged_event_sets) with a
-  // deploy-window fallback to logged_events before migration 0096 is applied.
-  private async withFullEventsFallback<T>(
-    run: (table: 'logged_events_full' | 'logged_events') => Promise<{ data: T; error: { code?: string; message: string } | null }>,
-    label: string,
-  ): Promise<T> {
-    const res = await run('logged_events_full');
-    if (res.error && isMissingRelation(res.error, 'logged_events_full')) {
-      return this.check(await run('logged_events'), label);
-    }
-    return this.check(res, label);
-  }
-
   async getEvent(id: string) {
-    const r = await this.withFullEventsFallback(
-      async (t) => await this.mine(this.own(t).select('*').eq('id', id).is('deleted_at', null)).maybeSingle(),
+    const r = this.check(
+      await this.mine(this.own('logged_events_full').select('*').eq('id', id).is('deleted_at', null)).maybeSingle(),
       'getEvent',
     );
     return r ? this.rowToEvent(r) : null;
   }
 
   async listEvents() {
-    const rows = await this.withFullEventsFallback(
-      async (t) => await this.mine(this.own(t).select('*').is('deleted_at', null)),
+    const rows = this.check(
+      await this.mine(this.own('logged_events_full').select('*').is('deleted_at', null)),
       'listEvents',
     );
     return (rows ?? []).map((r: any) => this.rowToEvent(r));
+  }
+
+  // Hybrid read RPC (0098) bundling slim events, grouped sets, edition headers (with series/brands),
+  // venue formats, tour siblings, lineup facts, and job summaries (no candidate JSONB) in 1 subrequest.
+  // Returns null during the brief deploy window before migration 0098 is applied.
+  async getMemberEventsBundle(): Promise<import('./types').MemberEventsBundle | null> {
+    const client = this.scope?.db ?? this.db;
+    if (typeof (client as any).rpc !== 'function') return null;
+    const res = await client.rpc('get_member_events_bundle', {
+      p_user_id: this.scope?.userId ?? null,
+    });
+    if (res.error) {
+      if (
+        res.error.code === 'PGRST202' ||
+        res.error.code === '42883' ||
+        /get_member_events_bundle/i.test(res.error.message ?? '')
+      ) {
+        return null;
+      }
+      throw dbError(res.error, `Supabase getMemberEventsBundle failed: ${res.error.message}`);
+    }
+    const raw = res.data as any;
+    if (!raw || typeof raw !== 'object') return null;
+    const events: LoggedEvent[] = (Array.isArray(raw.events) ? raw.events : []).map((r: any) => ({
+      ...this.rowToEvent(r),
+      fromEmail: Boolean(r.from_email),
+      dateConfirmed: Boolean(r.date_confirmed),
+    }));
+    const headers: EditionHeader[] = (Array.isArray(raw.headers) ? raw.headers : []).map((r: any) => this.toEditionHeader(r));
+    const venueFormats = new Map<string, VenueFormatInfo>();
+    for (const r of Array.isArray(raw.venueFormats) ? raw.venueFormats : []) {
+      if (r.default_format || r.setting) {
+        venueFormats.set(r.id, {
+          id: r.id,
+          ...(r.default_format ? { defaultFormat: r.default_format } : {}),
+          ...(r.setting ? { setting: r.setting } : {}),
+        });
+      }
+    }
+    const tourSiblings = new Map<string, import('./types').TourStopSibling[]>();
+    for (const r of Array.isArray(raw.tourSiblings) ? raw.tourSiblings : []) {
+      const list = tourSiblings.get(r.series_slug) ?? [];
+      list.push({
+        id: r.id,
+        seriesSlug: r.series_slug,
+        ...(r.start_date ? { startDate: r.start_date } : {}),
+        ...(r.city ? { city: r.city } : {}),
+        ...(r.venue ? { venue: r.venue } : {}),
+        ...(r.format ? { format: r.format } : {}),
+        ...(r.cancelled === true ? { cancelled: true } : {}),
+      });
+      tourSiblings.set(r.series_slug, list);
+    }
+    const byEdition: Record<string, LineupFacts> = {};
+    for (const h of headers) byEdition[h.id] = { acts: 0, clashfinder: false };
+    for (const f of Array.isArray(raw.lineupFacts) ? raw.lineupFacts : []) {
+      byEdition[f.edition_id] = { acts: Number(f.act_count ?? 0), clashfinder: Boolean(f.has_clashfinder) };
+    }
+    const jobSummaries = (Array.isArray(raw.jobs) ? raw.jobs : []).map((r: any) => ({
+      id: r.id,
+      ...(r.event_id ? { eventId: r.event_id } : {}),
+      status: r.status as LookupJob['status'],
+      ...(r.waiting_reason ? { waitingReason: r.waiting_reason } : {}),
+      ...(r.next_attempt_at ? { nextAttemptAt: r.next_attempt_at } : {}),
+      actCount: Number(r.act_count ?? 0),
+    }));
+    return { events, headers, venueFormats, tourSiblings, byEdition, jobSummaries };
   }
 
   // Slim list projection (0091) for GET /api/events. Omits sources/captured/input and trims resolved details.
@@ -1847,14 +1901,13 @@ export class SupabaseLineupStore implements LineupStore {
     const out = new Map<string, LoggedEvent[]>();
     const PAGE = 1000;
     for (let from = 0; ; from += PAGE) {
-      const rows = await this.withFullEventsFallback(
-        async (t) =>
-          await this.db
-            .from(t)
-            .select('*')
-            .is('deleted_at', null)
-            .order('id', { ascending: true })
-            .range(from, from + PAGE - 1),
+      const rows = this.check(
+        await this.db
+          .from('logged_events_full')
+          .select('*')
+          .is('deleted_at', null)
+          .order('id', { ascending: true })
+          .range(from, from + PAGE - 1),
         'listAllActiveEventsByUser',
       );
       for (const r of rows ?? []) {
@@ -1870,15 +1923,14 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listPendingResearchEvents(limit = 50): Promise<LoggedEvent[]> {
-    const rows = await this.withFullEventsFallback(
-      async (t) =>
-        await this.mine(
-          this.own(t)
-            .select('*')
-            .is('deleted_at', null)
-            .eq('details->>status', 'pending')
-            .limit(limit),
-        ),
+    const rows = this.check(
+      await this.mine(
+        this.own('logged_events_full')
+          .select('*')
+          .is('deleted_at', null)
+          .eq('details->>status', 'pending')
+          .limit(limit),
+      ),
       'listPendingResearchEvents',
     );
     return (rows ?? []).map((r: any) => this.rowToEvent(r));
@@ -1979,8 +2031,8 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listDeletedEvents() {
-    const rows = await this.withFullEventsFallback(
-      async (t) => await this.mine(this.own(t).select('*').not('deleted_at', 'is', null)),
+    const rows = this.check(
+      await this.mine(this.own('logged_events_full').select('*').not('deleted_at', 'is', null)),
       'listDeletedEvents',
     );
     return (rows ?? []).map((r: any) => this.rowToEvent(r));
@@ -2056,8 +2108,8 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   private async priorEvents(ids: string[]) {
-    const rows = await this.withFullEventsFallback(
-      async (t) => await this.mine(this.own(t).select('*').in('id', ids)),
+    const rows = this.check(
+      await this.mine(this.own('logged_events_full').select('*').in('id', ids)),
       'priorEvents',
     );
     return new Map((rows ?? []).map((r: any) => [r.id as string, this.rowToEvent(r)]));
@@ -3136,10 +3188,9 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async getGenreVocabulary(): Promise<GenreVocabulary> {
-    const [genres, aliases, umbrellas, relations] = await Promise.all([
+    const [genres, aliases, relations] = await Promise.all([
       this.vocabRows('genres'),
       this.vocabRows('genre_aliases'),
-      this.vocabRows('genre_umbrellas'),
       this.vocabRows('genre_relations'),
     ]);
     const byKey = new Map<string, VocabGenre>();
@@ -3147,10 +3198,17 @@ export class SupabaseLineupStore implements LineupStore {
       byKey.set(g.key, { key: g.key, name: g.name, ...(g.parent ? { parent: g.parent } : {}), ...vocabTaxonomyFromRow(g), aliases: [], umbrellas: [] });
     }
     for (const a of [...aliases].sort((x, y) => cmp(x.alias_key, y.alias_key))) byKey.get(a.genre_key)?.aliases.push({ key: a.alias_key, alias: a.alias });
-    for (const u of [...umbrellas].sort((x, y) => cmp(x.umbrella_key, y.umbrella_key))) byKey.get(u.genre_key)?.umbrellas.push(u.umbrella_key);
-    // Outgoing links only, attached to their source genre. A genre with none has no relations key.
+    const umbrellaRels = relations.filter((r) => r.type === 'umbrella');
+    if (umbrellaRels.length > 0) {
+      for (const u of [...umbrellaRels].sort((x, y) => cmp(x.target_key, y.target_key))) byKey.get(u.source_key)?.umbrellas.push(u.target_key);
+    } else {
+      // Deploy-window fallback before migration 0098 backfills genre_umbrellas into genre_relations.
+      const legacyUmbrellas = await this.vocabRows('genre_umbrellas');
+      for (const u of [...legacyUmbrellas].sort((x, y) => cmp(x.umbrella_key, y.umbrella_key))) byKey.get(u.genre_key)?.umbrellas.push(u.umbrella_key);
+    }
+    // Outgoing non-umbrella links only, attached to their source genre. A genre with none has no relations key.
     const linked = new Map<string, GenreRelation[]>();
-    for (const r of [...relations].sort((x, y) => cmp(x.target_key, y.target_key) || cmp(x.type, y.type))) {
+    for (const r of [...relations].filter((x) => x.type !== 'umbrella').sort((x, y) => cmp(x.target_key, y.target_key) || cmp(x.type, y.type))) {
       const list = linked.get(r.source_key) ?? [];
       list.push({ target: r.target_key, type: r.type, weight: Number(r.weight), origin: r.origin });
       linked.set(r.source_key, list);
@@ -3737,8 +3795,8 @@ export class SupabaseLineupStore implements LineupStore {
   // Only the named columns are read, so private fields never leave the
   // database for the share page.
   async listShareEvents() {
-    const rows = await this.withFullEventsFallback(
-      async (t) => await this.mine(this.own(t).select(SHARE_EVENT_COLUMNS.join(',')).is('deleted_at', null)),
+    const rows = this.check(
+      await this.mine(this.own('logged_events_full').select(SHARE_EVENT_COLUMNS.join(',')).is('deleted_at', null)),
       'listShareEvents',
     );
     return (rows ?? []).map((r: any) => this.rowToEvent(r));
