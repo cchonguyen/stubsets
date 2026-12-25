@@ -1564,7 +1564,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
   // "Deep search with AI".
   const [lineupStatus, setLineupStatus] = useState<LineupStatus | null>(null);
   useEffect(() => {
-    lineupApi.status().then(setLineupStatus, () => setLineupStatus(null));
+    lineupApi.status().then(setLineupStatus, () => {});
   }, [event.details.checkedAt]);
   const [showLog, setShowLog] = useState(false);
   const [reviewing, setReviewing] = useState(false);
