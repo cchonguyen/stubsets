@@ -14,6 +14,9 @@
     "lint": "tsc --noEmit && tsc --noEmit -p worker",
     "test": "node --import tsx --test tests/*.test.ts packages/ticket-scanner/tests/*.test.ts",
     "test:rls": "node --import tsx --test tests/rls/*.test.ts",
+    "eval:golden": "node --import tsx --test tests/eval/goldenEval.test.ts",
+    "eval:export": "node --import tsx scripts/export-golden-eval.ts",
+    "eval:record": "node --import tsx scripts/record-golden-cassettes.ts",
     "cf:dev": "wrangler dev",
     "cf:deploy": "wrangler deploy"
   },

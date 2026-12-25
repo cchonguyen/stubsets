@@ -1,0 +1,872 @@
+[
+  {
+    "id": "case-001",
+    "bucket": "series_shorthand",
+    "mode": "warm",
+    "rawBlurb": "Oliver Smith",
+    "inputHints": {
+      "year": 2025,
+      "city": "Seattle"
+    },
+    "looExclude": {
+      "eventId": "evt-001",
+      "editionId": "ed-001"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2025-05-23",
+      "endDate": null,
+      "venue": "Substation",
+      "city": "Seattle",
+      "region": "WA",
+      "format": null,
+      "seriesName": "Oliver Smith: Footprints Album Tour",
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-002",
+    "bucket": "series_shorthand",
+    "mode": "warm",
+    "rawBlurb": "Seven Lions",
+    "inputHints": {
+      "year": 2023,
+      "city": "Tacoma"
+    },
+    "looExclude": {
+      "eventId": "evt-002",
+      "editionId": "ed-002"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2023-04-01",
+      "endDate": null,
+      "venue": "Tacoma Dome",
+      "city": "Tacoma",
+      "region": "WA",
+      "format": null,
+      "seriesName": "Seven Lions: Beyond the Veil – The Journey III Tour",
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-003",
+    "bucket": "series_shorthand",
+    "mode": "warm",
+    "rawBlurb": "ABGT Weekender",
+    "inputHints": {
+      "year": 2022,
+      "city": "George"
+    },
+    "looExclude": {
+      "eventId": "evt-003",
+      "editionId": "ed-003"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2022-07-22",
+      "endDate": "2022-07-24",
+      "venue": "The Gorge",
+      "city": "George",
+      "region": "WA",
+      "format": null,
+      "seriesName": "Above & Beyond Group Therapy Weekender",
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-004",
+    "bucket": "series_shorthand",
+    "mode": "warm",
+    "rawBlurb": "Ninajirachi on",
+    "inputHints": {
+      "year": 2026
+    },
+    "looExclude": {
+      "eventId": "evt-004",
+      "editionId": "ed-004"
+    },
+    "expected": {
+      "artistName": "Ninajirachi",
+      "startDate": "2026-11-13",
+      "endDate": null,
+      "venue": "The Fonda Theatre",
+      "city": "Los Angeles",
+      "region": "CA",
+      "format": null,
+      "seriesName": "Ninajirachi: I Love My Computer and It Loves Me",
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-005",
+    "bucket": "series_shorthand",
+    "mode": "warm",
+    "rawBlurb": "San Holo",
+    "inputHints": {
+      "year": 2021,
+      "city": "Seattle"
+    },
+    "looExclude": {
+      "eventId": "evt-005",
+      "editionId": "ed-005"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2021-11-26",
+      "endDate": null,
+      "venue": "Showbox SoDo",
+      "city": "Seattle",
+      "region": "WA",
+      "format": null,
+      "seriesName": "San Holo: bb u ok? North American Tour",
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-006",
+    "bucket": "series_shorthand",
+    "mode": "warm",
+    "rawBlurb": "Outloud Weho Pride",
+    "inputHints": {
+      "year": 2024,
+      "city": "West Hollywood"
+    },
+    "looExclude": {
+      "eventId": "evt-006",
+      "editionId": "ed-006"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2024-05-31",
+      "endDate": "2024-06-02",
+      "venue": "West Hollywood Park",
+      "city": "West Hollywood",
+      "region": "CA",
+      "format": null,
+      "seriesName": "OUTLOUD Music Festival West Hollywood",
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-007",
+    "bucket": "series_shorthand",
+    "mode": "warm",
+    "rawBlurb": "Fred again..",
+    "inputHints": {
+      "year": 2024,
+      "city": "Seattle"
+    },
+    "looExclude": {
+      "eventId": "evt-007",
+      "editionId": "ed-007"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2024-09-19",
+      "endDate": null,
+      "venue": "Climate Pledge Arena",
+      "city": "Seattle",
+      "region": "WA",
+      "format": null,
+      "seriesName": "Fred Again..: places we've never been tour",
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-008",
+    "bucket": "series_shorthand",
+    "mode": "warm",
+    "rawBlurb": "ODESZA",
+    "inputHints": {
+      "year": 2022,
+      "city": "Seattle"
+    },
+    "looExclude": {
+      "eventId": "evt-008",
+      "editionId": "ed-008"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2022-07-29",
+      "endDate": null,
+      "venue": "Climate Pledge Arena",
+      "city": "Seattle",
+      "region": "WA",
+      "format": null,
+      "seriesName": "ODESZA: The Last Goodbye Tour",
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-009",
+    "bucket": "tour_venue",
+    "mode": "warm",
+    "rawBlurb": "Afterhours",
+    "inputHints": {
+      "year": 2025,
+      "city": "Los Angeles"
+    },
+    "looExclude": {
+      "eventId": "evt-009",
+      "editionId": "ed-009"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2025-05-03",
+      "endDate": null,
+      "venue": "The Bellwether",
+      "city": "Los Angeles",
+      "region": "CA",
+      "format": null,
+      "seriesName": null,
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-010",
+    "bucket": "tour_venue",
+    "mode": "warm",
+    "rawBlurb": "Agents of Time",
+    "inputHints": {
+      "year": 2026,
+      "city": "Los Angeles"
+    },
+    "looExclude": {
+      "eventId": "evt-010",
+      "editionId": "ed-010"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2026-07-03",
+      "endDate": null,
+      "venue": "Avalon Hollywood",
+      "city": "Los Angeles",
+      "region": "CA",
+      "format": "club_night",
+      "seriesName": null,
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-011",
+    "bucket": "tour_venue",
+    "mode": "warm",
+    "rawBlurb": "Laszewo",
+    "inputHints": {
+      "year": 2027,
+      "city": "Hollywood"
+    },
+    "looExclude": {
+      "eventId": "evt-011",
+      "editionId": "ed-011"
+    },
+    "expected": {
+      "artistName": "Łaszewo",
+      "startDate": "2027-01-30",
+      "endDate": null,
+      "venue": "Hollywood Palladium",
+      "city": "Los Angeles",
+      "region": "CA",
+      "format": null,
+      "seriesName": null,
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-012",
+    "bucket": "tour_venue",
+    "mode": "warm",
+    "rawBlurb": "Vegas Residency",
+    "inputHints": {
+      "year": 2018,
+      "city": "Las Vegas"
+    },
+    "looExclude": {
+      "eventId": "evt-012",
+      "editionId": "ed-012"
+    },
+    "expected": {
+      "artistName": "VEGAS",
+      "startDate": "2018-04-28",
+      "endDate": null,
+      "venue": "Omnia Las Vegas",
+      "city": "Las Vegas",
+      "region": "NV",
+      "format": "club_night",
+      "seriesName": null,
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-013",
+    "bucket": "tour_venue",
+    "mode": "warm",
+    "rawBlurb": "Harbor House Rooftop",
+    "inputHints": {
+      "year": 2026,
+      "city": "Los Angeles"
+    },
+    "looExclude": {
+      "eventId": "evt-013",
+      "editionId": "ed-013"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2026-08-08",
+      "endDate": null,
+      "venue": "Harbor House Rooftop DTLA",
+      "city": "Los Angeles",
+      "region": "CA",
+      "format": "rooftop",
+      "seriesName": null,
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-014",
+    "bucket": "tour_venue",
+    "mode": "warm",
+    "rawBlurb": "LA Wildlife Relief",
+    "inputHints": {
+      "year": 2025,
+      "city": "Los Angeles"
+    },
+    "looExclude": {
+      "eventId": "evt-014",
+      "editionId": "ed-014"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2025-03-14",
+      "endDate": null,
+      "venue": "Academy LA",
+      "city": "Los Angeles",
+      "region": "CA",
+      "format": "club_night",
+      "seriesName": null,
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-015",
+    "bucket": "tour_venue",
+    "mode": "warm",
+    "rawBlurb": "k?d los angeles",
+    "inputHints": {
+      "year": 2026
+    },
+    "looExclude": {
+      "eventId": "evt-015"
+    },
+    "expected": {
+      "artistName": "K?D",
+      "startDate": "2026-03-20",
+      "endDate": null,
+      "venue": null,
+      "city": null,
+      "region": null,
+      "format": null,
+      "seriesName": null,
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-016",
+    "bucket": "tour_venue",
+    "mode": "warm",
+    "rawBlurb": "zedd and madeon b2b los angeles",
+    "inputHints": {
+      "year": 2024
+    },
+    "looExclude": {
+      "eventId": "evt-016"
+    },
+    "expected": {
+      "artistName": "Zedd",
+      "startDate": "2024-09-07",
+      "endDate": null,
+      "venue": "Avalon Hollywood",
+      "city": "Los Angeles",
+      "region": "CA",
+      "format": null,
+      "seriesName": null,
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-017",
+    "bucket": "afterparty_sibling",
+    "mode": "warm",
+    "rawBlurb": "After Party",
+    "inputHints": {
+      "year": 2024,
+      "city": "Los Angeles"
+    },
+    "looExclude": {
+      "eventId": "evt-017",
+      "editionId": "ed-015"
+    },
+    "expected": {
+      "artistName": "After",
+      "startDate": "2024-09-07",
+      "endDate": null,
+      "venue": "Avalon Hollywood",
+      "city": "Los Angeles",
+      "region": "CA",
+      "format": "afterparty",
+      "seriesName": "Zedd in the Park Los Angeles",
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-018",
+    "bucket": "afterparty_sibling",
+    "mode": "warm",
+    "rawBlurb": "Lost In Dreams 2024 After Party",
+    "inputHints": {
+      "year": 2024,
+      "city": "Los Angeles"
+    },
+    "looExclude": {
+      "eventId": "evt-018",
+      "editionId": "ed-016"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2024-07-13",
+      "endDate": null,
+      "venue": "Avalon Hollywood",
+      "city": "Los Angeles",
+      "region": "CA",
+      "format": "afterparty",
+      "seriesName": "Lost In Dreams Los Angeles",
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-019",
+    "bucket": "afterparty_sibling",
+    "mode": "warm",
+    "rawBlurb": "Seven Lions red rocks after party",
+    "inputHints": {
+      "year": 2024
+    },
+    "looExclude": {
+      "eventId": "evt-019",
+      "editionId": "ed-017"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2024-09-27",
+      "endDate": null,
+      "venue": "Gothic Theatre",
+      "city": "Englewood",
+      "region": null,
+      "format": null,
+      "seriesName": "Seven Lions red rocks after party",
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-020",
+    "bucket": "afterparty_sibling",
+    "mode": "warm",
+    "rawBlurb": "Grand Park Afterparty",
+    "inputHints": {
+      "year": 2025,
+      "city": "Los Angeles"
+    },
+    "looExclude": {
+      "eventId": "evt-020",
+      "editionId": "ed-018"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2025-09-27",
+      "endDate": null,
+      "venue": "Exchange LA",
+      "city": "Los Angeles",
+      "region": "CA",
+      "format": "afterparty",
+      "seriesName": null,
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-021",
+    "bucket": "afterparty_sibling",
+    "mode": "warm",
+    "rawBlurb": "Dreamstate SoCal Afterparty",
+    "inputHints": {
+      "year": 2023,
+      "city": "Long Beach"
+    },
+    "looExclude": {
+      "eventId": "evt-021"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": null,
+      "endDate": null,
+      "venue": "Aboard the Queen Mary",
+      "city": "Long Beach",
+      "region": "CA",
+      "format": null,
+      "seriesName": null,
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-022",
+    "bucket": "afterparty_sibling",
+    "mode": "warm",
+    "rawBlurb": "Dreamstate SoCal Preparty",
+    "inputHints": {
+      "year": 2023,
+      "city": "Los Angeles"
+    },
+    "looExclude": {
+      "eventId": "evt-022"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": null,
+      "endDate": null,
+      "venue": "Exchange LA",
+      "city": "Los Angeles",
+      "region": "CA",
+      "format": null,
+      "seriesName": null,
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-023",
+    "bucket": "afterparty_sibling",
+    "mode": "warm",
+    "rawBlurb": "STACKED Vancouver Afterparty",
+    "inputHints": {
+      "year": 2023,
+      "city": "Vancouver"
+    },
+    "looExclude": {
+      "eventId": "evt-023"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": null,
+      "endDate": null,
+      "venue": "Celebrities",
+      "city": "Vancouver",
+      "region": "BC",
+      "format": null,
+      "seriesName": null,
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-024",
+    "bucket": "afterparty_sibling",
+    "mode": "warm",
+    "rawBlurb": "EDC Pre Party",
+    "inputHints": {
+      "year": 2024,
+      "city": "Las Vegas"
+    },
+    "looExclude": {
+      "eventId": "evt-024"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": null,
+      "endDate": null,
+      "venue": "Omnia - Caesar’s Palace",
+      "city": "Las Vegas",
+      "region": "NV",
+      "format": null,
+      "seriesName": null,
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-025",
+    "bucket": "club_underground",
+    "mode": "warm",
+    "rawBlurb": "Jeff Mills",
+    "inputHints": {
+      "year": 2026,
+      "city": "Los Angeles"
+    },
+    "looExclude": {
+      "eventId": "evt-025",
+      "editionId": "ed-019"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2026-03-08",
+      "endDate": null,
+      "venue": "Warehouse (6AM)",
+      "city": "Los Angeles",
+      "region": "CA",
+      "format": null,
+      "seriesName": null,
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-026",
+    "bucket": "club_underground",
+    "mode": "warm",
+    "rawBlurb": "Max Styler",
+    "inputHints": {
+      "year": 2025,
+      "city": "Los Angeles"
+    },
+    "looExclude": {
+      "eventId": "evt-026",
+      "editionId": "ed-020"
+    },
+    "expected": {
+      "artistName": "Max Styler",
+      "startDate": "2025-06-26",
+      "endDate": null,
+      "venue": "Sound Nightclub",
+      "city": "Los Angeles",
+      "region": "CA",
+      "format": null,
+      "seriesName": null,
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-027",
+    "bucket": "club_underground",
+    "mode": "warm",
+    "rawBlurb": "Max Styler",
+    "inputHints": {
+      "year": 2026,
+      "city": "Los Angeles"
+    },
+    "looExclude": {
+      "eventId": "evt-027",
+      "editionId": "ed-021"
+    },
+    "expected": {
+      "artistName": "Max Styler",
+      "startDate": "2026-10-03",
+      "endDate": null,
+      "venue": "Shrine Expo Hall",
+      "city": "Los Angeles",
+      "region": "CA",
+      "format": "Indoor",
+      "seriesName": null,
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-028",
+    "bucket": "club_underground",
+    "mode": "warm",
+    "rawBlurb": "Victory Live",
+    "inputHints": {
+      "year": 2026,
+      "city": "Los Angeles"
+    },
+    "looExclude": {
+      "eventId": "evt-028",
+      "editionId": "ed-022"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2026-10-24",
+      "endDate": null,
+      "venue": "Shrine Expo Hall",
+      "city": "Los Angeles",
+      "region": "CA",
+      "format": null,
+      "seriesName": "MADEON: Victory Live",
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-029",
+    "bucket": "club_underground",
+    "mode": "warm",
+    "rawBlurb": "Nature Is Healing Tour",
+    "inputHints": {
+      "year": 2025,
+      "city": "Los Angeles"
+    },
+    "looExclude": {
+      "eventId": "evt-029",
+      "editionId": "ed-023"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2025-10-04",
+      "endDate": null,
+      "venue": "Shrine Expo Hall",
+      "city": "Los Angeles",
+      "region": "CA",
+      "format": null,
+      "seriesName": "horsegiirL: Nature Is Healing Tour",
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-030",
+    "bucket": "club_underground",
+    "mode": "warm",
+    "rawBlurb": "White Party Bangkok",
+    "inputHints": {
+      "year": 2024,
+      "city": "Bangkok"
+    },
+    "looExclude": {
+      "eventId": "evt-030",
+      "editionId": "ed-024"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2024-12-27",
+      "endDate": "2025-01-01",
+      "venue": "Paragon Hall",
+      "city": "Bangkok",
+      "region": null,
+      "format": null,
+      "seriesName": "White Party Bangkok",
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-031",
+    "bucket": "club_underground",
+    "mode": "warm",
+    "rawBlurb": "coachella",
+    "inputHints": {
+      "year": 2026,
+      "city": "Indio"
+    },
+    "looExclude": {
+      "eventId": "evt-031",
+      "editionId": "ed-025"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2026-04-17",
+      "endDate": "2026-04-19",
+      "venue": "Empire Polo Club",
+      "city": "Indio",
+      "region": "CA",
+      "format": "festival",
+      "seriesName": "Coachella",
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-032",
+    "bucket": "club_underground",
+    "mode": "warm",
+    "rawBlurb": "Anemoia Live Tour",
+    "inputHints": {
+      "year": 2025,
+      "city": "Los Angeles"
+    },
+    "looExclude": {
+      "eventId": "evt-032",
+      "editionId": "ed-026"
+    },
+    "expected": {
+      "artistName": null,
+      "startDate": "2025-10-10",
+      "endDate": null,
+      "venue": "Shrine Expo Hall",
+      "city": "Los Angeles",
+      "region": "CA",
+      "format": null,
+      "seriesName": "SG Lewis: Anemoia Live Tour",
+      "allowAutoApply": true
+    }
+  },
+  {
+    "id": "case-033",
+    "bucket": "ambiguous_negative",
+    "mode": "warm",
+    "rawBlurb": "Seven Lions 2024",
+    "inputHints": {
+      "year": 2024
+    },
+    "expected": {
+      "artistName": "Seven Lions",
+      "allowAutoApply": false
+    }
+  },
+  {
+    "id": "case-034",
+    "bucket": "ambiguous_negative",
+    "mode": "warm",
+    "rawBlurb": "Porter Robinson Los Angeles 2024",
+    "inputHints": {
+      "year": 2024,
+      "city": "Los Angeles"
+    },
+    "expected": {
+      "artistName": "Porter Robinson",
+      "city": "Los Angeles",
+      "allowAutoApply": false
+    }
+  },
+  {
+    "id": "case-035",
+    "bucket": "ambiguous_negative",
+    "mode": "warm",
+    "rawBlurb": "Zedd Las Vegas 2024",
+    "inputHints": {
+      "year": 2024,
+      "city": "Las Vegas"
+    },
+    "expected": {
+      "artistName": "Zedd",
+      "city": "Las Vegas",
+      "allowAutoApply": false
+    }
+  },
+  {
+    "id": "case-036",
+    "bucket": "ambiguous_negative",
+    "mode": "warm",
+    "rawBlurb": "Illenium Red Rocks 2023",
+    "inputHints": {
+      "year": 2023
+    },
+    "expected": {
+      "artistName": "Illenium",
+      "allowAutoApply": false
+    }
+  },
+  {
+    "id": "case-037",
+    "bucket": "ambiguous_negative",
+    "mode": "warm",
+    "rawBlurb": "Warehouse party downtown",
+    "inputHints": {
+      "year": 2024
+    },
+    "expected": {
+      "allowAutoApply": false
+    }
+  },
+  {
+    "id": "case-038",
+    "bucket": "ambiguous_negative",
+    "mode": "warm",
+    "rawBlurb": "Secret DJ set afterparty 2024",
+    "inputHints": {
+      "year": 2024
+    },
+    "expected": {
+      "allowAutoApply": false
+    }
+  }
+]
