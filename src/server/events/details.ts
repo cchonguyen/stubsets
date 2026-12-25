@@ -37,6 +37,7 @@ export interface DetailsLookupDiagnostics {
     artistMatched: boolean;
     artistLookupsUsed: number;
     venueMatched: boolean;
+    venueIdsChecked?: number;
     isAfterparty: boolean;
     anchorSource: 'user_event' | 'edition' | 'none';
     hasAnchorWindow: boolean;
@@ -1018,7 +1019,7 @@ export async function researchEvent(
   const year = event.year ?? (event.startDate ? Number(event.startDate.slice(0, 4)) : undefined);
   const mode: DetailsLookupDiagnostics['mode'] = reader ? 'deep' : 'structured';
   const usedSearchAs = Boolean(opts?.searchQuery?.trim());
-  let blurb: DecomposedBlurb = { isAfterparty: false, artistLookupsUsed: 0, anchorSource: 'none' };
+  let blurb: DecomposedBlurb = { isAfterparty: false, venueIds: [], artistLookupsUsed: 0, anchorSource: 'none' };
   const stats = createQueryStats();
   let fallbackTriggered = false;
   let fallbackSkipReason: DetailsLookupDiagnostics['structured']['fallbackSkipReason'] = 'not_needed';
@@ -1038,6 +1039,7 @@ export async function researchEvent(
         artistMatched: Boolean(blurb.artistKey || blurb.artistName),
         artistLookupsUsed: blurb.artistLookupsUsed,
         venueMatched: Boolean(blurb.venueId || blurb.venueHint),
+        ...(blurb.venueIds.length > 0 ? { venueIdsChecked: blurb.venueIds.length } : {}),
         isAfterparty: blurb.isAfterparty,
         anchorSource: blurb.anchorSource,
         hasAnchorWindow: Boolean(blurb.dateWindow),
@@ -1236,6 +1238,21 @@ export async function researchEvent(
     const hitsExist = autoEligible.some((c) => covers(c, event.startDate!));
     if (hitsExist && crowdedMetro(autoEligible, q.city).length) {
       notes.push('guardrail: the same act has more than one show in your area in this window; pick one.');
+    }
+  } else if (reader) {
+    // Single-pass convergence for undated events during manual Deep search:
+    // if full-page extraction corroborated an unambiguous date + venue (>= 2 sources, not chooseOnly),
+    // apply empty fields in Run 1 instead of requiring a second Deep search press.
+    const autoEligible = merged.filter((c) => !c.chooseOnly);
+    if (
+      autoEligible.length === 1 &&
+      autoEligible[0].startDate &&
+      autoEligible[0].venue &&
+      autoEligible[0].sources.length >= 2 &&
+      autoEligible[0].sources.some((s) => s.readBy === 'gemini')
+    ) {
+      const converged = autoEligible[0];
+      return done({ status: 'matched', candidates: [converged], notes }, applyCandidate(event, converged, false));
     }
   }
   const shown = merged.slice(0, MAX_CANDIDATES);

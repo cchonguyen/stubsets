@@ -9,6 +9,9 @@ export interface BlurbStore {
   findVenuesByAliases?(
     aliasesNormalized: string[],
   ): Promise<Map<string, { id: string; name: string; city?: string; region?: string }>>;
+  listVenuesByAliases?(
+    aliasesNormalized: string[],
+  ): Promise<Map<string, Array<{ id: string; name: string; city?: string; region?: string }>>>;
   listEventSummaries?(): Promise<
     Array<
       Pick<LoggedEvent, 'id' | 'name' | 'year' | 'startDate' | 'endDate' | 'venue' | 'city' | 'region'> & {
@@ -30,6 +33,7 @@ export interface DecomposedBlurb {
   artistName?: string;
   venueHint?: string;
   venueId?: string;
+  venueIds: string[];
   venueCity?: string;
   venueRegion?: string;
   year?: number;
@@ -109,6 +113,7 @@ export async function decomposeBlurb(
 
   const out: DecomposedBlurb = {
     isAfterparty,
+    venueIds: [],
     artistLookupsUsed: 0,
     anchorSource: 'none',
     ...(qualifier ? { qualifier } : {}),
@@ -146,21 +151,38 @@ export async function decomposeBlurb(
   }
 
   // 2. Single batched venue-alias lookup on remaining tokens (or all tokens if no artist matched).
+  // Prefers listVenuesByAliases so duplicate canonical_venues rows all fan out into anchor inference.
   const remaining = tokens.slice(consumed);
   let matchedVenueAlias: string | undefined;
-  if (typeof store.findVenuesByAliases === 'function') {
-    const phrases = candidateVenuePhrases(remaining.length ? remaining : tokens);
-    if (phrases.length) {
-      const hits = await store.findVenuesByAliases(phrases);
+  const phrases = candidateVenuePhrases(remaining.length ? remaining : tokens);
+  if (phrases.length) {
+    let groupedHits: Map<string, Array<{ id: string; name: string; city?: string; region?: string }>> | undefined;
+    if (typeof store.listVenuesByAliases === 'function') {
+      groupedHits = await store.listVenuesByAliases(phrases);
+    } else if (typeof store.findVenuesByAliases === 'function') {
+      const single = await store.findVenuesByAliases(phrases);
+      groupedHits = new Map([...single.entries()].map(([k, v]) => [k, [v]]));
+    }
+    if (groupedHits && groupedHits.size > 0) {
       // Pick longest matched alias for specificity (e.g. "red rocks" over "rocks").
-      const bestAlias = [...hits.keys()].sort((a, b) => b.length - a.length)[0];
-      if (bestAlias) {
-        const v = hits.get(bestAlias)!;
+      const bestAlias = [...groupedHits.keys()].sort((a, b) => b.length - a.length)[0];
+      const byId = new Map<string, { id: string; name: string; city?: string; region?: string }>();
+      for (const [alias, list] of groupedHits.entries()) {
+        if (alias === bestAlias || alias.includes(bestAlias) || bestAlias.includes(alias)) {
+          for (const v of list) {
+            if (!byId.has(v.id)) byId.set(v.id, v);
+          }
+        }
+      }
+      const matched = [...byId.values()];
+      if (matched.length > 0) {
         matchedVenueAlias = bestAlias;
-        out.venueHint = v.name;
-        out.venueId = v.id;
-        if (v.city) out.venueCity = v.city;
-        if (v.region) out.venueRegion = v.region;
+        out.venueIds = matched.map((v) => v.id);
+        const primary = matched.find((v) => v.city && v.region) ?? matched.find((v) => v.city) ?? matched[0];
+        out.venueHint = primary.name;
+        out.venueId = primary.id;
+        if (primary.city) out.venueCity = primary.city;
+        if (primary.region) out.venueRegion = primary.region;
       }
     }
   }
@@ -219,10 +241,10 @@ export async function decomposeBlurb(
       return out;
     }
 
-    // Fallback to shared event_editions by venueId or artistKey (slim projection methods only).
+    // Fallback to shared event_editions by ALL matched venueIds or artistKey (1 batched slim call).
     let editions: Array<{ id: string; name: string; year: number; startDate?: string; venue?: string }> = [];
-    if (out.venueId && typeof store.listEditionsByVenueIds === 'function') {
-      editions = await store.listEditionsByVenueIds([out.venueId]);
+    if (out.venueIds.length > 0 && typeof store.listEditionsByVenueIds === 'function') {
+      editions = await store.listEditionsByVenueIds(out.venueIds);
     } else if (out.artistKey && typeof store.listEditionsByArtistKey === 'function') {
       editions = await store.listEditionsByArtistKey(out.artistKey);
     }

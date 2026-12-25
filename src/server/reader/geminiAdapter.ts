@@ -3,7 +3,7 @@ import type { ExtractedDetails, ExtractedName, GeminiGenerateResult, GeminiGener
 import { QuotaExhaustedError, parseRateLimitError } from '../lineup/quota';
 import type { ReaderClient, ReaderResult, ReaderUsage, ThinkingLevel } from './types';
 
-const DETAIL_FIELDS = ['dateQuote', 'venue', 'city', 'country', 'placeQuote'] as const;
+const DETAIL_FIELDS = ['dateQuote', 'venue', 'city', 'region', 'country', 'placeQuote'] as const;
 const EMPTY_BALANCE_WAIT_MS = 6 * 60 * 60 * 1000;
 const INFERRED_KEYS = ['field', 'value', 'quote', 'reason'] as const;
 

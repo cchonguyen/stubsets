@@ -8,7 +8,7 @@ import { decomposeBlurb, type BlurbStore } from '../src/server/events/blurb.ts';
 import { parsePastedEventText } from '../src/server/events/pasteEventText.ts';
 import { matchesEventRelevance } from '../src/server/lineup/search.ts';
 import { braveFinder, mergeCandidates, researchEvent, type DetailFinder } from '../src/server/events/details.ts';
-import { geminiReader, namesEvent } from '../src/server/events/detailsGemini.ts';
+import { checkedCandidate, geminiReader, namesEvent } from '../src/server/events/detailsGemini.ts';
 import { eventsRouter } from '../src/server/events/routes.ts';
 import { newEvent } from '../src/server/events/service.ts';
 import { readReaderConfig } from '../src/server/reader/config.ts';
@@ -412,4 +412,155 @@ test('POST /details/paste emits one details_paste JSON log without raw pasted te
   } finally {
     console.log = origLog;
   }
+});
+
+test('Phase 1.5: checkedCandidate extracts region from Gemini or deterministic US/CA quote fallback without coercing international cities', () => {
+  const q = { name: 'Seven Lions red rocks after party', year: 2024 };
+  const shazamPage = 'Seven Lions · Sep 27, 2024 · Gothic Theatre\n3263 S Broadway, 80113, Englewood, CO, United States';
+  const fallback = checkedCandidate(q, 'https://www.shazam.com/e/1', shazamPage, {
+    dateQuote: 'Sep 27, 2024',
+    venue: 'Gothic Theatre',
+    city: 'Englewood',
+    region: null,
+    country: 'United States',
+    placeQuote: 'Gothic Theatre\n3263 S Broadway, 80113, Englewood, CO, United States',
+  });
+  assert.ok(fallback);
+  assert.equal(fallback!.city, 'Englewood');
+  assert.equal(fallback!.region, 'CO');
+  assert.equal(fallback!.country, 'United States');
+  assert.ok(fallback!.sources[0].fields.includes('region'));
+
+  const explicit = checkedCandidate(q, 'https://www.shazam.com/e/1', shazamPage, {
+    dateQuote: 'Sep 27, 2024',
+    venue: 'Gothic Theatre',
+    city: 'Englewood',
+    region: 'CO',
+    country: 'United States',
+    placeQuote: 'Gothic Theatre\n3263 S Broadway, 80113, Englewood, CO, United States',
+  });
+  assert.equal(explicit?.region, 'CO');
+
+  const intlPage = 'Seven Lions · Sep 27, 2024 · O2 Academy Brixton, London, United Kingdom';
+  const intl = checkedCandidate(q, 'https://ra.co/e/1', intlPage, {
+    dateQuote: 'Sep 27, 2024',
+    venue: 'O2 Academy Brixton',
+    city: 'London',
+    region: null,
+    country: 'United Kingdom',
+    placeQuote: 'O2 Academy Brixton, London, United Kingdom',
+  });
+  assert.ok(intl);
+  assert.equal(intl!.city, 'London');
+  assert.equal(intl!.region, undefined);
+  assert.equal(intl!.country, 'United Kingdom');
+});
+
+test('Phase 1.5: duplicate Red Rocks canonical_venues fan out all venue_ids into listEditionsByVenueIds without copying anchor venue', async () => {
+  const checkedVenueIds: string[][] = [];
+  const store: BlurbStore = {
+    async resolveArtistKey(norm: string) {
+      return norm === 'seven lions' ? 'seven lions' : null;
+    },
+    async getArtist(key: string) {
+      return key === 'seven lions' ? { key, name: 'Seven Lions' } : null;
+    },
+    async listVenuesByAliases(aliases: string[]) {
+      const m = new Map<string, Array<{ id: string; name: string; city?: string; region?: string }>>();
+      if (aliases.includes('red rocks')) {
+        m.set('red rocks', [
+          { id: 'venue:red-rocks|morrison-co||', name: 'Red Rocks', city: 'Morrison', region: 'CO' },
+          { id: 'venue:red-rocks-amphitheatre|||', name: 'Red Rocks Amphitheatre' },
+          { id: 'venue:red-rocks-amphitheatre|morrison||us', name: 'Red Rocks Amphitheatre', city: 'Morrison', region: 'CO' },
+        ]);
+      }
+      return m;
+    },
+    async listEventSummaries() {
+      return [];
+    },
+    async listEditionsByVenueIds(venueIds: string[]) {
+      checkedVenueIds.push(venueIds);
+      return [
+        {
+          id: 'ed-rr-2024',
+          name: 'Seven Lions at Red Rocks',
+          year: 2024,
+          startDate: '2024-09-27',
+          venue: 'Red Rocks Amphitheatre',
+          venueId: 'venue:red-rocks-amphitheatre|morrison||us',
+        },
+      ];
+    },
+  };
+
+  const d = await decomposeBlurb({ name: 'Seven Lions red rocks after party', year: 2024 }, store);
+  assert.equal(checkedVenueIds.length, 1);
+  assert.equal(checkedVenueIds[0].length, 3);
+  assert.deepEqual(d.venueIds, checkedVenueIds[0]);
+  assert.equal(d.anchorSource, 'edition');
+  assert.equal(d.anchorEditionId, 'ed-rr-2024');
+  assert.equal(d.anchorDate, '2024-09-27');
+  assert.equal(d.anchorCity, 'Morrison');
+  assert.equal(d.anchorRegion, 'CO');
+
+  // Verify researchEvent surfaces venueIdsChecked and never copies Red Rocks onto the query.
+  let diag: any;
+  const noopFinder: DetailFinder = { id: 'ticketmaster', enabled: () => true, async find() { return []; } };
+  const ev = newEvent('Seven Lions red rocks after party 2024', NOW);
+  await researchEvent(ev, [noopFinder], fakeFetcher({}).fetcher, NOW, undefined, undefined, {
+    store,
+    onDiagnostics: (x) => { diag = x; },
+  });
+  assert.equal(diag.blurb.venueIdsChecked, 3);
+  assert.equal(ev.venue, undefined);
+});
+
+test('Phase 1.5: undated afterparty converges date, venue, city, and region in a single Deep search run', async () => {
+  const braveDateFinder: DetailFinder = {
+    id: 'discovered',
+    enabled: () => true,
+    withoutYear: true,
+    async find() {
+      return [
+        {
+          id: 'c-brave-date',
+          startDate: '2024-09-27',
+          sources: [{ sourceType: 'discovered', sourceUrl: 'https://www.redrocksonline.com/events/seven-lions-511941/', fields: ['startDate'], quote: 'September 27th, 2024' }],
+        },
+      ];
+    },
+  };
+  const shazamReader = {
+    async read() {
+      return [
+        {
+          id: 'c-shazam',
+          startDate: '2024-09-27',
+          venue: 'Gothic Theatre',
+          city: 'Englewood',
+          region: 'CO',
+          country: 'United States',
+          sources: [
+            {
+              sourceType: 'discovered' as const,
+              sourceUrl: 'https://www.shazam.com/en-us/event/6d5e6be8-9637-4a9e-9481-87cd45eba908',
+              fields: ['startDate', 'venue', 'city', 'region', 'country'] as const,
+              quote: 'Sep 27, 2024 … Gothic Theatre\n3263 S Broadway, 80113, Englewood, CO, United States',
+              readBy: 'gemini' as const,
+            },
+          ],
+        },
+      ];
+    },
+  };
+  const ev = newEvent('Seven Lions red rocks after party 2024', NOW);
+  assert.equal(ev.startDate, undefined);
+  const res = await researchEvent(ev, [braveDateFinder], fakeFetcher({}).fetcher, NOW, shazamReader as any);
+  assert.equal(res.details.status, 'matched');
+  assert.equal(res.startDate, '2024-09-27');
+  assert.equal(res.venue, 'Gothic Theatre');
+  assert.equal(res.city, 'Englewood');
+  assert.equal(res.region, 'CO');
+  assert.equal(res.country, 'United States');
 });
