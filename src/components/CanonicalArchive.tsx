@@ -3718,6 +3718,15 @@ const ActRecord: React.FC<{ act: EditionPerformance; partners: string[] }> = ({ 
     <p className="text-xs text-text-muted">
       Set: {act.set ?? 'Not known'} · Day: {act.days.join(', ') || 'Not known'} · Stage: {act.stages.join(', ') || 'Not known'}
     </p>
+    {act.schedule && act.schedule.length > 0 && !act.sources.some((s) => s.sets && s.sets.length > 0) && (
+      <div className="space-y-0.5 border-l-2 border-line pl-2.5 text-xs">
+        {act.schedule.map((t, j) => (
+          <p key={j} className="font-mono tabular-nums text-text-muted">
+            Set time: {[t.day, t.stage, t.start && t.end ? `${t.start} to ${t.end}` : t.start ?? t.end].filter(Boolean).join(' · ') || 'Not known'}
+          </p>
+        ))}
+      </div>
+    )}
     {act.sources.length === 0 && <p className="text-xs text-bad">No source stored for this act.</p>}
     {act.sources.map((s, i) => {
       const curated = s.extractor === 'admin_curation';

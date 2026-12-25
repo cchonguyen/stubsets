@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mergeGuests } from '../lineup/guests';
-import type { ArtistIdentity, ArtistPortrait, Edition, EditionArtistRef, EditionHeader, EditionPerformance, EditionWeekend, SeriesKind, SeriesRecord } from '../lineup/types';
+import type { ArtistIdentity, ArtistPortrait, Edition, EditionArtistRef, EditionHeader, EditionPerformance, EditionWeekend, SeriesKind, SeriesRecord, SetTime } from '../lineup/types';
 import { runReserved } from '../lineup/budget';
 import { normalizeName } from '../lineup/text';
 import type { CanonicalUndoResult, LineupStore } from '../lineup/store/types';
@@ -69,8 +69,8 @@ export function summarizeEdition(e: EditionHeader & { performances?: EditionPerf
     weekends: e.weekends ?? [],
     status: e.status,
     performanceCount: performances.length,
-    // Set times exist only where a source timed them (AGENTS.md): a set is timed when it has days or stages.
-    hasSetTimes: performances.some((p) => p.days.length > 0 || p.stages.length > 0),
+    // Set times exist only where a source timed them (AGENTS.md): a set is timed when it has schedule entries, days or stages.
+    hasSetTimes: performances.some((p) => (p.schedule?.length ?? 0) > 0 || p.days.length > 0 || p.stages.length > 0),
   };
 }
 
@@ -417,6 +417,8 @@ export interface SqlPerformanceImage {
   // Migration 0085. Always an array: canonical_json_perf reads a missing value as [].
   guests: unknown[];
   verification?: EditionPerformance['verification'];
+  // Migration 0094. Always an array: canonical_json_perf reads a missing value as [].
+  schedule: SetTime[];
 }
 
 export interface SqlEntityImage {
@@ -567,6 +569,7 @@ const performanceImage = (r: PlanRow): SqlPerformanceImage => ({
   set: r.set ?? null,
   guests: r.guests ?? [],
   verification: r.verification ?? 'verified',
+  schedule: r.schedule ?? [],
 });
 
 // Other acts' rows that list one of these artists as a surprise guest, minus rows the plan already holds.

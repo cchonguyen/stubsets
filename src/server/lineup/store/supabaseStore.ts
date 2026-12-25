@@ -27,6 +27,7 @@ import {
 } from '../types';
 import { LoggedEvent, type SeenAct } from '../../events/types';
 import { diffEvent, type ActivityDraft, type ActivityEntry } from '../../events/activityLog';
+import { normalizeSchedule, scheduleFromSources } from '../../events/sets';
 import { isCiphertext } from '../../auth/vault';
 import { splitEventCity } from '../../events/regions';
 import { LineupFacts, lineupFacts } from '../../events/scale';
@@ -961,17 +962,21 @@ export class SupabaseLineupStore implements LineupStore {
       verification: (p.verification as EditionPerformance['verification']) ?? 'verified',
       confidence: Number(p.confidence),
       sources: p.sources ?? [],
+      ...(Array.isArray(p.schedule) && p.schedule.length ? { schedule: p.schedule } : {}),
       ...(Array.isArray(p.guests) && p.guests.length ? { guests: p.guests } : {}),
     };
   }
 
   private performanceRow(editionId: string, p: EditionPerformance) {
+    const schedule = p.schedule?.length ? normalizeSchedule(p.schedule) : scheduleFromSources(p.sources ?? []);
+    const days = [...new Set([...(p.days ?? []), ...schedule.map((s) => s.day).filter((d): d is string => Boolean(d))])].sort();
+    const stages = [...new Set([...(p.stages ?? []), ...schedule.map((s) => s.stage).filter((s): s is string => Boolean(s))])];
     const row: Record<string, any> = {
       edition_id: editionId,
       artist_key: p.artistKey,
       name: p.name,
-      days: p.days,
-      stages: p.stages,
+      days,
+      stages,
       status: p.status,
       billing: p.billing ?? null,
       verification: p.verification ?? 'verified',
@@ -982,6 +987,7 @@ export class SupabaseLineupStore implements LineupStore {
     if (p.alias) row.alias = p.alias;
     if (p.set) row.set = p.set;
     if (p.b2b?.length) row.b2b = p.b2b;
+    if (schedule.length) row.schedule = schedule;
     if (p.guests?.length) row.guests = p.guests;
     return row;
   }
@@ -1205,12 +1211,18 @@ export class SupabaseLineupStore implements LineupStore {
     await this.ensureArtists(e.performances.map((p) => ({ key: p.artistKey, name: p.name })));
     this.check(await this.db.from('performances').delete().eq('edition_id', e.id), 'upsertEdition clear');
     if (e.performances.length > 0) {
-      this.check(
-        await this.db.from('performances').insert(
-          e.performances.map((p) => this.performanceRow(e.id, p)),
-        ),
-        'upsertEdition performances',
-      );
+      const perfRows = e.performances.map((p) => this.performanceRow(e.id, p));
+      let ins = await this.db.from('performances').insert(perfRows);
+      // Deploy-window fallback before migration 0094 adds performances.schedule.
+      if (
+        ins.error &&
+        (ins.error.code === '42703' || ins.error.code === 'PGRST204') &&
+        /schedule/i.test(ins.error.message ?? '')
+      ) {
+        const legacyRows = perfRows.map(({ schedule: _schedule, ...rest }) => rest);
+        ins = await this.db.from('performances').insert(legacyRows);
+      }
+      this.check(ins, 'upsertEdition performances');
     }
   }
 
