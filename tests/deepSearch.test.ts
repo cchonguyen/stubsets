@@ -221,3 +221,28 @@ test('one deep search message stays inside the Worker subrequest budget', async 
   // The worker adds refusals load and save and one trace row: 3 more.
   assert.ok(run.used + 3 <= 45, `used ${run.used} of 45`);
 });
+
+test('deep search matches pages using compound spellings like afterparty', async () => {
+  const calls = { n: 0 };
+  const afterpartyAnswer = {
+    dateQuote: 'September 27, 2024',
+    venue: 'Gothic Theatre',
+    city: 'Englewood, CO',
+    placeQuote: 'Gothic Theatre, Englewood, CO',
+  };
+  const { store, reader } = await setup(fakeModel(calls, () => afterpartyAnswer));
+  const pageUrl = 'https://gothic.example/seven-lions-afterparty';
+  const { fetcher } = fakeFetcher({
+    'https://api.search.brave.com/': braveReply([pageUrl]),
+    [pageUrl]: {
+      body: '<html><body><h1>Seven Lions - Official Higher Love Red Rocks Afterparty</h1><p>September 27, 2024 · Gothic Theatre, Englewood, CO</p></body></html>',
+    },
+  });
+  const ev = researched('seven lions red rocks after party 2024', { venue: 'Gothic Theatre' });
+  const mem = memory(ev);
+  const out = await runDeepSearch({ store: mem, settings: store, reader, fetcher, braveKey: 'k', now: NOW }, ev.id);
+  assert.equal(out, 'found');
+  assert.equal(calls.n, 1);
+  assert.equal(mem.get().details.status, 'choose');
+  assert.equal(mem.get().details.candidates[0].startDate, '2024-09-27');
+});

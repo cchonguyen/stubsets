@@ -3,9 +3,9 @@ import type { EditionWeekend, Fetcher } from '../lineup/types';
 import { QuotaExhaustedError } from '../lineup/quota';
 import type { GuardedReader } from '../reader/guardedReader';
 import { domainOf, htmlToText, isVerbatim, normalizeName } from '../lineup/text';
-import { eventWords } from '../lineup/search';
+import { braveWebSearch, eventWords, matchesEventWords } from '../lineup/search';
 import { findDates } from './parse';
-import { applyCandidate, braveFinder, braveResults, DetailQuery, DetailReader, mergeCandidates, searchWindow } from './details';
+import { applyCandidate, braveFinder, DetailQuery, DetailReader, mergeCandidates, searchWindow, webQuery } from './details';
 import { DetailCandidate, EventField, LoggedEvent } from './types';
 
 // "Deep search with AI": stage 1 research that you asked to spend Gemini
@@ -18,13 +18,13 @@ import { DetailCandidate, EventField, LoggedEvent } from './types';
 // Out of quota, it stops and says so; what other sources found still shows.
 
 export const MAX_GEMINI_PAGES = 3;
+export const MAX_GEMINI_FETCHES = 6;
 
 const isAxs = (url: string) => /(^|\.)axs\.com$/.test(domainOf(url));
 
 export function namesEvent(text: string, q: DetailQuery): boolean {
   const page = ` ${normalizeName(text)} `;
-  const words = eventWords(q.name);
-  return words.length > 0 && words.every((w) => page.includes(` ${w} `)) && (!q.year || page.includes(String(q.year)));
+  return matchesEventWords(page, eventWords(q.name)) && (!q.year || page.includes(String(q.year)));
 }
 
 // Calls go through the guarded reader (feature details_extract, one job per
@@ -42,20 +42,40 @@ export function geminiReader(
       let pages = urls;
       if (braveFinder.enabled()) {
         try {
-          pages = [...new Set([...urls, ...(await braveResults(q, fetcher, 'stage1_gemini')).map((r) => r.url)])];
+          const reply = await braveWebSearch(fetcher, webQuery(q), process.env.BRAVE_SEARCH_API_KEY!, 'stage1_gemini');
+          if (reply.limited) {
+            notes.push('gemini: web search failed: Brave Search limit reached; look again later.');
+          } else {
+            const nameWords = eventWords(q.name);
+            const matched: string[] = [];
+            const other: string[] = [];
+            for (const r of reply.results) {
+              if (!r.url) continue;
+              const norm = ` ${normalizeName(`${r.title ?? ''}. ${r.description ?? ''}`)} `;
+              if (matchesEventWords(norm, nameWords)) matched.push(r.url);
+              else other.push(r.url);
+            }
+            pages = [...new Set([...urls, ...matched, ...other])];
+          }
         } catch (err) {
           notes.push(`gemini: web search failed: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
       pages = pages.filter((u) => !isAxs(u)); // AXS is never scraped
       if (!pages.length) {
-        notes.push('gemini: no web page to read (web search finds the pages; is BRAVE_SEARCH_API_KEY set?).');
+        notes.push(
+          braveFinder.enabled()
+            ? 'gemini: no web page to read (web search returned no pages for this event).'
+            : 'gemini: no web page to read (web search is not configured; set BRAVE_SEARCH_API_KEY).',
+        );
         return [];
       }
       const out: DetailCandidate[] = [];
       let read = 0;
+      let fetched = 0;
       for (const url of pages) {
-        if (read >= MAX_GEMINI_PAGES) break;
+        if (read >= MAX_GEMINI_PAGES || fetched >= MAX_GEMINI_FETCHES) break;
+        fetched += 1;
         let text: string;
         try {
           const res = await fetcher.get(url, { headers: { Accept: 'text/html' }, timeoutMs: 15000 });

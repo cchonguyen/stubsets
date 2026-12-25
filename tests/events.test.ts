@@ -385,6 +385,41 @@ test('Brave results confirm a date only when they name the event and write the d
   }
 });
 
+test('webQuery unquotes 4+ word names and braveFinder matches adjacent compound words', async () => {
+  process.env.BRAVE_SEARCH_API_KEY = 'k';
+  try {
+    const { fetcher, calls } = fakeFetcher({
+      'https://api.search.brave.com/': {
+        body: {
+          web: {
+            results: [
+              {
+                url: 'https://gothic.example/seven-lions',
+                title: 'Seven Lions - Official Higher Love Red Rocks Afterparty',
+                description: 'Friday, September 27, 2024 at Gothic Theatre, Englewood, CO.',
+              },
+              {
+                url: 'https://unrelated.example/other',
+                title: 'Seven Lions Red Rocks Main Show',
+                description: 'September 27, 2024',
+              },
+            ],
+          },
+        },
+      },
+    });
+    const q = { name: 'seven lions red rocks after party', year: 2024 };
+    assert.equal(webQuery(q), 'seven lions red rocks after party 2024');
+    assert.equal(webQuery({ name: 'Porter Robinson Tour', year: 2024 }), '"Porter Robinson Tour" 2024');
+    const found = await braveFinder.find(q, fetcher);
+    assert.deepEqual(found.map((c) => c.sources[0].sourceUrl), ['https://gothic.example/seven-lions']);
+    assert.equal(found[0].startDate, '2024-09-27');
+    assert.ok(!calls[0].includes('q=%22'), '4+ word query should not wrap name in quotes');
+  } finally {
+    delete process.env.BRAVE_SEARCH_API_KEY;
+  }
+});
+
 test('a date backed by more sources wins when several cover yours; a tie asks you', async () => {
   const ev = newEvent('Fest May 17 2025', NOW);
   const twoAgree = await researchEvent(
