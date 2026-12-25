@@ -2,16 +2,20 @@
 // Pure: the caller passes the inputs. Each guess names its inputs and reason; with no clue the answer
 // is null and Format stays empty. Never used over an owner's or a typed Format (the writer checks).
 
+import { isFormatKey } from '../../shared/formats';
+
 export interface FormatGuessInput {
   name: string; // the edition or event name
-  festival?: boolean; // eventScale() said festival
+  festival?: boolean; // eventScale() said festival, or matched series.kind === 'festival'
   festivalReason?: string; // its reason, e.g. "Festival series" or "3 days"
+  isAfterparty?: boolean; // prevents an afterparty/preparty derivative from inheriting festival scale/series
   venueLabels?: string[]; // names of the labels on the venue (owner's Manage labels)
+  venueDefaultFormat?: string | null; // canonical_venues.default_format when unambiguous across fan-out rows
 }
 
 export interface FormatGuess {
   format: string; // a key from src/shared/formats.ts
-  by: 'name' | 'scale' | 'venue-label';
+  by: 'name' | 'scale' | 'venue-label' | 'venue';
   reason: string;
   inputs: string[];
 }
@@ -58,7 +62,7 @@ export function guessFormat(input: FormatGuessInput): FormatGuess | null {
     const m = re.exec(name);
     if (m) return { format, by: 'name', reason: `The name says "${m[0]}"`, inputs: [`name: ${name}`] };
   }
-  if (input.festival) {
+  if (input.festival && !input.isAfterparty) {
     const why = input.festivalReason?.trim();
     return { format: 'festival', by: 'scale', reason: why ? `Festival: ${why}` : 'Festival', inputs: ['scale'] };
   }
@@ -67,6 +71,10 @@ export function guessFormat(input: FormatGuessInput): FormatGuess | null {
   if (hits.length === 1) {
     const label = labels.find((l) => VENUE_LABELS[l.toLowerCase()] === hits[0])!;
     return { format: hits[0], by: 'venue-label', reason: `The venue is labelled ${label}`, inputs: [`venue label: ${label}`] };
+  }
+  const venueDefault = input.venueDefaultFormat?.trim();
+  if (venueDefault && isFormatKey(venueDefault)) {
+    return { format: venueDefault, by: 'venue', reason: 'Venue default format', inputs: ['venue default_format'] };
   }
   return null; // no clue, or venue labels that disagree
 }

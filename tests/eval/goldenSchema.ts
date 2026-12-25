@@ -1,4 +1,5 @@
-import { normalizeName } from '../../src/server/lineup/text.ts';
+import { normalizeName, seriesSlugFor } from '../../src/server/lineup/text.ts';
+import { cleanSeriesName } from '../../src/server/lineup/seriesResolve.ts';
 import type { BlurbStore } from '../../src/server/events/blurb.ts';
 
 export const ALL_BUCKETS = [
@@ -97,6 +98,7 @@ export interface SnapshotSeries {
   slug: string;
   name: string;
   kind?: string;
+  aliases?: string[];
   city?: string;
   region?: string;
 }
@@ -281,29 +283,55 @@ export function createInMemoryBlurbStore(snapshot: CatalogSnapshot): BlurbStore 
       return artistsByKey.get(key) ?? null;
     },
     async listVenuesByAliases(aliasesNormalized: string[]) {
-      const out = new Map<string, Array<{ id: string; name: string; city?: string; region?: string }>>();
+      const out = new Map<string, Array<{ id: string; name: string; city?: string; region?: string; defaultFormat?: string }>>();
       for (const alias of new Set(aliasesNormalized.filter(Boolean))) {
         const ids = venueIdsByAlias.get(alias);
         if (!ids?.size) continue;
-        const rows: Array<{ id: string; name: string; city?: string; region?: string }> = [];
+        const rows: Array<{ id: string; name: string; city?: string; region?: string; defaultFormat?: string }> = [];
         for (const id of ids) {
           const v = venuesById.get(id);
-          if (v) rows.push({ id: v.id, name: v.name, city: v.city, region: v.region });
+          if (v) rows.push({ id: v.id, name: v.name, city: v.city, region: v.region, ...(v.defaultFormat ? { defaultFormat: v.defaultFormat } : {}) });
         }
         if (rows.length) out.set(alias, rows);
       }
       return out;
     },
     async findVenuesByAliases(aliasesNormalized: string[]) {
-      const out = new Map<string, { id: string; name: string; city?: string; region?: string }>();
+      const out = new Map<string, { id: string; name: string; city?: string; region?: string; defaultFormat?: string }>();
       for (const alias of new Set(aliasesNormalized.filter(Boolean))) {
         const ids = venueIdsByAlias.get(alias);
         if (ids?.size !== 1) continue;
         const id = [...ids][0];
         const v = venuesById.get(id);
-        if (v) out.set(alias, { id: v.id, name: v.name, city: v.city, region: v.region });
+        if (v) out.set(alias, { id: v.id, name: v.name, city: v.city, region: v.region, ...(v.defaultFormat ? { defaultFormat: v.defaultFormat } : {}) });
       }
       return out;
+    },
+    async findSeriesByAliases(phrases: string[]) {
+      const uniquePhrases = [...new Set(phrases.map((p) => p.trim()).filter((p) => p.length >= 2))];
+      if (!uniquePhrases.length) return [];
+      const slugs = new Set(uniquePhrases.flatMap((p) => [seriesSlugFor(cleanSeriesName(p)), seriesSlugFor(p)]).filter(Boolean));
+      const normPhrases = new Set(uniquePhrases.map((p) => normalizeName(cleanSeriesName(p))).filter(Boolean));
+      return snapshot.event_series.filter((s) => {
+        if (slugs.has(s.slug)) return true;
+        return [s.name, ...(s.aliases ?? [])].some((n) => normPhrases.has(normalizeName(cleanSeriesName(n))));
+      });
+    },
+    async listEditionsBySeriesSlugs(slugs: string[]) {
+      const want = new Set(slugs.filter(Boolean));
+      return snapshot.event_editions
+        .filter((ed) => ed.seriesSlug && want.has(ed.seriesSlug))
+        .map((ed) => ({
+          id: ed.id,
+          name: ed.name,
+          year: ed.year,
+          startDate: ed.startDate,
+          endDate: ed.endDate,
+          venue: ed.venue,
+          city: ed.city,
+          region: ed.region,
+          status: ed.status,
+        }));
     },
     async listEventSummaries() {
       return snapshot.eventSummaries;

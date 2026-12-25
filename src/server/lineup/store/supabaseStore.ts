@@ -65,6 +65,8 @@ import {
   type UserScope,
 } from './types';
 import { normalizeName } from '../normalizeName';
+import { seriesSlugFor } from '../text';
+import { cleanSeriesName } from '../seriesResolve';
 import { normalizeCountryDisplay, regionCode, sameCountry } from '../../events/regions';
 import { runReserved, dbError } from '../budget';
 import {
@@ -4185,13 +4187,40 @@ export class SupabaseLineupStore implements LineupStore {
     return out.sort((a, b) => (b.startDate ?? `${b.year}`).localeCompare(a.startDate ?? `${a.year}`));
   }
 
+  async findSeriesByAliases(phrases: string[]) {
+    const uniquePhrases = [...new Set(phrases.map((p) => p.trim()).filter((p) => p.length >= 2))];
+    if (!uniquePhrases.length) return [];
+    const slugs = [...new Set(uniquePhrases.flatMap((p) => [seriesSlugFor(cleanSeriesName(p)), seriesSlugFor(p)]).filter(Boolean))];
+    const cols = 'slug, name, kind, aliases, city, region';
+    const bySlug = slugs.length
+      ? (this.check(
+          await this.db.from('event_series').select(cols).in('slug', slugs).limit(20),
+          'findSeriesByAliases slugs',
+        ) as any[] | null) ?? []
+      : [];
+    const rows = bySlug.length
+      ? bySlug
+      : (this.check(
+          await this.db.from('event_series').select(cols).overlaps('aliases', uniquePhrases).limit(20),
+          'findSeriesByAliases aliases',
+        ) as any[] | null) ?? [];
+    return rows.map((r) => ({
+      slug: String(r.slug),
+      name: String(r.name ?? r.slug),
+      ...(r.kind ? { kind: String(r.kind) } : {}),
+      ...(Array.isArray(r.aliases) && r.aliases.length ? { aliases: r.aliases.map(String) } : {}),
+      ...(r.city ? { city: String(r.city) } : {}),
+      ...(r.region ? { region: String(r.region) } : {}),
+    }));
+  }
+
   async listEditionsBySeriesSlugs(slugs: string[]) {
     const unique = [...new Set(slugs.filter(Boolean))];
     if (!unique.length) return [];
     const rows = this.check(
       await this.db
         .from('event_editions')
-        .select('id, name, year, start_date, venue, status, cancelled')
+        .select('id, name, year, start_date, end_date, venue, city, region, country, status, cancelled')
         .in('series_slug', unique)
         .order('start_date', { ascending: false, nullsFirst: false })
         .limit(500),
@@ -4202,7 +4231,11 @@ export class SupabaseLineupStore implements LineupStore {
       name: r.name as string,
       year: r.year as number,
       ...(r.start_date ? { startDate: r.start_date as string } : {}),
+      ...(r.end_date ? { endDate: r.end_date as string } : {}),
       ...(r.venue ? { venue: r.venue as string } : {}),
+      ...(r.city ? { city: r.city as string } : {}),
+      ...(r.region ? { region: r.region as string } : {}),
+      ...(r.country ? { country: r.country as string } : {}),
       ...(r.status ? { status: r.status as EditionHeader['status'] } : {}),
       ...(r.cancelled ? { cancelled: true } : {}),
     }));

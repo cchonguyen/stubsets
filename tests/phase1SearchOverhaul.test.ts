@@ -7,7 +7,7 @@ import path from 'node:path';
 import { decomposeBlurb, type BlurbStore } from '../src/server/events/blurb.ts';
 import { parsePastedEventText } from '../src/server/events/pasteEventText.ts';
 import { matchesEventRelevance } from '../src/server/lineup/search.ts';
-import { braveFinder, mergeCandidates, researchEvent, type DetailFinder } from '../src/server/events/details.ts';
+import { braveFinder, mergeCandidates, researchEvent, type DetailFinder, type DetailsLookupDiagnostics } from '../src/server/events/details.ts';
 import { checkedCandidate, geminiReader, namesEvent } from '../src/server/events/detailsGemini.ts';
 import { eventsRouter } from '../src/server/events/routes.ts';
 import { newEvent } from '../src/server/events/service.ts';
@@ -563,4 +563,123 @@ test('Phase 1.5: undated afterparty converges date, venue, city, and region in a
   assert.equal(res.city, 'Englewood');
   assert.equal(res.region, 'CO');
   assert.equal(res.country, 'United States');
+});
+
+test('Slice 1: Fred again.. trailing punctuation resolves cleanly via normalizeName', async () => {
+  const b = await decomposeBlurb(
+    { name: 'Fred again..' },
+    {
+      async resolveArtistKey(norm) {
+        return norm === 'fred again' ? 'fred again' : null;
+      },
+      async getArtist(key) {
+        return key === 'fred again' ? { key: 'fred again', name: 'Fred again..' } : null;
+      },
+    },
+  );
+  assert.equal(b.artistKey, 'fred again');
+  assert.equal(b.artistName, 'Fred again..');
+});
+
+test('Slice 1: series-based afterparty anchoring infers date/metro without copying parent venue or festival format', async () => {
+  const b = await decomposeBlurb(
+    { name: 'Dreamstate SoCal Afterparty', year: 2023 },
+    {
+      async resolveArtistKey() {
+        return null;
+      },
+      async findSeriesByAliases() {
+        return [{ slug: 'dreamstate-socal', name: 'Dreamstate SoCal', kind: 'festival', city: 'San Bernardino', region: 'CA' }];
+      },
+      async listEventSummaries() {
+        return [];
+      },
+      async listEditionsBySeriesSlugs(slugs) {
+        if (!slugs.includes('dreamstate-socal')) return [];
+        return [
+          {
+            id: 'ed-ds-2023',
+            name: 'Dreamstate SoCal 2023',
+            year: 2023,
+            startDate: '2023-11-17',
+            venue: 'Queen Mary Waterfront',
+            city: 'Long Beach',
+            region: 'CA',
+            status: 'verified',
+          },
+        ];
+      },
+    },
+  );
+  assert.equal(b.seriesSlug, 'dreamstate-socal');
+  assert.equal(b.anchorSource, 'edition');
+  assert.equal(b.anchorDate, '2023-11-17');
+  assert.deepEqual(b.dateWindow, { from: '2023-11-16', to: '2023-11-18' });
+  assert.equal(b.anchorCity, 'Long Beach');
+  assert.equal(b.anchorRegion, 'CA');
+  assert.equal(b.venueHint, undefined);
+  assert.equal(b.inferredFormat?.format, 'afterparty');
+});
+
+test('Slice 1: guessFormat respects isAfterparty guard and unambiguous venueDefaultFormat', async () => {
+  const { guessFormat } = await import('../src/server/events/formatGuess.ts');
+  assert.equal(guessFormat({ name: 'Dreamstate Afterparty', festival: true, isAfterparty: true })?.format, 'afterparty');
+  assert.equal(guessFormat({ name: 'Untitled Night', festival: true, isAfterparty: true }), null);
+  assert.equal(guessFormat({ name: 'Zedd in the Park', festival: true, festivalReason: 'Matched series: Zedd in the Park' })?.format, 'festival');
+  assert.equal(guessFormat({ name: 'Random Show', venueDefaultFormat: 'club_night' })?.format, 'club_night');
+  assert.equal(guessFormat({ name: 'Random Show', venueDefaultFormat: 'not_a_real_format' }), null);
+});
+
+test('Slice 1: Tier 0 unique-edition short-circuits external finders; 2+ editions do not short-circuit', async () => {
+  let externalCalls = 0;
+  const spyFinder: DetailFinder = {
+    id: 'setlistfm',
+    enabled: () => true,
+    withoutYear: true,
+    async find() {
+      externalCalls += 1;
+      return [];
+    },
+  };
+  const makeStore = (count: number) => ({
+    async resolveArtistKey() {
+      return null;
+    },
+    async findSeriesByAliases() {
+      return [{ slug: 'coachella', name: 'Coachella', kind: 'festival', city: 'Indio', region: 'CA' }];
+    },
+    async listEditionsBySeriesSlugs() {
+      return Array.from({ length: count }, (_, i) => ({
+        id: `ed-c-${i + 1}`,
+        name: `Coachella 2024 Weekend ${i + 1}`,
+        year: 2024,
+        startDate: i === 0 ? '2024-04-12' : '2024-04-19',
+        venue: 'Empire Polo Club',
+        city: 'Indio',
+        region: 'CA',
+        status: 'verified',
+      }));
+    },
+  });
+
+  let diag1: DetailsLookupDiagnostics | undefined;
+  const res1 = await researchEvent(newEvent('Coachella 2024', NOW), [spyFinder], fakeFetcher({}).fetcher, NOW, undefined, undefined, {
+    store: makeStore(1),
+    onDiagnostics: (d) => { diag1 = d; },
+  });
+  assert.equal(externalCalls, 0);
+  assert.equal(diag1?.blurb.tier0ShortCircuit, true);
+  assert.equal(res1.details.status, 'choose');
+  assert.equal(res1.details.candidates[0]?.origin, 'catalog_tier0');
+  assert.equal(res1.details.candidates[0]?.chooseOnly, true);
+
+  let diag2: DetailsLookupDiagnostics | undefined;
+  const res2 = await researchEvent(newEvent('Coachella 2024', NOW), [spyFinder], fakeFetcher({}).fetcher, NOW, undefined, undefined, {
+    store: makeStore(2),
+    onDiagnostics: (d) => { diag2 = d; },
+  });
+  assert.equal(externalCalls, 1);
+  assert.equal(diag2?.blurb.tier0ShortCircuit, false);
+  assert.equal(res2.details.candidates.length, 2);
+  assert.ok(res2.details.candidates.every((c) => c.chooseOnly === true && c.origin === 'catalog_tier0'));
 });

@@ -1,4 +1,6 @@
-import { addDays, normalizeName } from '../lineup/text';
+import { addDays, normalizeName, seriesSlugFor } from '../lineup/text';
+import { cleanSeriesName } from '../lineup/seriesResolve';
+import { guessFormat } from './formatGuess';
 import type { LoggedEvent } from './types';
 
 // Minimal store surface needed for local blurb decomposition and same-night anchor inference.
@@ -8,10 +10,30 @@ export interface BlurbStore {
   getArtist?(key: string): Promise<{ key: string; name: string } | null>;
   findVenuesByAliases?(
     aliasesNormalized: string[],
-  ): Promise<Map<string, { id: string; name: string; city?: string; region?: string }>>;
+  ): Promise<Map<string, { id: string; name: string; city?: string; region?: string; defaultFormat?: string }>>;
   listVenuesByAliases?(
     aliasesNormalized: string[],
-  ): Promise<Map<string, Array<{ id: string; name: string; city?: string; region?: string }>>>;
+  ): Promise<Map<string, Array<{ id: string; name: string; city?: string; region?: string; defaultFormat?: string }>>>;
+  findSeriesByAliases?(
+    phrases: string[],
+  ): Promise<Array<{ slug: string; name: string; kind?: string; aliases?: string[]; city?: string; region?: string }>>;
+  listEditionsBySeriesSlugs?(
+    slugs: string[],
+  ): Promise<
+    Array<{
+      id: string;
+      name: string;
+      year: number;
+      startDate?: string;
+      endDate?: string;
+      venue?: string;
+      city?: string;
+      region?: string;
+      country?: string;
+      status?: string;
+      cancelled?: boolean;
+    }>
+  >;
   listEventSummaries?(): Promise<
     Array<
       Pick<LoggedEvent, 'id' | 'name' | 'year' | 'startDate' | 'endDate' | 'venue' | 'city' | 'region'> & {
@@ -36,6 +58,13 @@ export interface DecomposedBlurb {
   venueIds: string[];
   venueCity?: string;
   venueRegion?: string;
+  venueDefaultFormat?: string;
+  seriesSlug?: string;
+  seriesName?: string;
+  seriesKind?: string;
+  seriesCity?: string;
+  seriesRegion?: string;
+  inferredFormat?: { format: string; by: 'name' | 'scale' | 'venue-label' | 'venue'; reason: string };
   year?: number;
   dateWindow?: { from: string; to: string };
   qualifier?: string;
@@ -156,7 +185,7 @@ export async function decomposeBlurb(
   let matchedVenueAlias: string | undefined;
   const phrases = candidateVenuePhrases(remaining.length ? remaining : tokens);
   if (phrases.length) {
-    let groupedHits: Map<string, Array<{ id: string; name: string; city?: string; region?: string }>> | undefined;
+    let groupedHits: Map<string, Array<{ id: string; name: string; city?: string; region?: string; defaultFormat?: string }>> | undefined;
     if (typeof store.listVenuesByAliases === 'function') {
       groupedHits = await store.listVenuesByAliases(phrases);
     } else if (typeof store.findVenuesByAliases === 'function') {
@@ -166,7 +195,7 @@ export async function decomposeBlurb(
     if (groupedHits && groupedHits.size > 0) {
       // Pick longest matched alias for specificity (e.g. "red rocks" over "rocks").
       const bestAlias = [...groupedHits.keys()].sort((a, b) => b.length - a.length)[0];
-      const byId = new Map<string, { id: string; name: string; city?: string; region?: string }>();
+      const byId = new Map<string, { id: string; name: string; city?: string; region?: string; defaultFormat?: string }>();
       for (const [alias, list] of groupedHits.entries()) {
         if (alias === bestAlias || alias.includes(bestAlias) || bestAlias.includes(alias)) {
           for (const v of list) {
@@ -183,8 +212,59 @@ export async function decomposeBlurb(
         out.venueId = primary.id;
         if (primary.city) out.venueCity = primary.city;
         if (primary.region) out.venueRegion = primary.region;
+        const distinctFormats = [...new Set(matched.map((v) => v.defaultFormat?.trim()).filter((f): f is string => Boolean(f)))];
+        if (distinctFormats.length === 1) {
+          out.venueDefaultFormat = distinctFormats[0];
+        }
       }
     }
+  }
+
+  // 2b. Single indexed batched event_series lookup reusing cleanSeriesName() + seriesSlugFor().
+  if (typeof store.findSeriesByAliases === 'function') {
+    const cleanedSeries = cleanSeriesName(cleaned);
+    const seriesPhrases = [...new Set([cleanedSeries, cleaned, ...candidateVenuePhrases(tokens)].filter((p) => p && p.length >= 2))];
+    if (seriesPhrases.length) {
+      const seriesHits = await store.findSeriesByAliases(seriesPhrases);
+      if (seriesHits.length > 0) {
+        const phraseNorms = new Set(seriesPhrases.map((p) => normalizeName(cleanSeriesName(p))).filter(Boolean));
+        const phraseSlugs = new Set(seriesPhrases.map((p) => seriesSlugFor(cleanSeriesName(p))).filter(Boolean));
+        const scoreSeries = (s: (typeof seriesHits)[number]) => {
+          const names = [s.name, ...(s.aliases ?? [])];
+          let best = 0;
+          for (const n of names) {
+            const nn = normalizeName(cleanSeriesName(n));
+            if (phraseNorms.has(nn) || phraseSlugs.has(s.slug)) best = Math.max(best, 100 + nn.length);
+            else if (nn && (` ${normalizeName(cleaned)} `.includes(` ${nn} `))) best = Math.max(best, nn.length);
+          }
+          return best;
+        };
+        const ranked = seriesHits
+          .map((s) => ({ s, score: scoreSeries(s) }))
+          .filter((r) => r.score > 0)
+          .sort((a, b) => b.score - a.score);
+        const bestSeries = ranked[0]?.s;
+        if (bestSeries) {
+          out.seriesSlug = bestSeries.slug;
+          out.seriesName = bestSeries.name;
+          if (bestSeries.kind) out.seriesKind = bestSeries.kind;
+          if (bestSeries.city) out.seriesCity = bestSeries.city;
+          if (bestSeries.region) out.seriesRegion = bestSeries.region;
+        }
+      }
+    }
+  }
+
+  // Compute deterministic Format inference before returning (name qualifiers > festival series > venue default).
+  const guessed = guessFormat({
+    name: rawName,
+    festival: out.seriesKind === 'festival',
+    festivalReason: out.seriesName ? `Matched series: ${out.seriesName}` : undefined,
+    isAfterparty,
+    venueDefaultFormat: out.venueDefaultFormat,
+  });
+  if (guessed) {
+    out.inferredFormat = { format: guessed.format, by: guessed.by, reason: guessed.reason };
   }
 
   // 3. Same-night anchor inference for afterparties / preparties without a full startDate.
@@ -217,15 +297,16 @@ export async function decomposeBlurb(
 
       const evNameNorm = ` ${normalizeName(ev.name)} `;
       const venueMatch = venueMatchesHint(ev.venue, out.venueHint, matchedVenueAlias);
+      const seriesMatch = Boolean(out.seriesName && evNameNorm.includes(` ${normalizeName(out.seriesName)} `));
       const festMatch = remainingWords.length > 0 && remainingWords.every((w) => evNameNorm.includes(` ${w} `));
-      if (!venueMatch && !festMatch) continue;
+      if (!venueMatch && !seriesMatch && !festMatch) continue;
 
       const artistMatch = Boolean(
         (out.artistKey &&
           ((ev.seen ?? []).some((s) => s.key === out.artistKey) || evNameNorm.includes(` ${normalizeName(out.artistKey)} `))) ||
           (out.artistName && evNameNorm.includes(` ${normalizeName(out.artistName)} `)),
       );
-      const score = (artistMatch ? 4 : 0) + (venueMatch ? 2 : 0) + (festMatch ? 1 : 0);
+      const score = (artistMatch ? 4 : 0) + (seriesMatch ? 3 : 0) + (venueMatch ? 2 : 0) + (festMatch ? 1 : 0);
       scoredEvents.push({ ev, score });
     }
 
@@ -236,15 +317,17 @@ export async function decomposeBlurb(
       out.anchorEventId = bestEvent.id;
       out.anchorDate = bestEvent.startDate;
       out.dateWindow = { from: addDays(bestEvent.startDate, -1), to: addDays(bestEvent.endDate ?? bestEvent.startDate, 1) };
-      out.anchorCity = bestEvent.city ?? out.venueCity;
-      out.anchorRegion = bestEvent.region ?? out.venueRegion;
+      out.anchorCity = bestEvent.city ?? out.venueCity ?? out.seriesCity;
+      out.anchorRegion = bestEvent.region ?? out.venueRegion ?? out.seriesRegion;
       return out;
     }
 
-    // Fallback to shared event_editions by ALL matched venueIds or artistKey (1 batched slim call).
-    let editions: Array<{ id: string; name: string; year: number; startDate?: string; venue?: string }> = [];
+    // Fallback to shared event_editions by ALL matched venueIds, seriesSlug, or artistKey.
+    let editions: Array<{ id: string; name: string; year: number; startDate?: string; venue?: string; city?: string; region?: string }> = [];
     if (out.venueIds.length > 0 && typeof store.listEditionsByVenueIds === 'function') {
       editions = await store.listEditionsByVenueIds(out.venueIds);
+    } else if (out.seriesSlug && typeof store.listEditionsBySeriesSlugs === 'function') {
+      editions = await store.listEditionsBySeriesSlugs([out.seriesSlug]);
     } else if (out.artistKey && typeof store.listEditionsByArtistKey === 'function') {
       editions = await store.listEditionsByArtistKey(out.artistKey);
     }
@@ -257,14 +340,15 @@ export async function decomposeBlurb(
 
       const edNameNorm = ` ${normalizeName(ed.name)} `;
       const venueMatch = venueMatchesHint(ed.venue, out.venueHint, matchedVenueAlias);
+      const seriesMatch = Boolean(out.seriesName && edNameNorm.includes(` ${normalizeName(out.seriesName)} `));
       const artistMatch = Boolean(
         (out.artistKey && edNameNorm.includes(` ${normalizeName(out.artistKey)} `)) ||
           (out.artistName && edNameNorm.includes(` ${normalizeName(out.artistName)} `)),
       );
-      if (!venueMatch && !artistMatch) continue;
-      if (out.venueHint && !venueMatch && !remainingWords.every((w) => edNameNorm.includes(` ${w} `))) continue;
+      if (!venueMatch && !seriesMatch && !artistMatch) continue;
+      if (out.venueHint && !venueMatch && !seriesMatch && !remainingWords.every((w) => edNameNorm.includes(` ${w} `))) continue;
 
-      scoredEditions.push({ ed, score: (artistMatch ? 4 : 0) + (venueMatch ? 2 : 0) });
+      scoredEditions.push({ ed, score: (artistMatch ? 4 : 0) + (seriesMatch ? 3 : 0) + (venueMatch ? 2 : 0) });
     }
     scoredEditions.sort((a, b) => b.score - a.score || (a.ed.startDate ?? '').localeCompare(b.ed.startDate ?? ''));
     const bestEdition = scoredEditions[0]?.ed;
@@ -273,8 +357,8 @@ export async function decomposeBlurb(
       out.anchorEditionId = bestEdition.id;
       out.anchorDate = bestEdition.startDate;
       out.dateWindow = { from: addDays(bestEdition.startDate, -1), to: addDays(bestEdition.startDate, 1) };
-      out.anchorCity = out.venueCity;
-      out.anchorRegion = out.venueRegion;
+      out.anchorCity = bestEdition.city ?? out.venueCity ?? out.seriesCity;
+      out.anchorRegion = bestEdition.region ?? out.venueRegion ?? out.seriesRegion;
     }
   }
 
