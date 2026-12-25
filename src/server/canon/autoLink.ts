@@ -11,7 +11,7 @@
 import type { EditionHeader } from '../lineup/types';
 import { isVerifiedStatus, type LineupStore } from '../lineup/store/types';
 import type { LoggedEvent } from '../events/types';
-import { ensureCaptured, resolveEvent } from '../events/inherit';
+import { ensureCaptured } from '../events/inherit';
 import { normalizeName, seriesSlugFor } from '../lineup/text';
 import { editionCoversDate, subjectOf } from './match';
 import { eventSeriesSlug } from '../events/routes';
@@ -34,16 +34,6 @@ export const DRAFT_COST = 16;
 export const isBudgetOut = (err: unknown): boolean =>
   err instanceof BudgetExhausted || (err instanceof Error && /BudgetExhausted|budget exhausted/i.test(err.message));
 
-type Shared = 'name' | 'startDate' | 'endDate' | 'venue' | 'city' | 'region' | 'country';
-const SHARED: Array<{ field: Shared; key: 'name' | 'start_date' | 'end_date' | 'venue' | 'city' | 'region' | 'country' }> = [
-  { field: 'name', key: 'name' },
-  { field: 'startDate', key: 'start_date' },
-  { field: 'endDate', key: 'end_date' },
-  { field: 'venue', key: 'venue' },
-  { field: 'city', key: 'city' },
-  { field: 'region', key: 'region' },
-  { field: 'country', key: 'country' },
-];
 const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 
 // Whether the app may link this event on its own at all.
@@ -98,21 +88,16 @@ export function autoLinkEdition(event: LoggedEvent, headers: EditionHeader[]): E
   return found.length === 1 ? found[0] : null;
 }
 
-// The event linked to `edition` with nothing on its screen changed: a field it holds that the edition shows
-// differently becomes an override. The series follows the shared series (Charlie 2026-11-26).
+// The event linked to `edition`: Stage 1 capture text stays in `captured` and is never copied into
+// `overrides`, so canonical edition/series taxonomy wins by default until the person makes a deliberate
+// post-link edit. When the edition lacks a field, `resolveEvent` still falls back to the event's own column.
 export function linkedToEdition(event: LoggedEvent, edition: EditionHeader, now: Date): LoggedEvent {
   const base = ensureCaptured(event);
-  const draft: LoggedEvent = { ...base, editionId: edition.id, overrides: {} };
-  const shown = resolveEvent(draft, edition);
-  const overrides: NonNullable<LoggedEvent['overrides']> = {};
-  for (const { field, key } of SHARED) {
-    const mine = text(base[field]);
-    if (mine !== undefined && text(shown[field]) !== mine) overrides[key] = mine;
-  }
   const at = now.toISOString();
   return {
-    ...draft,
-    overrides,
+    ...base,
+    editionId: edition.id,
+    overrides: {},
     details: { ...base.details, autoLinked: { editionId: edition.id, at, reason: REASON } },
     updatedAt: at,
   };

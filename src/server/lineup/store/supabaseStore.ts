@@ -1125,8 +1125,8 @@ export class SupabaseLineupStore implements LineupStore {
     return out;
   }
 
-  // Narrows in the database with ilike on the longest typed word (including series name, brand, aliases),
-  // then applies suggestEditionMatches in code so both stores return the same editions.
+  // Narrows in the database with ilike on the longest typed word (including series name, brand, aliases,
+  // city, subtitle, venue, and venue_aliases), then applies suggestEditionMatches in code so both stores agree.
   async suggestEditions(query: string, opts: SuggestEditionOptions) {
     if (!isEditionSuggestQuery(query)) return [];
     const words = normalizeName(query).split(' ').filter((t) => t && !/^\d{4}$/.test(t));
@@ -1147,10 +1147,34 @@ export class SupabaseLineupStore implements LineupStore {
       matchingSlugs = (sRows ?? []).map((r: any) => r.slug as string);
     }
 
-    const orParts = [`name.ilike.${pattern}`, `series_slug.ilike.${pattern}`];
+    const venueAliasMap = new Map<string, string[]>();
+    const vaQuery = this.db.from('venue_aliases').select('venue_id, alias_normalized');
+    if (typeof (vaQuery as any).ilike === 'function') {
+      const vaRes = await (vaQuery as any).ilike('alias_normalized', pattern).limit(30);
+      if (!vaRes.error && Array.isArray(vaRes.data)) {
+        for (const r of vaRes.data as Array<{ venue_id?: string; alias_normalized?: string }>) {
+          if (!r.venue_id || !r.alias_normalized) continue;
+          const list = venueAliasMap.get(r.venue_id) ?? [];
+          list.push(r.alias_normalized);
+          venueAliasMap.set(r.venue_id, list);
+        }
+      }
+    }
+
+    const orParts = [
+      `name.ilike.${pattern}`,
+      `series_slug.ilike.${pattern}`,
+      `city.ilike.${pattern}`,
+      `subtitle.ilike.${pattern}`,
+      `venue.ilike.${pattern}`,
+    ];
     if (matchingSlugs.length > 0) {
       const quoted = matchingSlugs.map((s) => `"${s.replace(/"/g, '\\"')}"`).join(',');
       orParts.push(`series_slug.in.(${quoted})`);
+    }
+    if (venueAliasMap.size > 0) {
+      const quotedVenues = [...venueAliasMap.keys()].map((v) => `"${v.replace(/"/g, '\\"')}"`).join(',');
+      orParts.push(`venue_id.in.(${quotedVenues})`);
     }
 
     const rows = this.check(
@@ -1169,7 +1193,11 @@ export class SupabaseLineupStore implements LineupStore {
       ),
       'suggestEditions',
     );
-    const candidates = (rows ?? []).map((r: any) => this.toEditionHeader(r));
+    const candidates = (rows ?? []).map((r: any) => {
+      const header = this.toEditionHeader(r);
+      const venueAliases = header.venueId ? venueAliasMap.get(header.venueId) : undefined;
+      return venueAliases?.length ? { ...header, venueAliases } : header;
+    });
     const suggestions = suggestEditionMatches(candidates, query, opts);
     if (!suggestions.length) return [];
     const matchedIds = suggestions.map((s) => s.id);
@@ -1512,7 +1540,7 @@ export class SupabaseLineupStore implements LineupStore {
     const now = new Date().toISOString();
     await this.writeActivity(
       list.flatMap((e) => {
-        const { seriesKind: _seriesKind, ...cleanAfter } = splitEventCity(e);
+        const { seriesKind: _seriesKind, editionSubtitle: _editionSubtitle, tourStop: _tourStop, ...cleanAfter } = splitEventCity(e);
         return diffEvent(before.get(e.id) ?? null, cleanAfter, isCiphertext);
       }),
       now,
@@ -3372,6 +3400,44 @@ export class SupabaseLineupStore implements LineupStore {
       }
       if (rows.length < 1000) return out;
     }
+  }
+
+  async listTourStopSiblings(seriesSlugs: string[]): Promise<Map<string, import('./types').TourStopSibling[]>> {
+    const out = new Map<string, import('./types').TourStopSibling[]>();
+    const unique = [...new Set(seriesSlugs.filter(Boolean))];
+    if (!unique.length) return out;
+    const CHUNK = 100;
+    for (let i = 0; i < unique.length; i += CHUNK) {
+      const res = await this.db
+        .from('event_editions')
+        .select('id, series_slug, start_date, city, venue, format, cancelled')
+        .in('series_slug', unique.slice(i, i + CHUNK))
+        .neq('status', 'draft')
+        .order('start_date', { ascending: true });
+      const rows = (this.check(res, 'listTourStopSiblings') ?? []) as Array<{
+        id: string;
+        series_slug: string;
+        start_date?: string | null;
+        city?: string | null;
+        venue?: string | null;
+        format?: string | null;
+        cancelled?: boolean | null;
+      }>;
+      for (const r of rows) {
+        const list = out.get(r.series_slug) ?? [];
+        list.push({
+          id: r.id,
+          seriesSlug: r.series_slug,
+          ...(r.start_date ? { startDate: r.start_date } : {}),
+          ...(r.city ? { city: r.city } : {}),
+          ...(r.venue ? { venue: r.venue } : {}),
+          ...(r.format ? { format: r.format } : {}),
+          ...(r.cancelled === true ? { cancelled: true } : {}),
+        });
+        out.set(r.series_slug, list);
+      }
+    }
+    return out;
   }
 
   async getVenueFormatMap(ids: string[]): Promise<Map<string, VenueFormatInfo>> {

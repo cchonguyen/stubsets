@@ -57,7 +57,7 @@ test('comingUpEvents gives one line per event, even when one act has three genre
   assert.deepEqual(res, [
     {
       eventId: 'u1',
-      eventName: 'Event u1',
+      eventName: 'Lost Frequencies - Event u1',
       date: '2026-12-20',
       venue: 'Club B',
       acts: ['Lost Frequencies'],
@@ -156,7 +156,7 @@ test('onThisDayCard matches went events on today month-day from earlier years', 
     items: [
       {
         eventId: 'y1',
-        eventName: 'Event y1',
+        eventName: 'Band A - Event y1',
         venue: 'Hall',
         date: '2025-12-07',
         yearsAgo: 1,
@@ -220,7 +220,7 @@ test('streakOrGap falls back to a gap for a 2-month run', () => {
     kind: 'gap',
     days: 5,
     lastEventId: 'd',
-    lastEventName: 'Event d',
+    lastEventName: 'C - Event d',
     lastDate: '2026-12-02',
   });
 });

@@ -15,6 +15,7 @@ import type { CapturedFields, EventOverrides } from '../lineup/types';
 import type { LoggedEvent } from './types';
 import { applyPatch, EventPatch } from './service';
 import { sharedSeriesName } from '../../services/series';
+import { tourStopLabel, type NightLike } from '../tours/nightName';
 
 type Shared = 'name' | 'startDate' | 'endDate' | 'venue' | 'city' | 'region' | 'country';
 // Event field, key in captured/overrides, and the edition field it follows.
@@ -91,11 +92,31 @@ export async function loadVenueFormats(
   return store.getVenueFormatMap(venueIds);
 }
 
+// Slim batched fetch of tour sibling editions for deriving consecutive non-cancelled Day N stop labels.
+export async function loadTourSiblings(
+  store: Pick<LineupStore, 'listTourStopSiblings'>,
+  editions: Array<Pick<EditionHeader, 'seriesSlug' | 'seriesKind'> | null | undefined>,
+): Promise<Map<string, NightLike[]>> {
+  if (!store.listTourStopSiblings) return new Map();
+  const slugs = [
+    ...new Set(
+      editions
+        .filter((ed): ed is Pick<EditionHeader, 'seriesSlug' | 'seriesKind'> & { seriesSlug: string } =>
+          Boolean(ed?.seriesKind === 'tour' && ed.seriesSlug),
+        )
+        .map((ed) => ed.seriesSlug),
+    ),
+  ];
+  if (!slugs.length) return new Map();
+  return store.listTourStopSiblings(slugs);
+}
+
 // What a reader sees. Without an edition (or when it is not loaded) the event's own values stand.
 export function resolveEvent(
   e: LoggedEvent,
   edition: EditionHeader | Edition | null | undefined,
   venueFormats?: Map<string, VenueFormatInfo>,
+  tourSiblings?: Map<string, readonly NightLike[]>,
 ): LoggedEvent {
   if (!e.editionId || !edition || edition.id !== e.editionId) return e;
   const out: LoggedEvent = { ...e };
@@ -134,6 +155,8 @@ export function resolveEvent(
   else delete out.seriesArtistKeys;
   if (edition.seriesBrandArtistKeys?.length) out.seriesBrandArtistKeys = [...edition.seriesBrandArtistKeys];
   else delete out.seriesBrandArtistKeys;
+  if (edition.subtitle?.trim()) out.editionSubtitle = edition.subtitle.trim();
+  else delete out.editionSubtitle;
   // The edition's weather record is shared, so a linked event shows it. The event's own copy stays as the fallback.
   if (edition.weather) out.weather = edition.weather;
   // The edition's shared Format and house rules (0081), falling back to the venue's default Format/Setting (0086).
@@ -153,6 +176,24 @@ export function resolveEvent(
   else delete out.venueSetting;
   if (edition.houseRules?.length) out.editionHouseRules = edition.houseRules;
   else delete out.editionHouseRules;
+  if (edition.seriesKind === 'tour') {
+    const siblings = edition.seriesSlug ? tourSiblings?.get(edition.seriesSlug) : undefined;
+    const stop = tourStopLabel(
+      {
+        id: edition.id,
+        city: out.city,
+        venue: out.venue,
+        startDate: out.startDate,
+        format: out.editionFormat,
+        cancelled: edition.cancelled,
+      },
+      siblings,
+    );
+    if (stop) out.tourStop = stop;
+    else delete out.tourStop;
+  } else {
+    delete out.tourStop;
+  }
   // Keep Set Type in sync between the linked Lineup and Who You Saw: when an edition's lineup is loaded,
   // every seen act on the lineup tracks the lineup performance's set (including clears) so they cannot drift.
   if ('performances' in edition && Array.isArray(edition.performances) && out.seen?.length) {
@@ -214,10 +255,43 @@ export const resolveEvents = (
   events: LoggedEvent[],
   editions: Array<EditionHeader | Edition>,
   venueFormats?: Map<string, VenueFormatInfo>,
+  tourSiblings?: Map<string, readonly NightLike[]>,
 ): LoggedEvent[] => {
   const byId = new Map(editions.map((ed) => [ed.id, ed]));
-  return events.map((e) => resolveEvent(e, e.editionId ? byId.get(e.editionId) : undefined, venueFormats));
+  return events.map((e) => resolveEvent(e, e.editionId ? byId.get(e.editionId) : undefined, venueFormats, tourSiblings));
 };
+
+// Clears explicit post-link overrides so the linked event inherits canonical edition/series values again.
+// Preserves `captured` (what the person originally typed) and all personal fields.
+export function resetEventOverrides(
+  event: LoggedEvent,
+  edition: EditionHeader | Edition | null | undefined,
+  now: Date,
+  fields?: ReadonlyArray<keyof EventOverrides>,
+): LoggedEvent {
+  if (!event.editionId) return event;
+  const nextOverrides: EventOverrides = { ...(event.overrides ?? {}) };
+  let clearedSeries = false;
+  if (!fields || fields.length === 0) {
+    clearedSeries = 'series' in nextOverrides || event.seriesSlug !== edition?.seriesSlug;
+    for (const k of Object.keys(nextOverrides) as Array<keyof EventOverrides>) delete nextOverrides[k];
+  } else {
+    for (const k of fields) {
+      delete nextOverrides[k];
+      if (k === 'series') clearedSeries = true;
+    }
+  }
+  const out: LoggedEvent = {
+    ...event,
+    overrides: nextOverrides,
+    updatedAt: now.toISOString(),
+  };
+  if (clearedSeries && edition && edition.id === event.editionId) {
+    if (edition.seriesSlug) out.seriesSlug = edition.seriesSlug;
+    else delete out.seriesSlug;
+  }
+  return out;
+}
 
 export interface OverrideChange {
   field: Shared;

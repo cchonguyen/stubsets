@@ -127,7 +127,7 @@ export function ArtistPage({ artist: a, portraits, onOpenEvent, onClose, extras 
                       onClick={() => onOpenEvent(e.id)}
                       className="flex w-full items-baseline gap-3 py-2.5 text-left row-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
                     >
-                      <span className="min-w-0 flex-1 truncate text-sm text-text">{e.name}</span>
+                      <span className="min-w-0 flex-1 truncate text-sm text-text"><EventTitle event={e} /></span>
                       <span className="shrink-0 text-xs text-text-muted">during {host}'s set</span>
                     </button>
                   </li>

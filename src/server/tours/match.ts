@@ -22,6 +22,7 @@ export interface TourEditionInput {
   region?: string;
   country?: string;
   subjectKey?: string;
+  cancelled?: boolean;
   // Keys of the acts on the edition (performances.artist_key).
   artistKeys?: string[];
 }
@@ -90,7 +91,7 @@ export function tourStopCandidates(editions: TourEditionInput[], q: TourStopQuer
   const exclude = new Set(q.exclude);
   const out: TourStopCandidate[] = [];
   for (const e of editions) {
-    if (e.status === 'draft' || exclude.has(e.id)) continue;
+    if (e.status === 'draft' || e.cancelled || exclude.has(e.id)) continue;
     const artistHit = (e.subjectKey !== undefined && keys.has(e.subjectKey)) || (e.artistKeys ?? []).some((k) => keys.has(k));
     if (!artistHit) continue;
     if (!dateMatches(e, q)) continue;

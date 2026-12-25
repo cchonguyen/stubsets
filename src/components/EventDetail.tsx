@@ -3,7 +3,7 @@ import { useIsOwner } from './MeContext';
 import { noteView } from '../services/vaultSession';
 import { draftAfterStoredChange } from '../services/fieldDraft';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Calendar, CalendarCheck, CalendarRange, Check, ChevronDown, CircleHelp, CloudSun, ExternalLink, FolderCog, Globe, Heart, Info, Lightbulb, Layers, ListFilter, ListMusic, Loader2, MapPin, Plus, RefreshCw, Search, Sparkles, Star, StickyNote, Tag, Ticket, Trash2, Type, Users, X, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, Calendar, CalendarCheck, CalendarRange, Check, ChevronDown, CircleHelp, CloudSun, ExternalLink, FolderCog, Globe, Heart, Info, Lightbulb, Layers, ListFilter, ListMusic, Loader2, MapPin, Plus, RefreshCw, RotateCcw, Search, Sparkles, Star, StickyNote, Tag, Ticket, Trash2, Type, Users, X, type LucideIcon } from 'lucide-react';
 import {
   ArtistSuggestion,
   canonicalApi,
@@ -2211,6 +2211,25 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
             </div>
           )}
 
+          {event.editionId && event.overrides && Object.keys(event.overrides).length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-line bg-surface-2 px-3 py-2">
+              <p className="text-xs text-text-muted">
+                {Object.keys(event.overrides).length === 1
+                  ? '1 field overridden by you.'
+                  : `${Object.keys(event.overrides).length} fields overridden by you.`}
+              </p>
+              <button
+                type="button"
+                disabled={busy === "reset-canon"}
+                onClick={() => void run("reset-canon", () => eventsApi.resetCanon(event.id)).then(() => toast({ message: "Reset to canonical details." }))}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-control border border-line-strong bg-surface-1 px-2.5 text-xs font-medium text-text hover:text-accent disabled:cursor-default disabled:opacity-60"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                {busy === "reset-canon" ? "Resetting…" : "Reset to canon"}
+              </button>
+            </div>
+          )}
+
           <ReadList>
             <ReadRow
               icon={Type}
@@ -2221,7 +2240,12 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
               open={openRow === "name"}
               onOpenChange={(o) => setOpenRow(o ? "name" : null)}
               editor={() => <Field label="Event" field="name" value={event.name} onSave={(v) => save({ name: v })} />}
-              {...infoFor({ notes: [event.input && event.input !== event.name ? `You typed: “${event.input}”` : null] })}
+              {...infoFor({
+                notes: [
+                  event.overrides && "name" in event.overrides ? "Overridden by you." : null,
+                  event.input && event.input !== event.name ? `You typed: “${event.input}”` : null,
+                ],
+              })}
             />
 
             <ReadRow
@@ -2245,6 +2269,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
               )}
               {...infoFor({
                 notes: [
+                  event.overrides && "series" in event.overrides ? "Overridden by you." : null,
                   event.series || eventTitle(event) !== event.name ? (
                     <>
                       Shows as “<EventTitle event={event} />”

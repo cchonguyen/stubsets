@@ -176,6 +176,9 @@ export interface LoggedEvent extends EventFacts, LoggedEventInheritance {
   seriesQualifier?: string;
   seriesArtistKeys?: string[];
   seriesBrandArtistKeys?: string[];
+  // Read-only subtitle & derived tour stop ("Los Angeles Day 2", "Los Angeles Afterparty"), filled in by resolveEvent; never persisted.
+  editionSubtitle?: string;
+  tourStop?: string;
   // The linked edition's shared Format (0081) or inherited venue default Format/Setting (0086), filled in by resolveEvent; never stored on the event.
   editionFormat?: string;
   editionFormatReason?: import('../lineup/types').FormatReason;

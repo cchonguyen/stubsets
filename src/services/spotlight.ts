@@ -3,6 +3,8 @@ import { attendanceOf, wentTo } from '../server/events/attendance';
 import type { ArtistGenres } from '../server/events/genreTypes';
 import { genreKey } from '../server/events/genreVocabulary';
 import { milestoneCounts } from './milestones';
+import { isSideEventFormat } from '../shared/formats';
+import { eventTitle } from './series';
 
 // Pure browser-side maths for the Lately card's spotlight panel (docs/specs/spotlight-panel.md).
 // Never reads the system clock: `today` (YYYY-MM-DD) is always passed in.
@@ -78,7 +80,7 @@ export function onThisDayCard(events: LoggedEvent[], today: string): { items: On
   matches.sort((a, b) => b.startDate.localeCompare(a.startDate));
   const items: OnThisDayItem[] = matches.slice(0, ON_THIS_DAY_LIMIT).map((e) => ({
     eventId: e.id,
-    eventName: e.name,
+    eventName: eventTitle(e),
     venue: e.venue || undefined,
     date: e.startDate,
     yearsAgo: todayYear - Number(e.startDate.slice(0, 4)),
@@ -124,7 +126,7 @@ export function streakOrGap(events: LoggedEvent[], today: string): StreakOrGap |
   const days = Math.round(
     (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${last.startDate}T00:00:00Z`)) / 86_400_000,
   );
-  return { kind: 'gap', days, lastEventId: last.id, lastEventName: last.name, lastDate: last.startDate };
+  return { kind: 'gap', days, lastEventId: last.id, lastEventName: eventTitle(last), lastDate: last.startDate };
 }
 
 export interface MostSeenEntry {
@@ -234,7 +236,7 @@ export function comingUpEvents(
     }
     out.push({
       eventId: e.id,
-      eventName: e.name,
+      eventName: eventTitle(e),
       date: eventDisplayDate(e) ?? '',
       venue: e.venue || undefined,
       acts,
@@ -250,7 +252,7 @@ export function comingUpEvents(
 export function tourFollowerCard(events: LoggedEvent[], today: string): TourFollowerHighlight | null {
   const groups = new Map<string, { series: string; stops: number; lastDate: string; cities: string[] }>();
   for (const e of wentTo(events, today)) {
-    if (e.seriesKind !== 'concert') continue;
+    if (e.seriesKind !== 'concert' || isSideEventFormat(e.editionFormat)) continue;
     const key = e.seriesSlug?.trim() || e.series?.trim().toLowerCase();
     const label = e.series?.trim();
     if (!key || !label) continue;

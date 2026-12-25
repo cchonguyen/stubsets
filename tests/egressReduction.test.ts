@@ -1011,6 +1011,7 @@ test('guardrail: SupabaseLineupStore does not add unregistered list* methods', a
     'listCatalogPlaceSummaries',
     'listCatalogVenueSummaries',
     'listTourLinks',
+    'listTourStopSiblings',
     'listSeriesArtists',
     'listEditionChanges',
     'listEditionInferences',

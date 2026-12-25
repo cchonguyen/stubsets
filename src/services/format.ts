@@ -9,6 +9,7 @@ import { seenSlots, slotLabel, normalizeSet } from '../server/events/seen';
 import { cityWithRegion } from '../server/events/regions';
 import { attendanceOf, AttendanceState } from '../server/events/attendance';
 import { MONTH_SHORT } from '../server/lineup/months';
+import { eventTitle } from './series';
 
 const day = (iso: string, opts: Intl.DateTimeFormatOptions) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', ...opts });
@@ -237,7 +238,7 @@ export function eventRows(
     e.startDate,
     e.endDate,
     e.startDate ? Number(e.startDate.slice(0, 4)) : e.year,
-    e.name,
+    eventTitle(e),
     e.series,
     e.weekend,
     kindLabel(e, editions[e.id]),

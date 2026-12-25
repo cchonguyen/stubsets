@@ -5,6 +5,7 @@ import { attendanceOf } from '../server/events/attendance';
 import { eventScale } from '../server/events/scale';
 import type { LoggedEvent } from '../server/events/types';
 import { setTypeOf } from '../shared/setTypes';
+import { isSideEventFormat } from '../shared/formats';
 
 export type BadgeId =
   | 'first_time'
@@ -137,7 +138,7 @@ export function badgesFor(events: LoggedEvent[], opts: BadgeOptions): Map<string
   // 2+ attended stops of the same tour series earn the Tour follower badge with stop position.
   const tourStops = new Map<string, string[]>();
   const tourKeyOf = (e: LoggedEvent): string | null => {
-    if (e.seriesKind !== 'concert') return null;
+    if (e.seriesKind !== 'concert' || isSideEventFormat(e.editionFormat)) return null;
     return e.seriesSlug?.trim() || (e.series ? norm(e.series) : null);
   };
   for (const e of went) {

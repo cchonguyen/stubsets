@@ -396,6 +396,7 @@ export interface SqlArtistImage {
   name: string;
   mbid: string | null;
   resolved_at: string | null;
+  alter_ego_of?: string | null;
 }
 
 export interface SqlPerformanceImage {
@@ -415,6 +416,7 @@ export interface SqlPerformanceImage {
   set: string | null;
   // Migration 0085. Always an array: canonical_json_perf reads a missing value as [].
   guests: unknown[];
+  verification?: EditionPerformance['verification'];
 }
 
 export interface SqlEntityImage {
@@ -545,6 +547,7 @@ const artistImage = (a: ArtistIdentity): SqlArtistImage => ({
   name: a.name,
   mbid: a.mbid ?? null,
   resolved_at: a.resolvedAt ?? null,
+  alter_ego_of: a.alterEgoOf ?? null,
 });
 
 const performanceImage = (r: PlanRow): SqlPerformanceImage => ({
@@ -563,6 +566,7 @@ const performanceImage = (r: PlanRow): SqlPerformanceImage => ({
   b2b: r.b2b ?? null,
   set: r.set ?? null,
   guests: r.guests ?? [],
+  verification: r.verification ?? 'verified',
 });
 
 // Other acts' rows that list one of these artists as a surprise guest, minus rows the plan already holds.

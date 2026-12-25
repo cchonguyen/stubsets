@@ -501,9 +501,12 @@ export class FileLineupStore implements LineupStore {
       aliases.push(val);
     }
 
-    const kind: SeriesKind = keepRaw.kind === 'tour' || keepRaw.kind === 'festival' ? keepRaw.kind : drop.kind ?? 'festival';
+    const kind: SeriesKind | undefined = keepRaw.kind === 'tour' || keepRaw.kind === 'festival' ? keepRaw.kind : drop.kind;
     const isTour = kind === 'tour';
+    const brandId = keep.brandId ?? drop.brandId;
     const brand = keep.brand?.trim() ? keep.brand : drop.brand?.trim() ? drop.brand : undefined;
+    const qualifier = keep.qualifier?.trim() ? keep.qualifier : drop.qualifier?.trim() ? drop.qualifier : undefined;
+    const artistKeys = [...new Set([...(keep.artistKeys ?? []), ...(drop.artistKeys ?? [])].filter(Boolean))];
     const city = isTour ? undefined : (keep.city?.trim() ? keep.city : drop.city?.trim() ? drop.city : undefined);
     const region = isTour ? undefined : (keep.region?.trim() ? keep.region : drop.region?.trim() ? drop.region : undefined);
     const country = isTour ? undefined : (keep.country?.trim() ? keep.country : drop.country?.trim() ? drop.country : undefined);
@@ -514,10 +517,11 @@ export class FileLineupStore implements LineupStore {
     state.series[keepSlug] = {
       slug: keep.slug,
       name: keep.name,
-      kind,
+      ...(kind ? { kind } : {}),
+      ...(brandId !== undefined ? { brandId } : {}),
       ...(brand !== undefined ? { brand } : {}),
-      // The kept series' qualifier stays, as merge_canonical_series leaves that column alone (0058).
-      ...(keep.qualifier?.trim() ? { qualifier: keep.qualifier } : {}),
+      ...(qualifier !== undefined ? { qualifier } : {}),
+      ...(artistKeys.length ? { artistKeys } : {}),
       ...(city !== undefined ? { city } : {}),
       ...(region !== undefined ? { region } : {}),
       ...(country !== undefined ? { country } : {}),
@@ -533,6 +537,39 @@ export class FileLineupStore implements LineupStore {
         ed.seriesSlug = keepSlug;
         editionsMoved++;
       }
+    }
+    for (const ev of Object.values(state.events)) {
+      if (ev.seriesSlug === dropSlug) ev.seriesSlug = keepSlug;
+    }
+    if (state.tourLinks) {
+      const keepEditions = new Set(state.tourLinks.filter((l) => l.series_slug === keepSlug && l.edition_id).map((l) => l.edition_id!));
+      const keepPlaceholders = new Set(state.tourLinks.filter((l) => l.series_slug === keepSlug && l.placeholder_key).map((l) => l.placeholder_key!));
+      state.tourLinks = state.tourLinks.filter(
+        (l) =>
+          !(
+            l.series_slug === dropSlug &&
+            ((l.edition_id && keepEditions.has(l.edition_id)) || (l.placeholder_key && keepPlaceholders.has(l.placeholder_key)))
+          ),
+      );
+      for (const l of state.tourLinks) if (l.series_slug === dropSlug) l.series_slug = keepSlug;
+    }
+    if (state.seriesArtists) {
+      const seenArtists = new Set(
+        state.seriesArtists.filter((a) => a.series_slug === keepSlug).map((a) => `${a.artist_key}|${a.leg_name}`),
+      );
+      const nextArtists: typeof state.seriesArtists = [];
+      for (const a of state.seriesArtists) {
+        if (a.series_slug !== dropSlug) {
+          nextArtists.push(a);
+          continue;
+        }
+        const k = `${a.artist_key}|${a.leg_name}`;
+        if (!seenArtists.has(k)) {
+          seenArtists.add(k);
+          nextArtists.push({ ...a, series_slug: keepSlug });
+        }
+      }
+      state.seriesArtists = nextArtists;
     }
     delete state.series[dropSlug];
     await this.save();
@@ -665,7 +702,17 @@ export class FileLineupStore implements LineupStore {
 
   async suggestEditions(query: string, opts: SuggestEditionOptions) {
     const state = await this.load();
-    const enriched = Object.values(state.editions).map((e) => this.enrichEdition(state, e));
+    const aliasesByVenue = new Map<string, string[]>();
+    for (const a of state.venueAliases ?? []) {
+      const list = aliasesByVenue.get(a.venueId) ?? [];
+      list.push(a.aliasNormalized);
+      aliasesByVenue.set(a.venueId, list);
+    }
+    const enriched = Object.values(state.editions).map((e) => {
+      const full = this.enrichEdition(state, e);
+      const venueAliases = full.venueId ? aliasesByVenue.get(full.venueId) : undefined;
+      return venueAliases?.length ? { ...full, venueAliases } : full;
+    });
     return suggestEditionMatches(enriched, query, opts);
   }
 
@@ -785,7 +832,7 @@ export class FileLineupStore implements LineupStore {
     const now = new Date().toISOString();
     for (const e of events) {
       const prior = state.events[e.id];
-      const { seriesKind: _seriesKind, ...cleanEvent } = splitEventCity(e);
+      const { seriesKind: _seriesKind, editionSubtitle: _editionSubtitle, tourStop: _tourStop, ...cleanEvent } = splitEventCity(e);
       // A save never undeletes a show: deletedAt is only changed by delete and restore.
       state.events[e.id] = clone({ ...cleanEvent, deletedAt: prior?.deletedAt });
       this.logActivity(state, uid, diffEvent(prior ? splitEventCity(prior) : null, cleanEvent, isCiphertext), now);
@@ -2614,6 +2661,7 @@ export class FileLineupStore implements LineupStore {
         ...(full.region ? { region: full.region } : {}),
         ...(full.country ? { country: full.country } : {}),
         ...(full.subjectKey ? { subjectKey: full.subjectKey } : {}),
+        ...(full.cancelled ? { cancelled: true } : {}),
         artistKeys: full.performances.map((p) => p.artistKey),
       };
     });
@@ -2675,6 +2723,28 @@ export class FileLineupStore implements LineupStore {
           ...(v.setting ? { setting: v.setting } : {}),
         });
       }
+    }
+    return out;
+  }
+
+  async listTourStopSiblings(seriesSlugs: string[]): Promise<Map<string, import('./types').TourStopSibling[]>> {
+    const state = await this.load();
+    const want = new Set(seriesSlugs.filter(Boolean));
+    const out = new Map<string, import('./types').TourStopSibling[]>();
+    if (!want.size) return out;
+    for (const e of Object.values(state.editions)) {
+      if (!e.seriesSlug || !want.has(e.seriesSlug) || e.status === 'draft') continue;
+      const list = out.get(e.seriesSlug) ?? [];
+      list.push({
+        id: e.id,
+        seriesSlug: e.seriesSlug,
+        ...(e.startDate ? { startDate: e.startDate } : {}),
+        ...(e.city ? { city: e.city } : {}),
+        ...(e.venue ? { venue: e.venue } : {}),
+        ...(e.format ? { format: e.format } : {}),
+        ...(e.cancelled ? { cancelled: true } : {}),
+      });
+      out.set(e.seriesSlug, list);
     }
     return out;
   }
@@ -3070,6 +3140,29 @@ export class FileLineupStore implements LineupStore {
     for (const r of state.reviewQueue ?? []) if (r.editionId === dropId) { r.editionId = keepId; review++; }
     let jobs = 0;
     for (const j of Object.values(state.jobs) as Array<{ editionId?: string }>) if (j.editionId === dropId) { j.editionId = keepId; jobs++; }
+    // Inferences (0055): mark colliding active rows on the dropped edition replaced before re-pointing.
+    const activeKeepInf = new Set(
+      (state.editionInferences ?? [])
+        .filter((i) => i.editionId === keepId && i.status === 'active')
+        .map((i) => `${i.field}|${i.subject ?? ''}`),
+    );
+    let infReplaced = 0;
+    let infMoved = 0;
+    for (const i of state.editionInferences ?? []) {
+      if (i.editionId !== dropId) continue;
+      if (i.status === 'active' && activeKeepInf.has(`${i.field}|${i.subject ?? ''}`)) {
+        i.status = 'replaced';
+        i.resolvedBy = actor || 'system';
+        i.resolvedReason = 'Superseded by edition merge';
+        infReplaced++;
+      }
+      i.editionId = keepId;
+      infMoved++;
+    }
+    let tracesMoved = 0;
+    for (const t of state.ingestTraces ?? []) {
+      if (t.editionId === dropId) { t.editionId = keepId; tracesMoved++; }
+    }
     // Tour links (0066): a series that already links the kept edition loses the duplicate, the rest move.
     const linkedSeries = new Set((state.tourLinks ?? []).filter((l) => l.edition_id === keepId).map((l) => l.series_slug));
     const tourBefore = (state.tourLinks ?? []).length;
@@ -3081,6 +3174,7 @@ export class FileLineupStore implements LineupStore {
       keep_id: keepId, drop_id: dropId, events_moved: eventsMoved, attendance_moved: 0,
       performances_moved: moved, performances_duplicate_dropped: dup,
       external_ids_moved: ext, lookup_jobs_moved: jobs, review_rows_moved: review,
+      inferences_moved: infMoved, inferences_replaced: infReplaced, traces_moved: tracesMoved,
       tour_links_moved: tourMoved, tour_links_duplicate_dropped: tourDup,
     };
     this.pushChange(state, { editionId: keepId, actor: actor || 'system', reason, before: { merged_edition: before as unknown as Record<string, unknown> }, after: { merged_into: keepId, ...summary } });
@@ -3181,7 +3275,13 @@ function sortKeys(value: unknown): unknown {
   return value === undefined ? null : value;
 }
 
-const nArtist = (a: SqlArtistImage) => ({ key: a.key, name: a.name, mbid: a.mbid ?? null, resolved_at: a.resolved_at ?? null });
+const nArtist = (a: SqlArtistImage) => ({
+  key: a.key,
+  name: a.name,
+  mbid: a.mbid ?? null,
+  resolved_at: a.resolved_at ?? null,
+  alter_ego_of: a.alter_ego_of ?? null,
+});
 const nPerf = (p: SqlPerformanceImage) => ({
   id: p.id ?? null,
   edition_id: p.edition_id,
@@ -3197,6 +3297,7 @@ const nPerf = (p: SqlPerformanceImage) => ({
   alias: p.alias ?? null,
   b2b: p.b2b?.length ? p.b2b : null,
   set: p.set ?? null,
+  verification: p.verification ?? 'verified',
 });
 const nAlias = (a: ArtistAliasRow) => ({ alias: a.alias, name: a.name });
 const nEntity = (e: SqlEntityImage) => ({
@@ -3237,7 +3338,7 @@ function currentImages(state: FileState, entry: SqlCanonicalEntry): Images {
   return {
     artists: Object.values(state.artists)
       .filter((a) => keys.has(a.key))
-      .map((a) => nArtist({ key: a.key, name: a.name, mbid: a.mbid ?? null, resolved_at: a.resolvedAt ?? null })),
+      .map((a) => nArtist({ key: a.key, name: a.name, mbid: a.mbid ?? null, resolved_at: a.resolvedAt ?? null, alter_ego_of: a.alterEgoOf ?? null })),
     performances: editions.flatMap((ed) =>
       ed.performances.filter((p) => keys.has(p.artistKey)).map((p) => nPerf(performanceImage(ed.id, p))),
     ),
@@ -3281,6 +3382,7 @@ function performanceImage(editionId: string, p: EditionPerformance): SqlPerforma
     b2b: p.b2b ?? null,
     set: p.set ?? null,
     guests: p.guests ?? [],
+    verification: p.verification ?? 'verified',
   };
 }
 
@@ -3308,6 +3410,7 @@ function writeSide(state: FileState, c: Canonical, from: Side, to: Side, at: str
       name: a.name,
       ...(a.mbid != null ? { mbid: a.mbid } : {}),
       ...(a.resolved_at != null ? { resolvedAt: a.resolved_at } : {}),
+      ...(a.alter_ego_of != null ? { alterEgoOf: a.alter_ego_of } : {}),
     };
   }
 

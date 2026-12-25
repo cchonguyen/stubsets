@@ -17,6 +17,7 @@ import {
   type YearGenreCardOptions,
 } from '../services/shareCard';
 import { eventYear, whenLabel } from '../services/format';
+import { eventTitle } from '../services/series';
 import { stubPiecesShared } from '../services/ticket';
 import { parseStubStyle, type StubStyle } from '../services/theme';
 import { TicketStylePicker } from './ThemePicker';
@@ -861,7 +862,7 @@ export const ShareCards: React.FC<{ events: LoggedEvent[]; today: string; sample
           {shown.length === 0 && <option value="">No events match</option>}
           {shown.map((e) => (
             <option key={e.id} value={e.id}>
-              {`${e.name} · ${whenLabel(e) ?? 'undated'}`}
+              {`${eventTitle(e)} · ${whenLabel(e) ?? 'undated'}`}
             </option>
           ))}
         </select>

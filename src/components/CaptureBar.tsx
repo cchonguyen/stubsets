@@ -22,10 +22,12 @@ const editionText = (s: EditionSuggestion): string => (s.year && !s.name.include
 
 // The edition's facts, each left out when unknown: date (or weekends/year), venue and full place, acts.
 function editionFacts(s: EditionSuggestion, matchedWeekend?: number): string[] {
+  const sub = s.subtitle?.trim();
+  const subtitle = sub && !s.name.toLowerCase().includes(sub.toLowerCase()) ? sub : null;
   const when = suggestionWhenLabel(s, matchedWeekend);
   const place = [s.venue, suggestionPlaceLabel(s)].filter(Boolean).join(', ') || null;
   const acts = s.actCount > 0 ? `${s.actCount} ${s.actCount === 1 ? 'act' : 'acts'}` : null;
-  return [when, place, acts].filter((x): x is string => Boolean(x));
+  return [subtitle, when, place, acts].filter((x): x is string => Boolean(x));
 }
 
 // Tour nights become rows in the same list (a pick saves the edition, as for any other row). Duplicates by id are dropped.

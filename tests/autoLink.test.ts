@@ -73,15 +73,15 @@ test('only an unlinked, dated, attended, kept event is a candidate', () => {
   assert.equal(isAutoLinkCandidate(ev({ deletedAt: '2026-01-01' })), false);
 });
 
-test('a link keeps what the person sees and records itself', () => {
+test('a link keeps captured text without copying it into overrides and inherits canon', () => {
   const mine = ev({ name: 'Vertigo World Tour', venue: 'The Wiltern', city: 'Los Angeles' });
   const edition = ed({ name: 'Vertigo', seriesName: 'Griff: Vertigo', seriesAliases: ['Vertigo', 'Vertigo World Tour'], venue: 'The Wiltern', city: undefined });
   const linked = linkedToEdition(mine, edition, now);
   assert.equal(linked.editionId, 'ed1');
-  assert.equal(linked.overrides?.name, 'Vertigo World Tour');
-  assert.equal(linked.overrides?.venue, undefined);
+  assert.deepEqual(linked.overrides, {});
   const shown = resolveEvent(linked, edition);
-  assert.equal(shown.name, 'Vertigo World Tour');
+  // Canonical edition name wins by default; missing edition city falls back to the event's own city.
+  assert.equal(shown.name, 'Vertigo');
   assert.equal(shown.city, 'Los Angeles');
   assert.equal(linked.captured?.name, 'Vertigo World Tour');
   assert.deepEqual(linked.details.autoLinked, { editionId: 'ed1', at: now.toISOString(), reason: 'Same date, name and venue as exactly one verified edition' });
