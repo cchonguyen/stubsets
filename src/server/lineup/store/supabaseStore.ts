@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { ReaderRefreshSources } from '../readerRefresh';
 import { SupabaseClient } from '@supabase/supabase-js';
 import type { ActSetRow, AiCallRow, GenreChangeQuery, GenreVocabChangeQuery, GenreVocabWriteMeta, GenreVocabWriteRow, GenreWriteMeta, GenreWriteRow, IngestTraceRow, MergeSummary } from './types';
@@ -24,7 +25,7 @@ import {
   SourceStat,
   SourceType,
 } from '../types';
-import { LoggedEvent } from '../../events/types';
+import { LoggedEvent, type SeenAct } from '../../events/types';
 import { diffEvent, type ActivityDraft, type ActivityEntry } from '../../events/activityLog';
 import { isCiphertext } from '../../auth/vault';
 import { splitEventCity } from '../../events/regions';
@@ -97,6 +98,129 @@ function mapEditionInference(r: any): EditionInference {
 
 function mapInferenceVote(r: any): InferenceVote {
   return { id: r.id, inferenceId: r.inference_id, memberId: r.member_id, createdAt: r.created_at };
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function cleanSetText(v: string | null | undefined): string {
+  return (v ?? '').replace(/\u00a0/g, ' ').trim();
+}
+
+export interface LoggedEventSetRow {
+  id: string;
+  logged_event_id: string;
+  artist_id: string | null;
+  artist_key: string;
+  custom_artist_name: string;
+  billed_alias: string | null;
+  set_qualifier: string | null;
+  role: 'headliner' | 'support' | null;
+  role_source: 'you' | 'lineup' | null;
+  favourite: boolean;
+  solo: boolean;
+  solo_set: string | null;
+  source: 'you' | 'lineup';
+  slot_id: string | null;
+  b2b: string[];
+  guests: unknown[];
+  position: number;
+}
+
+// Convert a LoggedEvent's seen[] into normalized logged_event_sets rows,
+// deduplicating deterministically against the two partial unique indexes
+// (slot_id IS NULL vs slot_id IS NOT NULL) so dual-write inserts never hit 23505.
+export function seenToSetRows(eventId: string, seen: SeenAct[]): LoggedEventSetRow[] {
+  if (!Array.isArray(seen) || !seen.length) return [];
+  const parsed: Array<LoggedEventSetRow & { pos: number; b2bSorted: string }> = [];
+  for (let i = 0; i < seen.length; i++) {
+    const a = seen[i];
+    if (!a || typeof a !== 'object') continue;
+    const key = cleanSetText(a.key);
+    const name = cleanSetText(a.name);
+    if (!key || !name) continue;
+    const slotId = cleanSetText(a.slotId) || null;
+    const b2b = Array.isArray(a.b2b) ? a.b2b.map((x) => cleanSetText(x)).filter(Boolean) : [];
+    const role = a.role === 'headliner' || a.role === 'support' ? a.role : null;
+    const roleSource = a.roleFrom === 'you' || a.roleFrom === 'lineup' ? a.roleFrom : null;
+    const source = a.from === 'lineup' ? 'lineup' : 'you';
+    parsed.push({
+      id: typeof a.id === 'string' && UUID_RE.test(a.id) ? a.id : randomUUID(),
+      logged_event_id: eventId,
+      artist_id: typeof a.artistId === 'string' && UUID_RE.test(a.artistId) ? a.artistId : null,
+      artist_key: key,
+      custom_artist_name: name,
+      billed_alias: cleanSetText(a.alias) || null,
+      set_qualifier: cleanSetText(a.set) || null,
+      role,
+      role_source: roleSource,
+      favourite: Boolean(a.favourite),
+      solo: Boolean(a.solo),
+      solo_set: cleanSetText(a.soloSet) || null,
+      source,
+      slot_id: slotId,
+      b2b,
+      guests: Array.isArray(a.guests) ? a.guests : [],
+      position: i,
+      pos: i,
+      b2bSorted: [...b2b].sort().join('\u0000'),
+    });
+  }
+
+  // Drop orphan slot_id IS NULL B2B duplicates when the same artist already has a slotted B2B with identical partners.
+  const slottedB2bKeys = new Set(
+    parsed.filter((r) => r.slot_id && r.b2b.length > 0).map((r) => `${r.artist_key}\u0000${r.b2bSorted}`),
+  );
+  const filtered = parsed.filter(
+    (r) => !(!r.slot_id && r.b2b.length > 0 && slottedB2bKeys.has(`${r.artist_key}\u0000${r.b2bSorted}`)),
+  );
+
+  // Deduplicate on the two partial unique keys while merging boolean flags and keeping best spelling/source.
+  const groups = new Map<string, LoggedEventSetRow & { pos: number }>();
+  const rank = (r: LoggedEventSetRow & { pos: number }) => ({
+    mixedCase: r.custom_artist_name !== r.custom_artist_name.toUpperCase() ? 1 : 0,
+    fromYou: r.source === 'you' ? 1 : 0,
+  });
+  for (const r of filtered) {
+    const uniqKey = r.slot_id
+      ? `S:${r.slot_id}\u0000${r.artist_key}`
+      : `0:${r.artist_key}\u0000${(r.set_qualifier ?? '').toLowerCase()}`;
+    const existing = groups.get(uniqKey);
+    if (!existing) {
+      groups.set(uniqKey, { ...r });
+      continue;
+    }
+    const rRank = rank(r);
+    const eRank = rank(existing);
+    const rWins =
+      rRank.mixedCase > eRank.mixedCase ||
+      (rRank.mixedCase === eRank.mixedCase && rRank.fromYou > eRank.fromYou) ||
+      (rRank.mixedCase === eRank.mixedCase && rRank.fromYou === eRank.fromYou && r.pos < existing.pos);
+    const winner = rWins ? r : existing;
+    const loser = rWins ? existing : r;
+    groups.set(uniqKey, {
+      ...winner,
+      artist_id: winner.artist_id ?? loser.artist_id,
+      billed_alias: winner.billed_alias ?? loser.billed_alias,
+      set_qualifier: winner.set_qualifier ?? loser.set_qualifier,
+      role: winner.role ?? loser.role,
+      role_source: winner.role_source ?? loser.role_source,
+      favourite: winner.favourite || loser.favourite,
+      solo: winner.solo || loser.solo,
+      solo_set: winner.solo_set ?? loser.solo_set,
+      b2b: winner.b2b.length ? winner.b2b : loser.b2b,
+      guests: winner.guests.length ? winner.guests : loser.guests,
+      pos: Math.min(winner.pos, loser.pos),
+    });
+  }
+
+  return [...groups.values()]
+    .sort((a, b) => a.pos - b.pos || a.id.localeCompare(b.id))
+    .map(({ pos: _pos, ...row }, idx) => ({ ...row, position: idx }));
+}
+
+function isMissingRelation(error: { code?: string; message?: string } | null | undefined, name: string): boolean {
+  if (!error) return false;
+  return error.code === '42P01' || error.code === 'PGRST205' || new RegExp(name, 'i').test(error.message ?? '');
 }
 
 // Names migration 0065 only when the database says a tour table or function is missing, so other errors read as themselves.
@@ -1618,6 +1742,13 @@ export class SupabaseLineupStore implements LineupStore {
       groups.set(key, [...(groups.get(key) ?? []), row]);
     }
     for (const rows of groups.values()) this.check(await this.own('logged_events').upsert(rows), 'putEvents');
+    // Dual-write normalized logged_event_sets (0093) only for events whose seen[] changed.
+    // Metadata-only saves trigger zero logged_event_sets calls.
+    const seenChanged = list.filter((e) => {
+      const prev = before.get(e.id);
+      return prev ? JSON.stringify(prev.seen ?? []) !== JSON.stringify(e.seen ?? []) : (e.seen?.length ?? 0) > 0;
+    });
+    if (seenChanged.length) await this.syncLoggedEventSets(seenChanged);
     const now = new Date().toISOString();
     await this.writeActivity(
       list.flatMap((e) => {
@@ -1715,8 +1846,44 @@ export class SupabaseLineupStore implements LineupStore {
     return (rows ?? []).map((r: any) => this.rowToEvent(r));
   }
 
+  // Batched dual-write into public.logged_event_sets (0093). Skips silently during the brief deploy window before 0093 applies.
+  private async syncLoggedEventSets(events: LoggedEvent[]) {
+    const ids = events.map((e) => e.id);
+    const delRes = await this.mine(this.own('logged_event_sets').delete().in('logged_event_id', ids));
+    if (delRes.error) {
+      if (isMissingRelation(delRes.error, 'logged_event_sets')) return;
+      throw dbError(delRes.error, `Supabase syncLoggedEventSets delete failed: ${delRes.error.message}`);
+    }
+    const rows = events.flatMap((e) => seenToSetRows(e.id, e.seen ?? []).map((r) => this.stamp(r)));
+    if (rows.length) {
+      this.check(await this.own('logged_event_sets').insert(rows), 'syncLoggedEventSets insert');
+    }
+  }
+
   async listSeenArtistNames(): Promise<string[]> {
     const names: string[] = [];
+    let useLegacy = false;
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await this.mine(
+        this.own('active_logged_event_sets').select('custom_artist_name').order('id', { ascending: true }),
+      ).range(from, from + 999);
+      if (error) {
+        if (from === 0 && isMissingRelation(error, 'active_logged_event_sets')) {
+          useLegacy = true;
+          break;
+        }
+        throw dbError(error, `Supabase listSeenArtistNames failed: ${error.message}`);
+      }
+      const rows = data ?? [];
+      for (const r of rows) {
+        if (r && typeof (r as any).custom_artist_name === 'string' && (r as any).custom_artist_name.trim()) {
+          names.push((r as any).custom_artist_name.trim());
+        }
+      }
+      if (rows.length < 1000) break;
+    }
+    if (!useLegacy) return names;
+    // Deploy-window fallback before migration 0093 creates active_logged_event_sets.
     for (let from = 0; ; from += 1000) {
       const { data, error } = await this.mine(
         this.own('logged_events')
