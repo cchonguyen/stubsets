@@ -108,7 +108,7 @@ test('SupabaseLineupStore: pages through rows and respects scoping in listSeenAr
             const data: any[] = [];
             for (let i = 0; i < count; i++) {
               const idx = from + i;
-              data.push({ seen: [{ name: `Artist ${idx}` }] });
+              data.push({ custom_artist_name: `Artist ${idx}` });
             }
             return Promise.resolve({ data, error: null });
           },
@@ -134,10 +134,9 @@ test('SupabaseLineupStore: pages through rows and respects scoping in listSeenAr
 
   // Verify scoping filter was applied to each query
   for (const q of queries) {
-    assert.equal(q.table, 'logged_events');
-    assert.equal(q.select, 'seen');
+    assert.equal(q.table, 'active_logged_event_sets');
+    assert.equal(q.select, 'custom_artist_name');
     assert.deepEqual(q.order, { col: 'id', opts: { ascending: true } });
     assert.ok(q.filters.some((f) => f.col === 'user_id' && f.val === ANN.userId));
-    assert.ok(q.filters.some((f) => f.col === 'deleted_at' && f.val === null));
   }
 });
