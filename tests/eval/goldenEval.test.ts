@@ -7,6 +7,7 @@ import { decomposeBlurb } from '../../src/server/events/blurb.ts';
 import { braveFinder, researchEvent, type DetailFinder } from '../../src/server/events/details.ts';
 import { checkedCandidate } from '../../src/server/events/detailsGemini.ts';
 import { newEvent } from '../../src/server/events/service.ts';
+import { FORMATS } from '../../src/shared/formats.ts';
 import { normalizeName } from '../../src/server/lineup/text.ts';
 import type { Fetcher } from '../../src/server/lineup/types.ts';
 import {
@@ -239,6 +240,30 @@ test('golden dataset offline replay: zero false auto-applies and baseline scorec
             top3.some((cand) => (cand.performers ?? []).some((p) => sameText(p.name, c.expected.headlinerName)))),
       );
 
+      const FORMAT_KEY_BY_LABEL = new Map<string, string>();
+      for (const f of FORMATS) {
+        FORMAT_KEY_BY_LABEL.set(normalizeName(f.key), f.key);
+        FORMAT_KEY_BY_LABEL.set(normalizeName(f.label), f.key);
+      }
+      const normFormat = (v?: string | null): string | null => {
+        if (!v) return null;
+        const n = normalizeName(v);
+        if (FORMAT_KEY_BY_LABEL.has(n)) return FORMAT_KEY_BY_LABEL.get(n)!;
+        if (n === 'club') return 'club_night';
+        if (n === 'preparty' || n === 'pre party') return 'pre_party';
+        return n;
+      };
+      const expectedFmt = normFormat(c.expected.format);
+      const predictedFmts = [blurb.inferredFormat?.format, ...top3.map((cand) => cand.inferredFormat?.format)]
+        .map(normFormat)
+        .filter((f): f is string => Boolean(f));
+      const formatHit = Boolean(expectedFmt && predictedFmts.includes(expectedFmt));
+      const seriesHit = Boolean(
+        c.expected.seriesName &&
+          (sameText(blurb.seriesName, c.expected.seriesName) ||
+            top3.some((cand) => sameText(cand.seriesName, c.expected.seriesName))),
+      );
+
       results.push({
         id: c.id,
         bucket: c.bucket,
@@ -256,8 +281,8 @@ test('golden dataset offline replay: zero false auto-applies and baseline scorec
           cand3Venue: c.expected.venue ? cand3VenueHit : null,
           autoRegion: c.expected.region ? sameText(resolved.region, c.expected.region) : null,
           cand3Region: c.expected.region ? cand3RegionHit : null,
-          format: c.expected.format ? false : null,
-          series: c.expected.seriesName ? false : null,
+          format: c.expected.format ? formatHit : null,
+          series: c.expected.seriesName ? seriesHit : null,
         },
       });
     }

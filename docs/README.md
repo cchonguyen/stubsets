@@ -49,6 +49,7 @@ Active specs, backlog items, and `AGENTS.md`-referenced specs:
 | [specs/muse-free-week.md](specs/muse-free-week.md) | Built (69.1, 69.2). The free week ends 2026-12-15 and the reader returns to Gemini by itself at 8 PM Pacific. |
 | [specs/model-trials.md](specs/model-trials.md) | Built (69.3): any OpenAI-style AI model by settings, with a trial end time, and adopting it. |
 | [specs/global-editions-admin-spec.md](specs/global-editions-admin-spec.md) | Slices 1 to 4 built. Slice 5 (component reuse) not planned yet. |
+| [specs/unified-enrichment-pipeline.md](specs/unified-enrichment-pipeline.md) | Slice 1 in progress (2026-12-25): Tier 0 series/edition/format resolution and calibrated golden eval baseline. |
 | [specs/series-type-fix.md](specs/series-type-fix.md) | Slices 1, 2, 3 and 5 merged. Slice 4 (the nine tours) not recorded as done. |
 | [tier3-specs.md](tier3-specs.md) | TECH-04 and FETCH-01 built. The other Tier 3 tickets not started. |
 | [engineering-ticket-bank.md](engineering-ticket-bank.md) | Backlog of open tickets. Closed ones are in [archive/engineering-ticket-bank-closed.md](archive/engineering-ticket-bank-closed.md). |

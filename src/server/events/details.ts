@@ -38,6 +38,8 @@ export interface DetailsLookupDiagnostics {
     artistLookupsUsed: number;
     venueMatched: boolean;
     venueIdsChecked?: number;
+    seriesMatched?: boolean;
+    tier0ShortCircuit?: boolean;
     isAfterparty: boolean;
     anchorSource: 'user_event' | 'edition' | 'none';
     hasAnchorWindow: boolean;
@@ -1020,6 +1022,7 @@ export async function researchEvent(
   const mode: DetailsLookupDiagnostics['mode'] = reader ? 'deep' : 'structured';
   const usedSearchAs = Boolean(opts?.searchQuery?.trim());
   let blurb: DecomposedBlurb = { isAfterparty: false, venueIds: [], artistLookupsUsed: 0, anchorSource: 'none' };
+  let tier0ShortCircuit = false;
   const stats = createQueryStats();
   let fallbackTriggered = false;
   let fallbackSkipReason: DetailsLookupDiagnostics['structured']['fallbackSkipReason'] = 'not_needed';
@@ -1040,6 +1043,8 @@ export async function researchEvent(
         artistLookupsUsed: blurb.artistLookupsUsed,
         venueMatched: Boolean(blurb.venueId || blurb.venueHint),
         ...(blurb.venueIds.length > 0 ? { venueIdsChecked: blurb.venueIds.length } : {}),
+        ...(blurb.seriesSlug ? { seriesMatched: true } : { seriesMatched: false }),
+        tier0ShortCircuit,
         isAfterparty: blurb.isAfterparty,
         anchorSource: blurb.anchorSource,
         hasAnchorWindow: Boolean(blurb.dateWindow),
@@ -1134,6 +1139,70 @@ export async function researchEvent(
     notes.push(`anchor: using ${blurb.anchorDate} (±1 day)${metro ? ` in ${metro}` : ''} from matching event.`);
   }
 
+  // Tier 0 local edition resolution with unique-edition short-circuit guardrail:
+  // Short-circuit external search ONLY when seriesSlug + explicit year (and !isAfterparty) resolves
+  // to exactly 1 verified/confirmed non-cancelled edition (or event.startDate disambiguates to 1).
+  // If 2+ verified editions exist for that series+year (e.g. W1/W2), emit all as chooseOnly without short-circuiting.
+  const activeStore = opts?.store ?? catalog?.store;
+  if (
+    !skipCanon &&
+    !blurb.isAfterparty &&
+    blurb.seriesSlug &&
+    year &&
+    typeof activeStore?.listEditionsBySeriesSlugs === 'function'
+  ) {
+    try {
+      const seriesEditions = await activeStore.listEditionsBySeriesSlugs([blurb.seriesSlug]);
+      let verified = seriesEditions.filter(
+        (ed) =>
+          ed.year === year &&
+          !ed.cancelled &&
+          (ed.status === 'verified' || ed.status === 'confirmed'),
+      );
+      if (event.startDate) {
+        const covering = verified.filter((ed) => ed.startDate === event.startDate);
+        if (covering.length > 0) verified = covering;
+      }
+      const tier0Candidates: DetailCandidate[] = verified.map((ed) => {
+        const fields = EVENT_FIELDS.filter((f) => Boolean(ed[f]));
+        return {
+          id: randomUUID(),
+          editionId: ed.id,
+          seriesSlug: blurb.seriesSlug,
+          seriesName: blurb.seriesName,
+          ...(ed.name ? { name: ed.name } : {}),
+          ...(ed.startDate ? { startDate: ed.startDate } : {}),
+          ...(ed.endDate ? { endDate: ed.endDate } : {}),
+          ...(ed.venue ? { venue: ed.venue } : {}),
+          ...(ed.city ? { city: ed.city } : {}),
+          ...(ed.region ? { region: ed.region } : {}),
+          ...(ed.country ? { country: ed.country } : {}),
+          ...(blurb.inferredFormat ? { inferredFormat: blurb.inferredFormat } : {}),
+          origin: 'catalog_tier0' as const,
+          chooseOnly: true,
+          sources: [{ sourceType: 'promoter' as SourceType, sourceUrl: '', fields }],
+        };
+      });
+      if (tier0Candidates.length === 1) {
+        tier0ShortCircuit = true;
+        const only = tier0Candidates[0];
+        if (event.startDate && only.startDate === event.startDate) {
+          const filled = applyCandidate(event, only, false);
+          notes.push(`tier0: matched unique verified edition for series ${blurb.seriesName ?? blurb.seriesSlug} (${year}).`);
+          return done({ status: 'matched', candidates: [{ ...only, chooseOnly: false }], notes }, filled);
+        }
+        notes.push(`tier0: matched unique verified edition for series ${blurb.seriesName ?? blurb.seriesSlug} (${year}).`);
+        return done({ status: 'choose', candidates: [only], notes });
+      }
+      if (tier0Candidates.length >= 2) {
+        notes.push(`tier0: ${tier0Candidates.length} verified editions for series ${blurb.seriesName ?? blurb.seriesSlug} (${year}); offering all without short-circuit.`);
+        found.push(...tier0Candidates);
+      }
+    } catch {
+      // Tier 0 lookup is best-effort; never block external research.
+    }
+  }
+
   const q: DetailQuery = {
     name: searchName,
     year,
@@ -1214,7 +1283,12 @@ export async function researchEvent(
   }
 
   if (catalog) await persistOccurrence(event, found, catalog, notes);
-  const merged = rankCandidates(mergeCandidates(found), event.venue);
+  const merged = rankCandidates(mergeCandidates(found), event.venue).map((c) => ({
+    ...c,
+    ...(!c.seriesSlug && blurb.seriesSlug ? { seriesSlug: blurb.seriesSlug } : {}),
+    ...(!c.seriesName && blurb.seriesName ? { seriesName: blurb.seriesName } : {}),
+    ...(!c.inferredFormat && blurb.inferredFormat ? { inferredFormat: blurb.inferredFormat } : {}),
+  }));
   if (!merged.length) {
     return year
       ? done({ status: 'none', candidates: [], notes })

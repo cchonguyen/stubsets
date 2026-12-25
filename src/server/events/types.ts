@@ -46,6 +46,7 @@ export interface FieldSource {
 export interface DetailCandidate {
   id: string;
   editionId?: string;
+  seriesSlug?: string;
   seriesName?: string;
   weekends?: EditionWeekend[];
   name?: string;
@@ -55,6 +56,8 @@ export interface DetailCandidate {
   city?: string; // "City, ST" as sources give it; split when it is stored
   region?: string;
   country?: string;
+  // Deterministic inferred Format (src/server/events/formatGuess.ts) using canonical src/shared/formats.ts keys.
+  inferredFormat?: { format: string; by: 'name' | 'scale' | 'venue-label' | 'venue'; reason: string };
   // quote: the words a web page used for the date, when it came from web search.
   // readBy: 'gemini' when you asked Gemini to read the page (the quote is still
   // checked against the page in code).
@@ -65,8 +68,8 @@ export interface DetailCandidate {
   // When true, this candidate is never auto-applied (even when the event already has a full startDate);
   // it always waits in status: 'choose' for an explicit tap.
   chooseOnly?: boolean;
-  // Provenance badge hint for non-fetched candidates ('snippet': Brave search preview, 'pasted': user pasted text).
-  origin?: 'snippet' | 'pasted';
+  // Provenance badge hint for non-fetched candidates ('catalog_tier0': local catalog edition, 'snippet': Brave search preview, 'pasted': user pasted text).
+  origin?: 'catalog_tier0' | 'snippet' | 'pasted';
 }
 
 // pending: not researched yet; needs_date: research needs at least a year;

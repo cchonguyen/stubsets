@@ -133,7 +133,7 @@ async function main() {
       .from('event_editions')
       .select('id, name, year, start_date, end_date, venue, venue_id, city, region, series_slug, format, status')
       .limit(600),
-    db.from('event_series').select('slug, name, kind, city, region, artist_keys').limit(300),
+    db.from('event_series').select('slug, name, kind, aliases, city, region, artist_keys').limit(300),
     db.from('canonical_artists').select('key, name').limit(1500),
     db.from('artist_aliases').select('alias_normalized, canonical_name').limit(2000),
     db.from('canonical_venues').select('id, name, city, region, country, default_format').limit(1000),
@@ -569,8 +569,65 @@ async function main() {
       };
     });
 
+  // Targeted fetch to avoid PostgREST's 1,000-row cap silently dropping referenced artists
+  // (e.g. "Seven Lions", "ODESZA", "San Holo", "Oliver Smith", "Fred again..", "Agents of Time", "Jeff Mills", "Illenium").
+  const wantedArtistKeys = new Set<string>(referencedArtistKeys);
+  for (const c of cases) {
+    for (const candidateName of [c.expected.artistName, c.expected.headlinerName]) {
+      if (!candidateName) continue;
+      const norm = normalizeName(candidateName);
+      if (norm) wantedArtistKeys.add(norm);
+    }
+  }
+  const haveArtistKeys = new Set(rawArtists.map((a) => String(a.key)));
+  const missingArtistKeys = [...wantedArtistKeys].filter((k) => k && !haveArtistKeys.has(k));
+  if (missingArtistKeys.length > 0) {
+    const extraRes = await db
+      .from('canonical_artists')
+      .select('key, name')
+      .in('key', missingArtistKeys)
+      .limit(200);
+    if (extraRes.error) throw new Error(`Supabase read failed on canonical_artists (referenced): ${extraRes.error.message}`);
+    for (const a of (extraRes.data ?? []) as any[]) {
+      const k = String(a.key);
+      if (!haveArtistKeys.has(k)) {
+        rawArtists.push(a);
+        haveArtistKeys.add(k);
+        const kn = normalizeName(k);
+        const nn = normalizeName(String(a.name ?? k));
+        if (kn && !artistKeyByNorm.has(kn)) artistKeyByNorm.set(kn, k);
+        if (nn && !artistKeyByNorm.has(nn)) artistKeyByNorm.set(nn, k);
+        referencedArtistKeys.add(k);
+      }
+    }
+  }
+
+  // Also fetch any missing artist_aliases for referenced artists.
+  const referencedCanonicalNames = [...new Set(
+    rawArtists
+      .filter((a) => referencedArtistKeys.has(String(a.key)) || wantedArtistKeys.has(normalizeName(String(a.name ?? a.key))))
+      .map((a) => String(a.name ?? a.key)),
+  )];
+  if (referencedCanonicalNames.length > 0) {
+    const extraAliasRes = await db
+      .from('artist_aliases')
+      .select('alias_normalized, canonical_name')
+      .in('canonical_name', referencedCanonicalNames)
+      .limit(500);
+    if (!extraAliasRes.error) {
+      const seenAlias = new Set(rawArtistAliases.map((al) => `${al.alias_normalized}|${al.canonical_name}`));
+      for (const al of (extraAliasRes.data ?? []) as any[]) {
+        const sig = `${al.alias_normalized}|${al.canonical_name}`;
+        if (!seenAlias.has(sig)) {
+          rawArtistAliases.push(al);
+          seenAlias.add(sig);
+        }
+      }
+    }
+  }
+
   // Include ALL referenced artists (never truncated behind the 250-row slice) + small top slice for breadth.
-  const artistSet = new Set<string>(referencedArtistKeys);
+  const artistSet = new Set<string>([...referencedArtistKeys, ...wantedArtistKeys]);
   for (const a of rawArtists.slice(0, 250)) artistSet.add(a.key);
   const canonical_artists = rawArtists
     .filter((a) => artistSet.has(a.key) || artistSet.has(normalizeName(String(a.name ?? a.key))))
@@ -595,6 +652,7 @@ async function main() {
       slug: String(s.slug),
       name: String(s.name ?? s.slug),
       ...(s.kind ? { kind: String(s.kind) } : {}),
+      ...(Array.isArray(s.aliases) && s.aliases.length ? { aliases: s.aliases.map(String) } : {}),
       ...(s.city ? { city: String(s.city) } : {}),
       ...(s.region ? { region: String(s.region) } : {}),
     }));

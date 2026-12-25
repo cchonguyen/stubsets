@@ -713,6 +713,8 @@ export interface LineupStore {
   findVenuesByAliases(aliasesNormalized: string[]): Promise<Map<string, CanonicalVenue>>;
   // Batched alias lookup returning all matching venues per normalized alias (venueFill).
   listVenuesByAliases?(aliasesNormalized: string[]): Promise<Map<string, CanonicalVenue[]>>;
+  // Indexed batched lookup of event_series by derived slugs and aliases (Tier 0 blurb resolution).
+  findSeriesByAliases?(phrases: string[]): Promise<Array<{ slug: string; name: string; kind?: string; aliases?: string[]; city?: string; region?: string }>>;
   // Tour import (migration 0065, docs/specs/tour-ingestion-v1.md). Writes go through tour_commit in one transaction.
   commitTourBatch(batch: TourCommitBatch): Promise<TourCommitCounts>;
   listTourLinks(seriesSlug: string): Promise<TourLinkRow[]>;
@@ -742,7 +744,7 @@ export interface LineupStore {
   // Slim lists of canonical editions for owner Manage views (Place, Artist, Series).
   listEditionsByPlace?(place: { city: string; region?: string; country?: string }): Promise<Array<{ id: string; name: string; year: number; startDate?: string; venue?: string; status?: EditionHeader['status']; cancelled?: boolean }>>;
   listEditionsByArtistKey?(artistKey: string): Promise<Array<{ id: string; name: string; year: number; startDate?: string; venue?: string; status?: EditionHeader['status']; cancelled?: boolean }>>;
-  listEditionsBySeriesSlugs?(slugs: string[]): Promise<Array<{ id: string; name: string; year: number; startDate?: string; venue?: string; status?: EditionHeader['status']; cancelled?: boolean }>>;
+  listEditionsBySeriesSlugs?(slugs: string[]): Promise<Array<{ id: string; name: string; year: number; startDate?: string; endDate?: string; venue?: string; city?: string; region?: string; country?: string; status?: EditionHeader['status']; cancelled?: boolean }>>;
   // Slim catalog summaries for owner Manage > Places and Manage > Venues.
   listCatalogPlaceSummaries?(): Promise<Array<{ key: string; city: string; region?: string; country?: string; editionCount: number }>>;
   listCatalogVenueSummaries?(): Promise<Array<{ id: string; name: string; nameNormalized: string; city?: string; region?: string; country?: string; editionCount: number }>>;

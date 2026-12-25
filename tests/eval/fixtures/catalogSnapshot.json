@@ -1,5 +1,5 @@
 {
-  "exportedAt": "2026-12-25T16:22:15.008Z",
+  "exportedAt": "2026-12-25T16:56:09.672Z",
   "source": "supabase",
   "canonical_artists": [
     {
@@ -1017,6 +1017,50 @@
     {
       "key": "illenium",
       "name": "Illenium"
+    },
+    {
+      "key": "embrz",
+      "name": "EMBRZ"
+    },
+    {
+      "key": "seven lions",
+      "name": "Seven Lions"
+    },
+    {
+      "key": "odesza",
+      "name": "ODESZA"
+    },
+    {
+      "key": "forester",
+      "name": "Forester"
+    },
+    {
+      "key": "san holo",
+      "name": "San Holo"
+    },
+    {
+      "key": "jeff mills",
+      "name": "Jeff Mills"
+    },
+    {
+      "key": "sg lewis",
+      "name": "SG Lewis"
+    },
+    {
+      "key": "agents of time",
+      "name": "Agents of Time"
+    },
+    {
+      "key": "fred again",
+      "name": "Fred Again.."
+    },
+    {
+      "key": "morten",
+      "name": "Morten"
+    },
+    {
+      "key": "oliver smith",
+      "name": "Oliver Smith"
     }
   ],
   "artist_aliases": [
@@ -1169,12 +1213,20 @@
       "artistKey": "flowerovlove"
     },
     {
+      "aliasNormalized": "seven lions",
+      "artistKey": "seven lions"
+    },
+    {
       "aliasNormalized": "zulan",
       "artistKey": "zulan"
     },
     {
       "aliasNormalized": "vtss",
       "artistKey": "vtss"
+    },
+    {
+      "aliasNormalized": "seven lion",
+      "artistKey": "seven lions"
     },
     {
       "aliasNormalized": "madeon",
@@ -1203,6 +1255,10 @@
     {
       "aliasNormalized": "uicideboy",
       "artistKey": "uicideboy"
+    },
+    {
+      "aliasNormalized": "odesza",
+      "artistKey": "odesza"
     },
     {
       "aliasNormalized": "victor ruiz",
@@ -1297,6 +1353,10 @@
       "artistKey": "fcukers"
     },
     {
+      "aliasNormalized": "forester dj set",
+      "artistKey": "forester"
+    },
+    {
       "aliasNormalized": "gareth emery presents decades",
       "artistKey": "gareth emery"
     },
@@ -1343,6 +1403,22 @@
     {
       "aliasNormalized": "nimino",
       "artistKey": "nimino"
+    },
+    {
+      "aliasNormalized": "san holo dj set",
+      "artistKey": "san holo"
+    },
+    {
+      "aliasNormalized": "san holo wholesome riddim set",
+      "artistKey": "san holo"
+    },
+    {
+      "aliasNormalized": "san holo",
+      "artistKey": "san holo"
+    },
+    {
+      "aliasNormalized": "sg lewis live",
+      "artistKey": "sg lewis"
     },
     {
       "aliasNormalized": "porter robinson dj set",
@@ -1831,6 +1907,9 @@
       "slug": "white-party-bangkok",
       "name": "White Party Bangkok",
       "kind": "festival",
+      "aliases": [
+        "White party"
+      ],
       "city": "Bangkok",
       "region": "Bangkok"
     },
@@ -1867,7 +1946,10 @@
     {
       "slug": "childish-tour",
       "name": "Lane 8: Childish Tour",
-      "kind": "tour"
+      "kind": "tour",
+      "aliases": [
+        "Childish Tour"
+      ]
     },
     {
       "slug": "sneijder-pres-alt1",
@@ -1878,6 +1960,9 @@
       "slug": "dreamstate-san-francisco",
       "name": "Dreamstate San Francisco",
       "kind": "festival",
+      "aliases": [
+        "Dreamstate SF"
+      ],
       "city": "San Francisco",
       "region": "CA"
     },
@@ -1896,7 +1981,11 @@
     {
       "slug": "griff",
       "name": "Griff: Vertigo",
-      "kind": "tour"
+      "kind": "tour",
+      "aliases": [
+        "Vertigo",
+        "Vertigo World Tour"
+      ]
     },
     {
       "slug": "jason-ross-atlas-tour",
@@ -1928,22 +2017,35 @@
     {
       "slug": "taylor-swift-the-eras-tour",
       "name": "Taylor Swift: The Eras Tour",
-      "kind": "tour"
+      "kind": "tour",
+      "aliases": [
+        "Taylor Swift | The Eras Tour",
+        "The Eras Tour"
+      ]
     },
     {
       "slug": "blue-babu-tour",
       "name": "Jai Wolf: Blue Babu Tour",
-      "kind": "tour"
+      "kind": "tour",
+      "aliases": [
+        "Blue Babu"
+      ]
     },
     {
       "slug": "tove-lo-dirt-femme-tour",
       "name": "Tove Lo: Dirt Femme Tour",
-      "kind": "tour"
+      "kind": "tour",
+      "aliases": [
+        "Dirt Femme Tour"
+      ]
     },
     {
       "slug": "sabai-ikigai-live",
       "name": "SABAI: IKIGAI LIVE",
-      "kind": "tour"
+      "kind": "tour",
+      "aliases": [
+        "Ikigai Live"
+      ]
     },
     {
       "slug": "illenium-trilogy",
@@ -1953,7 +2055,10 @@
     {
       "slug": "madeon-victory-live",
       "name": "MADEON: Victory Live",
-      "kind": "tour"
+      "kind": "tour",
+      "aliases": [
+        "Victory Live"
+      ]
     },
     {
       "slug": "sara-landry-hekate",
@@ -1968,7 +2073,10 @@
     {
       "slug": "isoknock",
       "name": "ISOKNOCK",
-      "kind": "festival"
+      "kind": "festival",
+      "aliases": [
+        "ISOKNOCK 4"
+      ]
     },
     {
       "slug": "everything-always",
@@ -1984,6 +2092,10 @@
       "slug": "illenium-gorge",
       "name": "Illenium: The Gorge",
       "kind": "festival",
+      "aliases": [
+        "Illenium @ the Gorge",
+        "Illenium at the Gorge"
+      ],
       "city": "George",
       "region": "WA"
     },
@@ -1995,7 +2107,10 @@
     {
       "slug": "john-summit-ctrl-escape",
       "name": "John Summit: CTRL ESCAPE",
-      "kind": "tour"
+      "kind": "tour",
+      "aliases": [
+        "CTRL ESCAPE"
+      ]
     },
     {
       "slug": "the-last-goodbye-tour",
@@ -2015,7 +2130,10 @@
     {
       "slug": "meduza-james-hype-our-house",
       "name": "MEDUZA & James Hype: Our House",
-      "kind": "tour"
+      "kind": "tour",
+      "aliases": [
+        "Our House"
+      ]
     },
     {
       "slug": "porter-robinson-and-ninajirachi",
@@ -2035,17 +2153,27 @@
     {
       "slug": "gareth-emery-lsr-city",
       "name": "Gareth Emery: LSR/CITY",
-      "kind": "tour"
+      "kind": "tour",
+      "aliases": [
+        "LSR/CITY"
+      ]
     },
     {
       "slug": "atlantis-cruise",
       "name": "Atlantis Cruise",
-      "kind": "festival"
+      "kind": "festival",
+      "aliases": [
+        "Atlantis Cruise Carribean"
+      ]
     },
     {
       "slug": "i-love-my-computer",
       "name": "Ninajirachi: I Love My Computer and It Loves Me",
-      "kind": "tour"
+      "kind": "tour",
+      "aliases": [
+        "I Love My Computer",
+        "I Love My Computer and It Loves Me"
+      ]
     },
     {
       "slug": "beyond-wonderland-southern-california",
@@ -2062,7 +2190,10 @@
     {
       "slug": "tension-tour",
       "name": "Kylie Minogue: Tension Tour",
-      "kind": "tour"
+      "kind": "tour",
+      "aliases": [
+        "Tension Tour"
+      ]
     },
     {
       "slug": "beyond-the-veil-the-journey-iii-tour",
@@ -2073,6 +2204,10 @@
       "slug": "above-and-beyond-group-therapy-weekender",
       "name": "Above & Beyond Group Therapy Weekender",
       "kind": "festival",
+      "aliases": [
+        "ABGT Weekender",
+        "Above & Beyond: Group Therapy"
+      ],
       "city": "George",
       "region": "WA"
     },
@@ -2080,6 +2215,9 @@
       "slug": "edc-las-vegas",
       "name": "EDC Las Vegas",
       "kind": "festival",
+      "aliases": [
+        "EDC"
+      ],
       "city": "Las Vegas",
       "region": "NV"
     },
@@ -2087,6 +2225,9 @@
       "slug": "coachella",
       "name": "Coachella",
       "kind": "festival",
+      "aliases": [
+        "coachella"
+      ],
       "city": "Indio",
       "region": "CA"
     },
@@ -2101,6 +2242,9 @@
       "slug": "zedd-in-the-park",
       "name": "Zedd in the Park Los Angeles",
       "kind": "festival",
+      "aliases": [
+        "ZITP"
+      ],
       "city": "Los Angeles",
       "region": "CA"
     },
@@ -2108,6 +2252,12 @@
       "slug": "outloud-music-festival-in-west-hollywood",
       "name": "OUTLOUD Music Festival West Hollywood",
       "kind": "festival",
+      "aliases": [
+        "Outloud",
+        "Outloud Pride",
+        "Outloud Music Festival",
+        "OUTLOUD Music Festival in West Hollywood"
+      ],
       "city": "West Hollywood",
       "region": "CA"
     },
@@ -2164,6 +2314,9 @@
       "slug": "kcon-la",
       "name": "KCON LA",
       "kind": "festival",
+      "aliases": [
+        "KCON"
+      ],
       "city": "Los Angeles",
       "region": "CA"
     },
@@ -2178,6 +2331,11 @@
       "slug": "countdown-nye",
       "name": "Countdown NYE",
       "kind": "festival",
+      "aliases": [
+        "Countdown",
+        "Countdown NYE",
+        "Countdown SoCal"
+      ],
       "city": "Los Angeles",
       "region": "CA"
     },
@@ -2192,6 +2350,9 @@
       "slug": "head-in-the-clouds",
       "name": "Head in the Clouds Pasadena",
       "kind": "festival",
+      "aliases": [
+        "Head in the Clouds Los Angeles"
+      ],
       "city": "Pasadena",
       "region": "CA"
     },
@@ -2300,6 +2461,11 @@
       "slug": "lost-in-dreams",
       "name": "Lost In Dreams Los Angeles",
       "kind": "festival",
+      "aliases": [
+        "Lost in Dreams LA",
+        "Lost In Dreams SoCal",
+        "Lost in Dreams"
+      ],
       "city": "Los Angeles",
       "region": "CA"
     },
@@ -2327,22 +2493,35 @@
     {
       "slug": "john-summit-comfort-in-chaos-tour",
       "name": "John Summit: Comfort In Chaos Tour",
-      "kind": "tour"
+      "kind": "tour",
+      "aliases": [
+        "Comfort In Chaos Tour"
+      ]
     },
     {
       "slug": "robyn-the-sexistential-tour",
       "name": "Robyn: The Sexistential Tour",
-      "kind": "tour"
+      "kind": "tour",
+      "aliases": [
+        "The Sexistential Tour"
+      ]
     },
     {
       "slug": "horsegiirl-nature-is-healing-tour",
       "name": "horsegiirL: Nature Is Healing Tour",
-      "kind": "tour"
+      "kind": "tour",
+      "aliases": [
+        "Nature Is Healing Tour"
+      ]
     },
     {
       "slug": "dreamstate-socal",
       "name": "Dreamstate SoCal",
       "kind": "festival",
+      "aliases": [
+        "Dreamstate Long Beach",
+        "Dreamstate"
+      ],
       "city": "Long Beach",
       "region": "CA"
     },
