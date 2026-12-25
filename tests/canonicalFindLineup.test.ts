@@ -41,9 +41,18 @@ test('tours and editions with no series kind are refused', () => {
   assert.equal(findLineupRequest(edition({ seriesKind: undefined })).ok, false);
 });
 
-test('an edition that already has acts is refused', () => {
-  const r = findLineupRequest(edition({ performances: [{ artistKey: 'a', name: 'A' } as Edition['performances'][number]] }));
-  assert.deepEqual(r, { ok: false, error: 'This edition already has a lineup.' });
+test('an edition that already has acts is refused by default, and allowed with allowExisting', () => {
+  const populated = edition({ performances: [{ artistKey: 'a', name: 'A' } as Edition['performances'][number]] });
+  assert.deepEqual(findLineupRequest(populated), { ok: false, error: 'This edition already has a lineup.' });
+  const reloaded = findLineupRequest(populated, null, { allowExisting: true });
+  assert.equal(reloaded.ok, true);
+  assert.equal(reloaded.ok && reloaded.eventName, 'EDC Las Vegas');
+});
+
+test('a non-festival edition is allowed when an explicit lineup link is provided', () => {
+  assert.equal(findLineupRequest(edition({ seriesKind: 'tour' }), null, { hasLineupUrl: false }).ok, false);
+  const withUrl = findLineupRequest(edition({ seriesKind: 'tour' }), null, { hasLineupUrl: true, allowExisting: true });
+  assert.equal(withUrl.ok, true);
 });
 
 test('a missing edition is reported as missing', () => {

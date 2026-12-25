@@ -2672,23 +2672,44 @@ const EditionDetail: React.FC<{
       setVerifying(false);
     }
   };
-  // Clashfinder "Find lineup": festival editions with no lineup only. The job goes to Lookups for review.
+  // Clashfinder "Find lineup" / "Reload lineup": starts an owner lookup with no event attached, so the result
+  // goes to Lookups for review (preserving verified citations and set times).
   const [findingLineup, setFindingLineup] = useState(false);
-  const [lineupNote, setLineupNote] = useState<{ editionId: string; text: string } | null>(null);
-  const canFindLineup = edition.seriesKind === 'festival' && edition.performances.length === 0;
+  const [reloadOpen, setReloadOpen] = useState(false);
+  const [lineupNote, setLineupNote] = useState<{ editionId: string; text: string; lookupsLink?: boolean } | null>(null);
+  const hasLineup = edition.performances.length > 0;
+  const canLookupWithoutLink = edition.seriesKind === 'festival';
   const [lineupLink, setLineupLink] = useState('');
-  const findLineup = async () => {
+  const lookupsHref = buildManageUrl(
+    { scope: 'archive', section: 'lookups' },
+    typeof window !== 'undefined' ? window.location.pathname : '/app',
+  );
+  const findLineup = async (overrideUrl?: string) => {
+    const chosenUrl = (overrideUrl ?? lineupLink).trim();
+    if (!canLookupWithoutLink && !chosenUrl) {
+      setLineupNote({ editionId: edition.id, text: 'Paste a lineup link to look up this edition.' });
+      return;
+    }
     setFindingLineup(true);
     try {
       const res = await fetch(`/api/manage/canonical/editions/${encodeURIComponent(edition.id)}/find-lineup`, {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(lineupLink.trim() ? { lineupUrl: lineupLink.trim() } : {}),
+        body: JSON.stringify({
+          ...(chosenUrl ? { lineupUrl: chosenUrl } : {}),
+          ...(hasLineup ? { replaceConfirmed: true } : {}),
+        }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof body?.error === 'string' ? body.error : `Request failed (${res.status})`);
-      setLineupNote({ editionId: edition.id, text: 'Lineup lookup started. Review the result under Lookups.' });
+      setReloadOpen(false);
+      setLineupLink('');
+      setLineupNote({
+        editionId: edition.id,
+        text: hasLineup ? 'Lineup reload started.' : 'Lineup lookup started.',
+        lookupsLink: true,
+      });
     } catch (e) {
       setLineupNote({ editionId: edition.id, text: `Could not start the lookup. ${verifyError(e)}` });
     } finally {
@@ -2811,9 +2832,14 @@ const EditionDetail: React.FC<{
             </Button>
           )}
           {!editingFacts && <Button onClick={() => setEditingFacts(true)}>Edit facts</Button>}
-          {canFindLineup && (
+          {!hasLineup && (
             <Button onClick={() => void findLineup()} disabled={findingLineup}>
               {findingLineup && <Equalizer size="sm" />} Find lineup
+            </Button>
+          )}
+          {hasLineup && (
+            <Button onClick={() => setReloadOpen((open) => !open)} disabled={findingLineup}>
+              {findingLineup && <Equalizer size="sm" />} Reload lineup
             </Button>
           )}
           <Button onClick={onEditLineup}>Edit lineup</Button>
@@ -2828,19 +2854,60 @@ const EditionDetail: React.FC<{
           </Button>
         </div>
       </div>
-      {canFindLineup && (
-        <input
-          className={`${field} w-full`}
-          value={lineupLink}
-          onChange={(e) => setLineupLink(e.target.value)}
-          placeholder="Lineup page for Find lineup, if you know one (optional)"
-          aria-label="Lineup page"
-        />
+      {(!hasLineup || reloadOpen) && (
+        <div className="space-y-2 rounded-card border border-line bg-surface-1 p-3">
+          <p className="text-xs text-text-muted">
+            {hasLineup
+              ? 'Paste a lineup or Clashfinder link (or pick a version below) to reload this edition. The lookup waits in Lookups so you can review added and removed acts before saving.'
+              : canLookupWithoutLink
+                ? 'Optional: paste a lineup or Clashfinder link to look up this edition.'
+                : 'Paste a lineup or Clashfinder link to look up this edition.'}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              className={`${field} min-w-[14rem] flex-1`}
+              value={lineupLink}
+              onChange={(e) => setLineupLink(e.target.value)}
+              placeholder="https://clashfinder.com/m/... or lineup page link"
+              aria-label="Lineup page"
+            />
+            {hasLineup && (
+              <Button variant="primary" onClick={() => void findLineup()} disabled={findingLineup}>
+                {findingLineup && <Equalizer size="sm" />} Start reload
+              </Button>
+            )}
+            {hasLineup && (
+              <Button onClick={() => setReloadOpen(false)} disabled={findingLineup}>
+                Cancel
+              </Button>
+            )}
+          </div>
+          {edition.name.trim() && Number.isInteger(edition.year) && (
+            <VersionPicker
+              key={`${edition.id}-${edition.year}`}
+              load={async () => canonicalApi.versions(edition.name.trim(), edition.year)}
+              onPick={(v) => setLineupLink(v.url)}
+            />
+          )}
+        </div>
       )}
       {edition.startDate && (
         <PasteSetTimes startDate={edition.startDate} endDate={edition.endDate} busy={pasting} onSubmit={(url, text) => void pasteSets(url, text)} />
       )}
-      {lineupStatus && <p className="text-sm text-text-muted" role="status">{lineupStatus.text}</p>}
+      {lineupStatus && (
+        <p className="text-sm text-text-muted" role="status">
+          {lineupStatus.text}{' '}
+          {lineupStatus.lookupsLink && (
+            <>
+              Review the result under{' '}
+              <a href={lookupsHref} onClick={(ev) => openEditionLink(ev, lookupsHref)} className="text-accent hover:underline">
+                Lookups
+              </a>
+              .
+            </>
+          )}
+        </p>
+      )}
       {edition.weather && (
         <div className="space-y-1 text-xs text-text-muted">
           <p className="text-text">Weather, {edition.weather.place}. Read from the Open-Meteo archive.</p>

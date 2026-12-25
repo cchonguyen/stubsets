@@ -67,7 +67,7 @@ Part of [ARCHITECTURE.md](../../ARCHITECTURE.md).
 | `POST /api/manage/canonical/series` | Owner only. Create a canonical series (`name`, `kind` (`'festival' | 'tour'`, default `'festival'`), `brand`, `aliases`, `city`, `region`, `country`; place null for tours) |
 | `PATCH /api/manage/canonical/series/:slug` | Owner only. Edit a canonical series (`name`, `kind`, `brand`, `aliases`, `city`, `region`, `country`; switching to tour clears place), or attach/detach editions (`seriesSlug`) |
 | `POST /api/manage/canonical/series/:slug/merge` | Owner only. Merge source canonical series into target (`merge_canonical_series`), moving editions and absorbing aliases |
-| `POST /api/manage/canonical/confirm` | Owner only. Merge an edition into the catalog. Without `apply: true` it returns the merge diff only (`{ applied: false, diff }`); with it, it writes (Edit lineup sends the preview first) |
+| `POST /api/manage/canonical/confirm` | Owner only. Merge (or with `replace: true`, replace while carrying over existing surprise guests) an edition into the catalog. Without `apply: true` it returns the diff only (`{ applied: false, diff }`, including `removed` when `replace: true`); with it, it writes. When `jobId` references a canonical lookup with candidates, matched acts preserve verified source citations, `schedule`, `slotId`, `alias`, and `b2b`, and `job.candidate` is cleared on confirm |
 | `PATCH /api/manage/canonical/artists/:key` | Owner only. Rename a catalog artist (`name`); its old name becomes an AKA |
 | `POST /api/manage/canonical/artists/:key/merge` | Owner only. Merge this artist into `into` (an artist key); the target's MBID wins, else the source's |
 | `POST /api/manage/canonical/artists/:key/aliases` | Owner only. Add an AKA (`name`) |
@@ -86,7 +86,7 @@ Part of [ARCHITECTURE.md](../../ARCHITECTURE.md).
 | `PATCH /api/manage/brands/:id/organization` | Owner only. Set the brand's organization (`{ organizationId }`, or null to detach) |
 | `POST /api/manage/brands/merge` | Owner only. Merge a brand into another (`{ sourceId, targetId }`): moves its series and aliases |
 | `POST /api/manage/brands/history/:id/undo` | Owner only. Undo a brand change, if nothing has changed since |
-| `POST /api/manage/canonical/editions/:id/find-lineup` | Owner only. Start a Clashfinder lookup for a festival edition with no acts (`{ job }`, 201). Uses the series' stored Clashfinder slug for the year when there is one, unless `{ lineupUrl }` gives a page. The result waits in Lookups for review |
+| `POST /api/manage/canonical/editions/:id/find-lineup` | Owner only. Start a Clashfinder / lineup lookup for an edition (`{ job }`, 201), including reloading an edition that already has acts (`replaceConfirmed` skips the cached-edition shortcut and binds `editionId`/`editionKey`). Uses the series' stored Clashfinder slug for the year when there is one, unless `{ lineupUrl }` gives a page (non-festival editions require `lineupUrl`). The result waits in Lookups for review |
 | `POST /api/manage/canonical/editions/:id/paste-sets` | Owner only. Set times pasted with their page link (`{ url, text }`, docs/specs/pasted-set-times.md) for any edition with a full date. Runs only the `pasted` source, keeps the edition's acts, and the result waits in Lookups for review |
 | `GET /api/editions` | Confirmed and draft editions |
 

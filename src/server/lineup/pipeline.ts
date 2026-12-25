@@ -248,7 +248,7 @@ export async function createLookup(
   // replaceConfirmed: the person chose another Clashfinder version after a second
   // confirm. Skip the confirmed-edition shortcut so the lookup runs, under the same
   // edition key, and confirming it replaces the lineup.
-  opts: { eventId?: string; replaceConfirmed?: boolean } = {},
+  opts: { eventId?: string; replaceConfirmed?: boolean; editionId?: string; editionKey?: string } = {},
 ): Promise<LookupJob> {
   const input = validateInput(raw);
   const now = deps.now();
@@ -257,12 +257,13 @@ export async function createLookup(
   // result and never searched (Find lineup, 2026-11-17), so only a populated edition short-circuits.
   // A paste always runs: its acts and times are added to the edition's lineup in review (stageMerge).
   const cached = opts.replaceConfirmed || input.pasted || !existing || existing.performances.length === 0 ? null : existing;
-  const editionKey = existing?.key ?? editionKeyFor(input.eventName, input.year, input.startDate);
+  const editionKey = opts.editionKey ?? existing?.key ?? editionKeyFor(input.eventName, input.year, input.startDate);
   const job: LookupJob = {
     id: randomUUID(),
     kind: 'lineup',
     input,
     editionKey,
+    ...(opts.editionId ? { editionId: opts.editionId } : {}),
     status: 'queued',
     stage: 'collect',
     attempts: 0,

@@ -228,3 +228,123 @@ test('apply closes its catalog lookup; a preview and a personal lookup are left 
   await confirmCanonicalEdition(s, parseCanonicalInput({ ...base, jobId: 'personal-1', apply: true }));
   assert.equal((await s.getJob('personal-1'))?.status, 'needs_review');
 });
+
+test('replace: true previews removed acts, removes them on apply, and carries over existing surprise guests', async () => {
+  const s = await store();
+  await confirmCanonicalEdition(
+    s,
+    parseCanonicalInput({
+      ...base,
+      performers: [
+        { name: 'Rüfüs Du Sol', billing: 'headliner', guests: ['Porter Robinson'] },
+        { name: 'Wrong Act' },
+      ],
+      apply: true,
+    }),
+  );
+  const saved = (await s.getEditionByKey('portola-music-festival/2024-09-28'))!;
+  const preview = await confirmCanonicalEdition(
+    s,
+    parseCanonicalInput({
+      ...base,
+      editionId: saved.id,
+      replace: true,
+      performers: [
+        { name: 'Rüfüs Du Sol', billing: 'headliner' },
+        { name: 'Odesza' },
+      ],
+      apply: false,
+    }),
+  );
+  assert.equal(preview.applied, false);
+  assert.deepEqual(preview.diff.removed, ['Wrong Act']);
+  assert.deepEqual(preview.diff.added, ['Odesza']);
+  assert.equal((await s.getEdition(saved.id))?.performances.length, 2);
+
+  await confirmCanonicalEdition(
+    s,
+    parseCanonicalInput({
+      ...base,
+      editionId: saved.id,
+      replace: true,
+      performers: [
+        { name: 'Rüfüs Du Sol', billing: 'headliner' },
+        { name: 'Odesza' },
+      ],
+      apply: true,
+    }),
+  );
+  const updated = (await s.getEdition(saved.id))!;
+  assert.deepEqual(updated.performances.map((p) => p.name).sort(), ['Odesza', 'Rüfüs Du Sol']);
+  const rufus = updated.performances.find((p) => p.name === 'Rüfüs Du Sol')!;
+  assert.deepEqual(rufus.guests?.map((g) => g.name), ['Porter Robinson']);
+});
+
+test('confirming with jobId preserves verified Clashfinder citations, schedule, slotId and b2b, and clears job.candidate', async () => {
+  const s = await store();
+  const jobId = 'canon-cf-1';
+  await s.createJob({
+    id: jobId,
+    kind: 'lineup',
+    input: { eventName: base.name, year: 2024, startDate: '2024-09-28', venue: 'Pier 80', city: 'San Francisco, CA' },
+    editionKey: 'portola-music-festival/2024-09-28',
+    status: 'needs_review',
+    stage: 'done',
+    attempts: 0,
+    log: [],
+    createdAt: '',
+    updatedAt: '',
+    candidate: {
+      editionKey: 'portola-music-festival/2024-09-28',
+      facts: {},
+      performers: [
+        {
+          key: 'skrillex',
+          name: 'Skrillex',
+          slotId: 'slot-1',
+          b2b: ['four tet'],
+          days: ['2024-09-28'],
+          stages: ['Pier Stage'],
+          schedule: [{ day: '2024-09-28', stage: 'Pier Stage', start: '21:00', end: '22:30' }],
+          status: 'billed',
+          confidence: 0.9,
+          flagged: false,
+          missingFrom: [],
+          sources: [
+            {
+              sourceType: 'clashfinder',
+              sourceUrl: 'https://clashfinder.com/s/test2024/',
+              quotedSpan: 'Skrillex b2b Four Tet 21:00-22:30',
+              evidence: 'billed',
+              extractor: 'clashfinder@1',
+            },
+          ],
+        },
+      ],
+    },
+  } as any);
+
+  await confirmCanonicalEdition(
+    s,
+    parseCanonicalInput({
+      ...base,
+      jobId,
+      replace: true,
+      performers: [{ key: 'skrillex', name: 'Skrillex', slotId: 'slot-1', b2b: ['four tet'], days: ['2024-09-28'], stages: ['Pier Stage'] }],
+      apply: true,
+    }),
+  );
+
+  const saved = (await s.getEditionByKey('portola-music-festival/2024-09-28'))!;
+  assert.equal(saved.performances.length, 1);
+  const act = saved.performances[0];
+  assert.equal(act.slotId, 'slot-1');
+  assert.deepEqual(act.b2b, ['four tet']);
+  assert.equal(act.sources[0].sourceType, 'clashfinder');
+  assert.equal(act.sources[0].quotedSpan, 'Skrillex b2b Four Tet 21:00-22:30');
+  assert.deepEqual(act.schedule, [{ day: '2024-09-28', stage: 'Pier Stage', start: '21:00', end: '22:30' }]);
+
+  const closed = await s.getJob(jobId);
+  assert.equal(closed?.status, 'confirmed');
+  assert.equal(closed?.candidate, undefined);
+});
