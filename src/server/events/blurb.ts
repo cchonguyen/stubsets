@@ -36,6 +36,8 @@ export interface DecomposedBlurb {
   dateWindow?: { from: string; to: string };
   qualifier?: string;
   isAfterparty: boolean;
+  artistLookupsUsed: number;
+  anchorSource: 'user_event' | 'edition' | 'none';
   anchorEventId?: string;
   anchorEditionId?: string;
   anchorDate?: string;
@@ -107,6 +109,8 @@ export async function decomposeBlurb(
 
   const out: DecomposedBlurb = {
     isAfterparty,
+    artistLookupsUsed: 0,
+    anchorSource: 'none',
     ...(qualifier ? { qualifier } : {}),
     ...(year ? { year } : {}),
   };
@@ -129,6 +133,7 @@ export async function decomposeBlurb(
       const prefix = tokens.slice(0, len).join(' ');
       const norm = normalizeName(prefix);
       if (!norm) continue;
+      out.artistLookupsUsed += 1;
       const key = await store.resolveArtistKey(norm);
       if (key) {
         out.artistKey = key;
@@ -205,6 +210,7 @@ export async function decomposeBlurb(
     scoredEvents.sort((a, b) => b.score - a.score || (a.ev.startDate ?? '').localeCompare(b.ev.startDate ?? ''));
     const bestEvent = scoredEvents[0]?.ev;
     if (bestEvent?.startDate) {
+      out.anchorSource = 'user_event';
       out.anchorEventId = bestEvent.id;
       out.anchorDate = bestEvent.startDate;
       out.dateWindow = { from: addDays(bestEvent.startDate, -1), to: addDays(bestEvent.endDate ?? bestEvent.startDate, 1) };
@@ -241,6 +247,7 @@ export async function decomposeBlurb(
     scoredEditions.sort((a, b) => b.score - a.score || (a.ed.startDate ?? '').localeCompare(b.ed.startDate ?? ''));
     const bestEdition = scoredEditions[0]?.ed;
     if (bestEdition?.startDate) {
+      out.anchorSource = 'edition';
       out.anchorEditionId = bestEdition.id;
       out.anchorDate = bestEdition.startDate;
       out.dateWindow = { from: addDays(bestEdition.startDate, -1), to: addDays(bestEdition.startDate, 1) };

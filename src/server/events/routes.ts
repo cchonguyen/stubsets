@@ -4,9 +4,10 @@ import { InputError, PipelineDeps } from '../lineup/pipeline';
 import { logServerError } from '../lineup/http';
 import { MusicBrainzUnavailableError } from '../lineup/musicbrainz';
 import { JobRunner } from '../lineup/service';
-import { DetailFinder, defaultFinders, dismissNearMatches, pickCandidate, researchCatalogFor, researchEvent } from './details';
+import { DetailFinder, defaultFinders, dismissNearMatches, pickCandidate, researchCatalogFor, researchEvent, type DetailsLookupDiagnostics, type ResolutionOrigin } from './details';
 import { geminiReader, type ReaderInference } from './detailsGemini';
-import { parsePastedEventText } from './pasteEventText';
+import { parsePastedEventTextWithDiagnostics } from './pasteEventText';
+import { clearPendingResolutionOrigin, tagNextResolutionOrigin } from './activityLog';
 import { cityPoint, citySuggestions, placeGuess } from './place';
 import { applyLinkedPatch, editionPlaceValue, ensureCaptured, loadTourSiblings, loadVenueFormats, recordOverrides, resetEventOverrides, resolveEvent, resolveEvents, unlinkEvent } from './inherit';
 import { applyPatch, clashfinderChoices, EventPatch, lineupSummary, newEvent, newEventFromEdition, sortEvents, withTypedArtist, startBulkLookups, startLineupLookup } from './service';
@@ -828,9 +829,11 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
       }
       const searchQuery = typeof req.body?.searchQuery === 'string' && req.body.searchQuery.trim() ? req.body.searchQuery.trim() : undefined;
       const trace = startTrace('research', { eventId: event.id });
+      let diagnostics: DetailsLookupDiagnostics | undefined;
       const updated = await researchEvent(event, finders, deps.fetcher, deps.now(), reader, undefined, {
         trace,
         store: deps.store,
+        onDiagnostics: (d) => { diagnostics = d; },
         ...(searchQuery ? { searchQuery } : {}),
       });
       await trace.finish(deps.store);
@@ -845,7 +848,8 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
           console.warn('reader inferences not stored', err instanceof Error ? err.name : 'error');
         }
       }
-      res.json({ event: saved });
+      if (diagnostics) console.log(JSON.stringify(diagnostics));
+      res.json({ event: saved, ...(diagnostics ? { diagnostics } : {}) });
     } catch (err) {
       fail(res, err);
     }
@@ -859,8 +863,11 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
       if (!event) return;
       const raw = typeof req.body?.text === 'string' ? req.body.text : '';
       if (!raw.trim()) return res.status(400).json({ error: 'Paste some event or ticket text first.' });
-      const c = parsePastedEventText(raw, event.year);
-      if (!c) return res.status(400).json({ error: "Couldn't find a date, venue, or city in that text." });
+      const { candidate: c, diagnostics } = parsePastedEventTextWithDiagnostics(raw, event.year);
+      if (!c) {
+        console.log(JSON.stringify(diagnostics));
+        return res.status(400).json({ error: "Couldn't find a date, venue, or city in that text.", diagnostics });
+      }
       const nowIso = deps.now().toISOString();
       const updated: LoggedEvent = {
         ...event,
@@ -873,7 +880,9 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
         },
         updatedAt: nowIso,
       };
-      res.json({ event: await saveEvent(updated) });
+      const saved = await saveEvent(updated);
+      console.log(JSON.stringify(diagnostics));
+      res.json({ event: saved, diagnostics });
     } catch (err) {
       fail(res, err);
     }
@@ -881,6 +890,7 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
 
   // Pick a suggestion ({ candidateId }), take some of its fields
   // ({ candidateId, fields }), or dismiss them all ({}).
+  const RESOLUTION_ORIGINS = new Set<ResolutionOrigin>(['structured', 'fallback', 'snippet', 'pasted', 'manual']);
   router.post('/events/:id/details/pick', async (req, res) => {
     try {
       const event = await load(req.params.id, res);
@@ -889,7 +899,17 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
       if (req.body?.keepMine === true) return res.json({ event: await saveEvent(dismissNearMatches(event, deps.now())) });
       const fields = Array.isArray(req.body?.fields) ? req.body.fields : undefined;
       const candidateId = typeof req.body?.candidateId === 'string' ? req.body.candidateId : undefined;
+      const rawOrigin = typeof req.body?.resolutionOrigin === 'string' ? (req.body.resolutionOrigin as ResolutionOrigin) : undefined;
+      const resolutionOrigin = rawOrigin && RESOLUTION_ORIGINS.has(rawOrigin) ? rawOrigin : undefined;
       const cand = candidateId ? event.details.candidates.find((x) => x.id === candidateId) : undefined;
+      const saveWithOrigin = async (ev: LoggedEvent) => {
+        if (resolutionOrigin) tagNextResolutionOrigin(ev.id, resolutionOrigin);
+        try {
+          return await saveEvent(ev);
+        } finally {
+          if (resolutionOrigin) clearPendingResolutionOrigin(ev.id);
+        }
+      };
       if (cand?.editionId && !fields?.length) {
         const edition = await deps.store.getEdition(cand.editionId);
         if (!edition || !isVerifiedStatus(edition.status)) return res.status(404).json({ error: 'Edition not found.' });
@@ -919,12 +939,12 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
         if (!linkedDraft.attendance && isAhead(resolveEvent(linkedDraft, edition), nowIso.slice(0, 10))) {
           linkedDraft.attendance = 'planned';
         }
-        const saved = await saveEvent(linkedDraft);
+        const saved = await saveWithOrigin(linkedDraft);
         const { event: shown, job } = await completeEditionLink(saved, edition);
         return res.json(job ? { event: shown, job } : { event: shown });
       }
       const updated = pickCandidate(event, candidateId, deps.now(), fields);
-      res.json({ event: await saveEvent(updated) });
+      res.json({ event: await saveWithOrigin(updated) });
     } catch (err) {
       fail(res, err);
     }

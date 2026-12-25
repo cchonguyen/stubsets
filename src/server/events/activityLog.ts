@@ -5,6 +5,17 @@ import type { LoggedEvent } from './types';
 // That is the same rule as the sync rule: never overwrite a newer edit with an older copy.
 
 export type ActivityAction = 'create' | 'update' | 'delete' | 'restore' | 'undo';
+export type ResolutionOrigin = 'structured' | 'fallback' | 'snippet' | 'pasted' | 'manual';
+
+const pendingResolutionOrigins = new Map<string, ResolutionOrigin>();
+
+export function tagNextResolutionOrigin(eventId: string, origin: ResolutionOrigin): void {
+  pendingResolutionOrigins.set(eventId, origin);
+}
+
+export function clearPendingResolutionOrigin(eventId: string): void {
+  pendingResolutionOrigins.delete(eventId);
+}
 
 export interface ActivityEntry {
   id: string;
@@ -33,6 +44,7 @@ export function describeEntry(entry: ActivityEntry, eventName: string): string {
   if (entry.action === 'undo') return `You undid a change to ${eventName}`;
   if (entry.field === 'notes') return `You updated the notes of ${eventName}`;
   if (entry.field === 'companions' || entry.field === 'personIds') return `You updated who you went with at ${eventName}`;
+  if (entry.field === 'resolutionOrigin') return `You applied details to ${eventName}`;
   return `You changed ${entry.field ?? 'a field'} of ${eventName}`;
 }
 
@@ -277,6 +289,18 @@ export function diffEvent(before: LoggedEvent | null, after: LoggedEvent, isCiph
     const lost = sensitive && hasText(b) && !isCipher(b);
     const kept = (v: unknown) => (sensitive && !isCipher(v) ? null : v ?? null);
     drafts.push({ eventId: after.id, action: 'update', field: key, before: lost ? null : kept(b), after: lost ? null : kept(a), sensitive });
+  }
+  const resolutionOrigin = pendingResolutionOrigins.get(after.id);
+  if (resolutionOrigin) {
+    pendingResolutionOrigins.delete(after.id);
+    drafts.push({
+      eventId: after.id,
+      action: 'update',
+      field: 'resolutionOrigin',
+      before: null,
+      after: { resolutionOrigin },
+      sensitive: false,
+    });
   }
   return drafts;
 }

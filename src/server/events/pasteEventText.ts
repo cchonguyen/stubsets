@@ -3,6 +3,7 @@ import { isoDate, MONTH_PATTERN, monthIndex } from '../lineup/months';
 import { findDates } from './parse';
 import { CODES, splitCity } from './regions';
 import type { DetailCandidate, EventField } from './types';
+import type { DetailsPasteDiagnostics } from './details';
 
 // Local parser for pasted event/ticket text (copied AXS confirmations, RA blurbs, IG captions).
 // Produces a single chooseOnly candidate with verbatim quotes from the pasted text.
@@ -24,19 +25,19 @@ const IGNORE_TITLE_LINE_RE = /^(?:your tickets?|order(?: confirmation|#)?|confir
 function extractDate(
   text: string,
   fallbackYear?: number,
-): { startDate: string; endDate?: string; quote: string } | null {
-  const full = findDates(text)[0];
-  if (full) return full;
+): { startDate: string; endDate?: string; quote: string; datesFoundCount: number } | null {
+  const allFull = findDates(text);
+  if (allFull.length) return { ...allFull[0], datesFoundCount: allFull.length };
   if (!fallbackYear) return null;
   const md = text.match(MONTH_DAY_RE);
   if (md) {
     const start = isoDate(fallbackYear, monthIndex(md[1]), +md[2]);
-    if (start) return { startDate: start, quote: md[0] };
+    if (start) return { startDate: start, quote: md[0], datesFoundCount: 1 };
   }
   const dm = text.match(DAY_MONTH_RE);
   if (dm) {
     const start = isoDate(fallbackYear, monthIndex(dm[2]), +dm[1]);
-    if (start) return { startDate: start, quote: dm[0] };
+    if (start) return { startDate: start, quote: dm[0], datesFoundCount: 1 };
   }
   return null;
 }
@@ -56,9 +57,31 @@ function extractCityState(line: string): { city: string; region: string; country
   return { city: split.city, region: split.region, country: split.country, raw: m[0] };
 }
 
-export function parsePastedEventText(raw: string, fallbackYear?: number): DetailCandidate | null {
+export function parsePastedEventTextWithDiagnostics(
+  raw: string,
+  fallbackYear?: number,
+): { candidate: DetailCandidate | null; diagnostics: DetailsPasteDiagnostics } {
+  const startedAt = Date.now();
+  const inputLength = (raw ?? '').length;
   const text = (raw ?? '').replace(/\r\n?/g, '\n').trim();
-  if (!text) return null;
+  const finish = (
+    candidate: DetailCandidate | null,
+    datesFoundCount: number,
+    extractedFields: DetailsPasteDiagnostics['extractedFields'],
+  ) => ({
+    candidate,
+    diagnostics: {
+      event: 'details_paste' as const,
+      inputLength,
+      datesFoundCount,
+      extractedFields,
+      candidateProduced: Boolean(candidate),
+      durationMs: Math.max(0, Date.now() - startedAt),
+    },
+  });
+  if (!text) {
+    return finish(null, 0, { hasDate: false, hasVenue: false, hasCity: false, hasTitle: false });
+  }
   const lines = text
     .split('\n')
     .map((l) => l.trim())
@@ -159,9 +182,17 @@ export function parsePastedEventText(raw: string, fallbackYear?: number): Detail
   if (region) fields.push('region');
   if (country) fields.push('country');
 
-  if (!fields.length) return null;
+  const extractedFields = {
+    hasDate: Boolean(dateHit?.startDate),
+    hasVenue: Boolean(venue),
+    hasCity: Boolean(city),
+    hasTitle: Boolean(title),
+  };
+  const datesFoundCount = dateHit?.datesFoundCount ?? 0;
 
-  return {
+  if (!fields.length) return finish(null, datesFoundCount, extractedFields);
+
+  const candidate: DetailCandidate = {
     id: randomUUID(),
     ...(title ? { name: title } : {}),
     ...(dateHit?.startDate ? { startDate: dateHit.startDate } : {}),
@@ -181,4 +212,9 @@ export function parsePastedEventText(raw: string, fallbackYear?: number): Detail
       },
     ],
   };
+  return finish(candidate, datesFoundCount, extractedFields);
+}
+
+export function parsePastedEventText(raw: string, fallbackYear?: number): DetailCandidate | null {
+  return parsePastedEventTextWithDiagnostics(raw, fallbackYear).candidate;
 }

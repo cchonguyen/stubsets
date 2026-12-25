@@ -1,4 +1,32 @@
 import type { VenueLocation, VenueLocationResult } from '../server/canon/venueLocation';
+import type { DetailsLookupDiagnostics, DetailsPasteDiagnostics, ResolutionOrigin } from '../server/events/details';
+
+export type { DetailsLookupDiagnostics, DetailsPasteDiagnostics, ResolutionOrigin };
+
+const detailsDiagnosticsCache = new Map<string, DetailsLookupDiagnostics | DetailsPasteDiagnostics>();
+const pendingPickOrigins = new Map<string, ResolutionOrigin>();
+
+function rememberDiagnostics(checkedAt: string | undefined, diagnostics: DetailsLookupDiagnostics | DetailsPasteDiagnostics | undefined): void {
+  if (!checkedAt || !diagnostics) return;
+  if (detailsDiagnosticsCache.size >= 50) {
+    const oldest = detailsDiagnosticsCache.keys().next().value;
+    if (oldest !== undefined) detailsDiagnosticsCache.delete(oldest);
+  }
+  detailsDiagnosticsCache.set(checkedAt, diagnostics);
+}
+
+export function getDetailsDiagnostics(checkedAt?: string): DetailsLookupDiagnostics | DetailsPasteDiagnostics | null {
+  if (!checkedAt) return null;
+  return detailsDiagnosticsCache.get(checkedAt) ?? null;
+}
+
+export function setCandidateResolutionOrigin(candidateId: string, origin: ResolutionOrigin): void {
+  if (pendingPickOrigins.size >= 100) {
+    const oldest = pendingPickOrigins.keys().next().value;
+    if (oldest !== undefined) pendingPickOrigins.delete(oldest);
+  }
+  pendingPickOrigins.set(candidateId, origin);
+}
 import type { CleanupResult } from '../server/entities/seriesCleanup';
 import type { SeriesHealthIssue } from '../server/entities/seriesHealth';
 import type { VenueFillPlan, VenueFillResult } from '../server/canon/venueFill';
@@ -379,12 +407,18 @@ export const eventsApi = {
   // vaultLocked says whether this browser has the vault open; the server refuses sensitive rows while it is locked.
   undo: (id: string, vaultLocked: boolean) => request<unknown>(`/api/activity/${id}/undo`, post({ vaultLocked })),
   research: (id: string, useGemini = false, searchQuery?: string) =>
-    request<{ event: LoggedEvent }>(
+    request<{ event: LoggedEvent; diagnostics?: DetailsLookupDiagnostics }>(
       `/api/events/${id}/details`,
       post({ useGemini, ...(searchQuery?.trim() ? { searchQuery: searchQuery.trim() } : {}) }),
-    ).then((r) => r.event),
+    ).then((r) => {
+      rememberDiagnostics(r.event.details.checkedAt, r.diagnostics);
+      return r.event;
+    }),
   pasteDetails: (id: string, text: string) =>
-    request<{ event: LoggedEvent }>(`/api/events/${id}/details/paste`, post({ text })).then((r) => r.event),
+    request<{ event: LoggedEvent; diagnostics?: DetailsPasteDiagnostics }>(`/api/events/${id}/details/paste`, post({ text })).then((r) => {
+      rememberDiagnostics(r.event.details.checkedAt, r.diagnostics);
+      return r.event;
+    }),
   weather: (id: string) => request<{ event: LoggedEvent; note?: string }>(`/api/events/${id}/weather`, post()),
   // Detach from the shared edition (undoes an automatic link: docs/specs/series-sync.md).
   unlink: (id: string) => request<{ event: LoggedEvent }>(`/api/events/${encodeURIComponent(id)}/unlink`, post()).then((r) => r.event),
@@ -399,8 +433,14 @@ export const eventsApi = {
     ).then((r) => r.nights),
   changeDate: (id: string, body: { date?: string; editionId?: string }) =>
     request<{ event: LoggedEvent }>(`/api/events/${encodeURIComponent(id)}/change-date`, post(body)).then((r) => r.event),
-  pick: (id: string, candidateId?: string, fields?: EventField[]) =>
-    request<{ event: LoggedEvent }>(`/api/events/${id}/details/pick`, post({ candidateId, fields })).then((r) => r.event),
+  pick: (id: string, candidateId?: string, fields?: EventField[], resolutionOrigin?: ResolutionOrigin) => {
+    const origin = resolutionOrigin ?? (candidateId ? pendingPickOrigins.get(candidateId) : undefined);
+    if (candidateId) pendingPickOrigins.delete(candidateId);
+    return request<{ event: LoggedEvent }>(
+      `/api/events/${id}/details/pick`,
+      post({ candidateId, fields, ...(origin ? { resolutionOrigin: origin } : {}) }),
+    ).then((r) => r.event);
+  },
   // "Keep mine" (Stage 5.3): removes the "Did you mean?" near matches and changes nothing else.
   keepMine: (id: string) => request<{ event: LoggedEvent }>(`/api/events/${id}/details/pick`, post({ keepMine: true })).then((r) => r.event),
   nameArtists: (id: string) =>

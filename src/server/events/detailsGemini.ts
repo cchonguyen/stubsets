@@ -5,7 +5,7 @@ import type { GuardedReader } from '../reader/guardedReader';
 import { domainOf, htmlToText, isVerbatim, normalizeName } from '../lineup/text';
 import { braveWebSearch, matchesEventRelevance } from '../lineup/search';
 import { findDates } from './parse';
-import { applyCandidate, braveFinder, DetailQuery, DetailReader, mergeCandidates, searchWindow, webQuery } from './details';
+import { applyCandidate, braveFinder, DetailQuery, DetailReader, getQueryStats, mergeCandidates, searchWindow, webQuery } from './details';
 import { DetailCandidate, EventField, LoggedEvent } from './types';
 
 // "Deep search with AI": stage 1 research that you asked to spend Gemini
@@ -45,6 +45,16 @@ export function geminiReader(
   const jobKey = () => `details:${eventId}:${now().toISOString().slice(0, 10)}`;
   return {
     async read(q, urls, fetcher: Fetcher, notes) {
+      const stats = getQueryStats(q);
+      const deepStats = stats
+        ? (stats.deep ??= {
+            braveResultCount: 0,
+            fetchedCandidateCount: 0,
+            snippetsWithDateCount: 0,
+            snippetGeminiCalled: false,
+            snippetCandidateCount: 0,
+          })
+        : undefined;
       let pages = urls;
       // Keep Brave result titles & descriptions even for AXS URLs (which we never fetch/scrape),
       // so snippet-only fallback can still read Brave's already-returned previews.
@@ -55,6 +65,7 @@ export function geminiReader(
           if (reply.limited) {
             notes.push('gemini: web search failed: Brave Search limit reached; look again later.');
           } else {
+            if (deepStats) deepStats.braveResultCount = reply.results.length;
             const matched: string[] = [];
             const other: string[] = [];
             for (const r of reply.results) {
@@ -67,6 +78,11 @@ export function geminiReader(
               const norm = ` ${normalizeName(`${title}. ${description}`)} `;
               if (matchesEventRelevance(norm, q.name, { artistName: q.artistName })) matched.push(r.url);
               else other.push(r.url);
+            }
+            if (deepStats) {
+              deepStats.snippetsWithDateCount = braveSnippets.filter(
+                (s) => findDates(`${s.title} ${s.description}`).length > 0,
+              ).length;
             }
             pages = [...new Set([...urls, ...matched, ...other])];
           }
@@ -98,7 +114,15 @@ export function geminiReader(
         } catch {
           continue; // an unreachable page just gives nothing
         }
-        if (!namesEvent(text, q)) continue;
+        if (!namesEvent(text, q)) {
+          if (stats) {
+            stats.droppedCount += 1;
+            if (stats.droppedSamples.length < 2) {
+              stats.droppedSamples.push(`${domainOf(url)} | ${text.slice(0, 40)}`.trim().slice(0, 60));
+            }
+          }
+          continue;
+        }
         read += 1;
         let got;
         try {
@@ -119,7 +143,10 @@ export function geminiReader(
         }
         const c = checkedCandidate(q, url, text, got);
         notes.push(`gemini: read ${url}${c ? `: ${c.sources[0].fields.join(', ')}` : ', nothing found on the page'}.`);
-        if (c) out.push(c);
+        if (c) {
+          out.push(c);
+          if (deepStats) deepStats.fetchedCandidateCount += 1;
+        }
         const inferred = checkedInferences(url, text, got, c);
         if (inferred.length) {
           opts?.onInferences?.(inferred);
@@ -137,6 +164,7 @@ export function geminiReader(
           .join('\n\n');
         if (snippetDoc && findDates(snippetDoc).length > 0) {
           try {
+            if (deepStats) deepStats.snippetGeminiCalled = true;
             const res = await reader.extractEventDetails(
               { text: snippetDoc, eventName: q.name, year: q.year },
               { feature: 'details_extract', jobKey: jobKey(), eventId },
@@ -150,6 +178,7 @@ export function geminiReader(
               const c = checkedCandidate(q, matchedSnippet.url, snippetDoc, res.value);
               if (c) {
                 out.push({ ...c, chooseOnly: true, origin: 'snippet' });
+                if (deepStats) deepStats.snippetCandidateCount = 1;
                 notes.push(`gemini: read search previews: ${c.sources[0].fields.join(', ')}.`);
               } else {
                 notes.push('gemini: read search previews, nothing verified in snippet text.');
