@@ -200,7 +200,14 @@ begin
       (array_agg(solo_set order by (solo_set is not null) desc, pos asc))[1] as solo_set,
       (array_agg(source order by (source = 'you') desc, pos asc))[1] as source,
       slot_id,
-      (array_agg(b2b order by cardinality(b2b) desc, pos asc))[1] as b2b,
+      coalesce(
+      array(
+        select jsonb_array_elements_text(
+          (array_agg(to_jsonb(b2b) order by cardinality(b2b) desc, pos asc))[1]
+        )
+      ),
+      '{}'::text[]
+    ) as b2b,
       coalesce(
         (array_agg(guests order by jsonb_array_length(guests) desc, pos asc) filter (where jsonb_array_length(guests) > 0))[1],
         '[]'::jsonb
@@ -222,10 +229,16 @@ begin
     source, slot_id, b2b, guests, position
   )
   select
-    id, logged_event_id, user_id, artist_id, artist_key, custom_artist_name,
+    case
+      when row_number() over (partition by id order by min_pos, artist_key) = 1
+        and not exists (select 1 from public.logged_event_sets ex where ex.id = deduped.id)
+        then id
+      else gen_random_uuid()
+    end,
+    logged_event_id, user_id, artist_id, artist_key, custom_artist_name,
     billed_alias, set_qualifier, role, role_source, favourite, solo, solo_set,
     source, slot_id, b2b, guests,
-    (row_number() over (order by min_pos, id) - 1)::int
+    (row_number() over (order by min_pos, artist_key, id) - 1)::int
   from deduped;
 end;
 $$;
@@ -324,7 +337,14 @@ deduped as (
     (array_agg(solo_set order by (solo_set is not null) desc, pos asc))[1] as solo_set,
     (array_agg(source order by (source = 'you') desc, pos asc))[1] as source,
     slot_id,
-    (array_agg(b2b order by cardinality(b2b) desc, pos asc))[1] as b2b,
+    coalesce(
+      array(
+        select jsonb_array_elements_text(
+          (array_agg(to_jsonb(b2b) order by cardinality(b2b) desc, pos asc))[1]
+        )
+      ),
+      '{}'::text[]
+    ) as b2b,
     coalesce(
       (array_agg(guests order by jsonb_array_length(guests) desc, pos asc) filter (where jsonb_array_length(guests) > 0))[1],
       '[]'::jsonb
@@ -346,12 +366,16 @@ insert into public.logged_event_sets (
   source, slot_id, b2b, guests, position
 )
 select
-  id, logged_event_id, user_id, artist_id, artist_key, custom_artist_name,
+  case
+    when row_number() over (partition by id order by logged_event_id, min_pos, artist_key) = 1
+      then id
+    else gen_random_uuid()
+  end,
+  logged_event_id, user_id, artist_id, artist_key, custom_artist_name,
   billed_alias, set_qualifier, role, role_source, favourite, solo, solo_set,
   source, slot_id, b2b, guests,
-  (row_number() over (partition by logged_event_id order by min_pos, id) - 1)::int
-from deduped
-on conflict do nothing;
+  (row_number() over (partition by logged_event_id order by min_pos, artist_key, id) - 1)::int
+from deduped;
 
 -- Sync logged_events.seen once (without touching updated_at) so legacy JSONB
 -- and logged_event_sets_as_json() share identical UUIDs and deduped rows.

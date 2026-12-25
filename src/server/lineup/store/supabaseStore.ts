@@ -213,9 +213,15 @@ export function seenToSetRows(eventId: string, seen: SeenAct[]): LoggedEventSetR
     });
   }
 
+  const usedIds = new Set<string>();
   return [...groups.values()]
-    .sort((a, b) => a.pos - b.pos || a.id.localeCompare(b.id))
-    .map(({ pos: _pos, ...row }, idx) => ({ ...row, position: idx }));
+    .sort((a, b) => a.pos - b.pos || a.artist_key.localeCompare(b.artist_key) || a.id.localeCompare(b.id))
+    .map(({ pos: _pos, ...row }, idx) => {
+      let id = row.id;
+      while (usedIds.has(id)) id = randomUUID();
+      usedIds.add(id);
+      return { ...row, id, position: idx };
+    });
 }
 
 function isMissingRelation(error: { code?: string; message?: string } | null | undefined, name: string): boolean {
@@ -1854,7 +1860,15 @@ export class SupabaseLineupStore implements LineupStore {
       if (isMissingRelation(delRes.error, 'logged_event_sets')) return;
       throw dbError(delRes.error, `Supabase syncLoggedEventSets delete failed: ${delRes.error.message}`);
     }
-    const rows = events.flatMap((e) => seenToSetRows(e.id, e.seen ?? []).map((r) => this.stamp(r)));
+    const usedIds = new Set<string>();
+    const rows = events.flatMap((e) =>
+      seenToSetRows(e.id, e.seen ?? []).map((r) => {
+        let id = r.id;
+        while (usedIds.has(id)) id = randomUUID();
+        usedIds.add(id);
+        return this.stamp(id === r.id ? r : { ...r, id });
+      }),
+    );
     if (rows.length) {
       this.check(await this.own('logged_event_sets').insert(rows), 'syncLoggedEventSets insert');
     }
