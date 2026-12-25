@@ -1,5 +1,5 @@
 {
-  "exportedAt": "2026-12-25T15:53:50.294Z",
+  "exportedAt": "2026-12-25T16:22:15.008Z",
   "source": "supabase",
   "canonical_artists": [
     {
@@ -1015,8 +1015,8 @@
       "name": "K?D"
     },
     {
-      "key": "after",
-      "name": "After"
+      "key": "illenium",
+      "name": "Illenium"
     }
   ],
   "artist_aliases": [
@@ -1043,6 +1043,10 @@
     {
       "aliasNormalized": "giuseppi ottaviani",
       "artistKey": "giuseppe ottaviani"
+    },
+    {
+      "aliasNormalized": "illenium b2b slander",
+      "artistKey": "illenium"
     },
     {
       "aliasNormalized": "kaskade",
@@ -1165,20 +1169,12 @@
       "artistKey": "flowerovlove"
     },
     {
-      "aliasNormalized": "seven lions",
-      "artistKey": "seven lions"
-    },
-    {
       "aliasNormalized": "zulan",
       "artistKey": "zulan"
     },
     {
       "aliasNormalized": "vtss",
       "artistKey": "vtss"
-    },
-    {
-      "aliasNormalized": "seven lion",
-      "artistKey": "seven lions"
     },
     {
       "aliasNormalized": "madeon",
@@ -1207,10 +1203,6 @@
     {
       "aliasNormalized": "uicideboy",
       "artistKey": "uicideboy"
-    },
-    {
-      "aliasNormalized": "odesza",
-      "artistKey": "odesza"
     },
     {
       "aliasNormalized": "victor ruiz",
@@ -1305,10 +1297,6 @@
       "artistKey": "fcukers"
     },
     {
-      "aliasNormalized": "forester dj set",
-      "artistKey": "forester"
-    },
-    {
       "aliasNormalized": "gareth emery presents decades",
       "artistKey": "gareth emery"
     },
@@ -1355,22 +1343,6 @@
     {
       "aliasNormalized": "nimino",
       "artistKey": "nimino"
-    },
-    {
-      "aliasNormalized": "san holo dj set",
-      "artistKey": "san holo"
-    },
-    {
-      "aliasNormalized": "san holo wholesome riddim set",
-      "artistKey": "san holo"
-    },
-    {
-      "aliasNormalized": "san holo",
-      "artistKey": "san holo"
-    },
-    {
-      "aliasNormalized": "sg lewis live",
-      "artistKey": "sg lewis"
     },
     {
       "aliasNormalized": "porter robinson dj set",
@@ -1502,116 +1474,122 @@
     },
     {
       "id": "ven-010",
+      "name": "Exchange LA",
+      "city": "Los Angeles, CA",
+      "defaultFormat": "club_night"
+    },
+    {
+      "id": "ven-011",
       "name": "Kia Forum",
       "city": "Inglewood, CA",
       "defaultFormat": "arena"
     },
     {
-      "id": "ven-011",
+      "id": "ven-012",
       "name": "Shrine Expo Hall",
       "city": "Los Angeles, CA",
       "defaultFormat": "convention"
     },
     {
-      "id": "ven-012",
+      "id": "ven-013",
       "name": "Shrine Expo Hall",
       "city": "Los Angeles",
       "country": "United States",
       "defaultFormat": "convention"
     },
     {
-      "id": "ven-013",
+      "id": "ven-014",
       "name": "Hollywood Palladium",
       "city": "Hollywood, CA",
       "defaultFormat": "concert"
     },
     {
-      "id": "ven-014",
+      "id": "ven-015",
       "name": "Paragon Hall",
       "city": "Bangkok",
       "country": "Thailand"
     },
     {
-      "id": "ven-015",
+      "id": "ven-016",
       "name": "The Gorge",
       "city": "George"
     },
     {
-      "id": "ven-016",
+      "id": "ven-017",
       "name": "Showbox SoDo"
     },
     {
-      "id": "ven-017",
+      "id": "ven-018",
       "name": "Warehouse (6AM)"
     },
     {
-      "id": "ven-018",
+      "id": "ven-019",
       "name": "The Gorge"
     },
     {
-      "id": "ven-019",
+      "id": "ven-020",
       "name": "Substation"
     },
     {
-      "id": "ven-020",
+      "id": "ven-021",
       "name": "Climate Pledge Arena"
     },
     {
-      "id": "ven-021",
+      "id": "ven-022",
       "name": "Gorge Amph"
     },
     {
-      "id": "ven-022",
+      "id": "ven-023",
       "name": "The Fonda Theatre",
       "region": "CA"
     },
     {
-      "id": "ven-023",
+      "id": "ven-024",
       "name": "Academy LA",
       "defaultFormat": "club_night"
     },
     {
-      "id": "ven-024",
+      "id": "ven-025",
       "name": "Kia Forum",
       "city": "Inglewood",
       "country": "United States",
       "defaultFormat": "arena"
     },
     {
-      "id": "ven-025",
+      "id": "ven-026",
       "name": "OMNIA Nightclub",
       "city": "Las Vegas",
       "region": "NV",
       "country": "United States"
     },
     {
-      "id": "ven-026",
+      "id": "ven-027",
       "name": "Palladium",
       "city": "Cologne",
       "region": "North Rhine-Westphalia",
       "country": "Germany"
     },
     {
-      "id": "ven-027",
+      "id": "ven-028",
       "name": "Tacoma Dome",
       "city": "Tacoma",
       "region": "WA",
       "country": "United States"
     },
     {
-      "id": "ven-028",
+      "id": "ven-029",
       "name": "Red Rocks Amphitheatre",
       "defaultFormat": "amphitheatre"
     },
     {
-      "id": "ven-029",
+      "id": "ven-030",
       "name": "Exchange LA",
       "city": "Los Angeles",
       "country": "United States",
       "defaultFormat": "club_night"
     },
     {
-      "id": "ven-030",
+      "id": "ven-031",
       "name": "Hollywood Palladium",
       "city": "Los Angeles",
       "region": "CA",
@@ -1619,13 +1597,13 @@
       "defaultFormat": "arena"
     },
     {
-      "id": "ven-031",
+      "id": "ven-032",
       "name": "West Hollywood Park",
       "city": "West Hollywood",
       "country": "United States"
     },
     {
-      "id": "ven-032",
+      "id": "ven-033",
       "name": "Red Rocks Amphitheatre",
       "city": "Morrison",
       "region": "CO",
@@ -1633,7 +1611,7 @@
       "defaultFormat": "concert"
     },
     {
-      "id": "ven-033",
+      "id": "ven-034",
       "name": "The Gorge Amphitheatre",
       "city": "George",
       "region": "WA",
@@ -1641,7 +1619,7 @@
       "defaultFormat": "amphitheatre"
     },
     {
-      "id": "ven-034",
+      "id": "ven-035",
       "name": "Kia Forum",
       "city": "Inglewood",
       "region": "CA",
@@ -1656,15 +1634,15 @@
     },
     {
       "aliasNormalized": "west hollywood park",
-      "venueId": "ven-031"
+      "venueId": "ven-032"
     },
     {
       "aliasNormalized": "shrine expo hall",
-      "venueId": "ven-011"
+      "venueId": "ven-012"
     },
     {
       "aliasNormalized": "kia forum",
-      "venueId": "ven-010"
+      "venueId": "ven-011"
     },
     {
       "aliasNormalized": "the bellwether",
@@ -1683,16 +1661,20 @@
       "venueId": "ven-007"
     },
     {
+      "aliasNormalized": "exchange la",
+      "venueId": "ven-010"
+    },
+    {
       "aliasNormalized": "red rocks",
       "venueId": "ven-004"
     },
     {
       "aliasNormalized": "shrine expo hall",
-      "venueId": "ven-012"
+      "venueId": "ven-013"
     },
     {
       "aliasNormalized": "exchange la",
-      "venueId": "ven-029"
+      "venueId": "ven-030"
     },
     {
       "aliasNormalized": "avalon hollywood",
@@ -1700,11 +1682,11 @@
     },
     {
       "aliasNormalized": "hollywood palladium",
-      "venueId": "ven-013"
+      "venueId": "ven-014"
     },
     {
       "aliasNormalized": "red rocks amphitheatre",
-      "venueId": "ven-028"
+      "venueId": "ven-029"
     },
     {
       "aliasNormalized": "sound nightclub",
@@ -1716,79 +1698,79 @@
     },
     {
       "aliasNormalized": "paragon hall",
-      "venueId": "ven-014"
-    },
-    {
-      "aliasNormalized": "kia forum",
-      "venueId": "ven-024"
-    },
-    {
-      "aliasNormalized": "the gorge",
       "venueId": "ven-015"
     },
     {
-      "aliasNormalized": "showbox sodo",
-      "venueId": "ven-016"
-    },
-    {
-      "aliasNormalized": "warehouse 6am",
-      "venueId": "ven-017"
+      "aliasNormalized": "kia forum",
+      "venueId": "ven-025"
     },
     {
       "aliasNormalized": "the gorge",
-      "venueId": "ven-018"
-    },
-    {
-      "aliasNormalized": "substation",
-      "venueId": "ven-019"
-    },
-    {
-      "aliasNormalized": "climate pledge arena",
-      "venueId": "ven-020"
-    },
-    {
-      "aliasNormalized": "gorge amph",
-      "venueId": "ven-021"
-    },
-    {
-      "aliasNormalized": "the fonda theatre",
-      "venueId": "ven-022"
-    },
-    {
-      "aliasNormalized": "academy la",
-      "venueId": "ven-023"
-    },
-    {
-      "aliasNormalized": "red rocks amphitheatre",
-      "venueId": "ven-032"
-    },
-    {
-      "aliasNormalized": "omnia nightclub",
-      "venueId": "ven-025"
-    },
-    {
-      "aliasNormalized": "the gorge amphitheatre",
-      "venueId": "ven-033"
-    },
-    {
-      "aliasNormalized": "kia forum",
-      "venueId": "ven-034"
-    },
-    {
-      "aliasNormalized": "gorge amphitheatre",
-      "venueId": "ven-033"
-    },
-    {
-      "aliasNormalized": "the showbox sodo",
       "venueId": "ven-016"
     },
     {
-      "aliasNormalized": "substation seattle",
+      "aliasNormalized": "showbox sodo",
+      "venueId": "ven-017"
+    },
+    {
+      "aliasNormalized": "warehouse 6am",
+      "venueId": "ven-018"
+    },
+    {
+      "aliasNormalized": "the gorge",
       "venueId": "ven-019"
     },
     {
+      "aliasNormalized": "substation",
+      "venueId": "ven-020"
+    },
+    {
+      "aliasNormalized": "climate pledge arena",
+      "venueId": "ven-021"
+    },
+    {
+      "aliasNormalized": "gorge amph",
+      "venueId": "ven-022"
+    },
+    {
+      "aliasNormalized": "the fonda theatre",
+      "venueId": "ven-023"
+    },
+    {
+      "aliasNormalized": "academy la",
+      "venueId": "ven-024"
+    },
+    {
+      "aliasNormalized": "red rocks amphitheatre",
+      "venueId": "ven-033"
+    },
+    {
+      "aliasNormalized": "omnia nightclub",
+      "venueId": "ven-026"
+    },
+    {
+      "aliasNormalized": "the gorge amphitheatre",
+      "venueId": "ven-034"
+    },
+    {
+      "aliasNormalized": "kia forum",
+      "venueId": "ven-035"
+    },
+    {
+      "aliasNormalized": "gorge amphitheatre",
+      "venueId": "ven-034"
+    },
+    {
+      "aliasNormalized": "the showbox sodo",
+      "venueId": "ven-017"
+    },
+    {
+      "aliasNormalized": "substation seattle",
+      "venueId": "ven-020"
+    },
+    {
       "aliasNormalized": "omnia",
-      "venueId": "ven-025"
+      "venueId": "ven-026"
     },
     {
       "aliasNormalized": "harbor house",
@@ -1796,49 +1778,54 @@
     },
     {
       "aliasNormalized": "shrine auditorium and expo hall",
-      "venueId": "ven-012"
+      "venueId": "ven-013"
     },
     {
       "aliasNormalized": "shrine auditorium and expo hall",
-      "venueId": "ven-011"
+      "venueId": "ven-012"
     },
     {
       "aliasNormalized": "fonda theatre",
-      "venueId": "ven-022"
+      "venueId": "ven-023"
     },
     {
       "aliasNormalized": "palladium",
-      "venueId": "ven-026"
-    },
-    {
-      "aliasNormalized": "hollywood palladium",
-      "venueId": "ven-030"
-    },
-    {
-      "aliasNormalized": "tacoma dome",
       "venueId": "ven-027"
     },
     {
+      "aliasNormalized": "hollywood palladium",
+      "venueId": "ven-031"
+    },
+    {
+      "aliasNormalized": "tacoma dome",
+      "venueId": "ven-028"
+    },
+    {
       "aliasNormalized": "the gorge",
-      "venueId": "ven-033"
+      "venueId": "ven-034"
     },
     {
       "aliasNormalized": "gorge amph",
-      "venueId": "ven-033"
+      "venueId": "ven-034"
     },
     {
       "aliasNormalized": "omnia las vegas",
-      "venueId": "ven-025"
+      "venueId": "ven-026"
     },
     {
       "aliasNormalized": "omnia las vegas nightclub",
-      "venueId": "ven-025"
+      "venueId": "ven-026"
     }
   ],
   "event_series": [
     {
       "slug": "seven-lions-red-rocks-after-party",
       "name": "Seven Lions red rocks after party"
+    },
+    {
+      "slug": "andrew-bayer-duality-tour",
+      "name": "Andrew Bayer: Duality Tour",
+      "kind": "tour"
     },
     {
       "slug": "white-party-bangkok",
@@ -1848,8 +1835,18 @@
       "region": "Bangkok"
     },
     {
+      "slug": "renaissance-world-tour",
+      "name": "Beyoncé: Renaissance World Tour",
+      "kind": "tour"
+    },
+    {
       "slug": "lucky-me-tour",
       "name": "Hilary Duff: Lucky Me Tour",
+      "kind": "tour"
+    },
+    {
+      "slug": "heaven-hell-tour",
+      "name": "Keshi: Hell & Back Tour",
       "kind": "tour"
     },
     {
@@ -1858,9 +1855,19 @@
       "kind": "tour"
     },
     {
+      "slug": "andrew-rayel-lifeline-tour",
+      "name": "Andrew Rayel: Lifeline Tour",
+      "kind": "tour"
+    },
+    {
       "slug": "experts-only",
       "name": "Experts Only",
       "kind": "festival"
+    },
+    {
+      "slug": "childish-tour",
+      "name": "Lane 8: Childish Tour",
+      "kind": "tour"
     },
     {
       "slug": "sneijder-pres-alt1",
@@ -1868,11 +1875,28 @@
       "kind": "tour"
     },
     {
+      "slug": "dreamstate-san-francisco",
+      "name": "Dreamstate San Francisco",
+      "kind": "festival",
+      "city": "San Francisco",
+      "region": "CA"
+    },
+    {
       "slug": "beyond-wonderland-pnw",
       "name": "Beyond Wonderland PNW",
       "kind": "festival",
       "city": "George",
       "region": "WA"
+    },
+    {
+      "slug": "a-state-of-trance-mexico-city",
+      "name": "A State of Trance Mexico City",
+      "kind": "festival"
+    },
+    {
+      "slug": "griff",
+      "name": "Griff: Vertigo",
+      "kind": "tour"
     },
     {
       "slug": "jason-ross-atlas-tour",
@@ -1885,8 +1909,45 @@
       "kind": "tour"
     },
     {
+      "slug": "a-state-of-trance-rotterdam",
+      "name": "A State of Trance Rotterdam",
+      "kind": "festival",
+      "city": "Rotterdam"
+    },
+    {
+      "slug": "d-block-and-s-te-fan",
+      "name": "D-Block & S-Te-Fan",
+      "kind": "tour"
+    },
+    {
+      "slug": "rolling-loud-california",
+      "name": "Rolling Loud California",
+      "kind": "festival",
+      "region": "CA"
+    },
+    {
+      "slug": "taylor-swift-the-eras-tour",
+      "name": "Taylor Swift: The Eras Tour",
+      "kind": "tour"
+    },
+    {
+      "slug": "blue-babu-tour",
+      "name": "Jai Wolf: Blue Babu Tour",
+      "kind": "tour"
+    },
+    {
+      "slug": "tove-lo-dirt-femme-tour",
+      "name": "Tove Lo: Dirt Femme Tour",
+      "kind": "tour"
+    },
+    {
       "slug": "sabai-ikigai-live",
       "name": "SABAI: IKIGAI LIVE",
+      "kind": "tour"
+    },
+    {
+      "slug": "illenium-trilogy",
+      "name": "Illenium: Trilogy",
       "kind": "tour"
     },
     {
@@ -1895,9 +1956,19 @@
       "kind": "tour"
     },
     {
+      "slug": "sara-landry-hekate",
+      "name": "Sara Landry: HEKATE",
+      "kind": "tour"
+    },
+    {
       "slug": "timmy-trumpet-freakshow-tour",
       "name": "Timmy Trumpet: Freakshow Tour",
       "kind": "tour"
+    },
+    {
+      "slug": "isoknock",
+      "name": "ISOKNOCK",
+      "kind": "festival"
     },
     {
       "slug": "everything-always",
@@ -1942,6 +2013,11 @@
       "kind": "tour"
     },
     {
+      "slug": "meduza-james-hype-our-house",
+      "name": "MEDUZA & James Hype: Our House",
+      "kind": "tour"
+    },
+    {
       "slug": "porter-robinson-and-ninajirachi",
       "name": "Porter Robinson & Ninajirachi",
       "kind": "tour"
@@ -1952,9 +2028,19 @@
       "kind": "tour"
     },
     {
+      "slug": "the-long-way-home-tour",
+      "name": "The Long Way Home Tour",
+      "kind": "tour"
+    },
+    {
       "slug": "gareth-emery-lsr-city",
       "name": "Gareth Emery: LSR/CITY",
       "kind": "tour"
+    },
+    {
+      "slug": "atlantis-cruise",
+      "name": "Atlantis Cruise",
+      "kind": "festival"
     },
     {
       "slug": "i-love-my-computer",
@@ -1962,8 +2048,20 @@
       "kind": "tour"
     },
     {
+      "slug": "beyond-wonderland-southern-california",
+      "name": "Beyond Wonderland Southern California",
+      "kind": "festival",
+      "city": "San Bernardino",
+      "region": "CA"
+    },
+    {
       "slug": "places-we-ve-never-been-tour",
       "name": "Fred Again..: places we've never been tour",
+      "kind": "tour"
+    },
+    {
+      "slug": "tension-tour",
+      "name": "Kylie Minogue: Tension Tour",
       "kind": "tour"
     },
     {
@@ -1979,10 +2077,24 @@
       "region": "WA"
     },
     {
+      "slug": "edc-las-vegas",
+      "name": "EDC Las Vegas",
+      "kind": "festival",
+      "city": "Las Vegas",
+      "region": "NV"
+    },
+    {
       "slug": "coachella",
       "name": "Coachella",
       "kind": "festival",
       "city": "Indio",
+      "region": "CA"
+    },
+    {
+      "slug": "breakaway-music-festival-bay-area",
+      "name": "Breakaway Music Festival Bay Area",
+      "kind": "festival",
+      "city": "San Francisco",
       "region": "CA"
     },
     {
@@ -2000,11 +2112,88 @@
       "region": "CA"
     },
     {
+      "slug": "electric-zoo",
+      "name": "Electric Zoo",
+      "kind": "festival",
+      "city": "New York",
+      "region": "NY"
+    },
+    {
       "slug": "planet-pride",
       "name": "Planet Pride",
       "kind": "festival",
       "city": "Brooklyn",
       "region": "NY"
+    },
+    {
+      "slug": "boo-seattle",
+      "name": "BOO! Seattle",
+      "kind": "festival",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "slug": "together-as-one",
+      "name": "Together As One",
+      "kind": "festival",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "slug": "stacked-vancouver",
+      "name": "STACKED Vancouver",
+      "kind": "festival",
+      "city": "Vancouver",
+      "region": "BC"
+    },
+    {
+      "slug": "fvded-in-the-park",
+      "name": "FVDED in the Park",
+      "kind": "festival",
+      "city": "Surrey",
+      "region": "BC"
+    },
+    {
+      "slug": "insomnia",
+      "name": "Insomnia",
+      "kind": "festival",
+      "city": "Abbotsford",
+      "region": "BC"
+    },
+    {
+      "slug": "kcon-la",
+      "name": "KCON LA",
+      "kind": "festival",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "slug": "skyline-festival",
+      "name": "Skyline Festival",
+      "kind": "festival",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "slug": "countdown-nye",
+      "name": "Countdown NYE",
+      "kind": "festival",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "slug": "escape-halloween",
+      "name": "Escape Halloween",
+      "kind": "festival",
+      "city": "San Bernardino",
+      "region": "CA"
+    },
+    {
+      "slug": "head-in-the-clouds",
+      "name": "Head in the Clouds Pasadena",
+      "kind": "festival",
+      "city": "Pasadena",
+      "region": "CA"
     },
     {
       "slug": "earth-magic",
@@ -2017,6 +2206,20 @@
       "kind": "tour"
     },
     {
+      "slug": "angel-city-jazz-festival",
+      "name": "Angel City Jazz Festival",
+      "kind": "festival",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "slug": "cruel-world",
+      "name": "Cruel World",
+      "kind": "festival",
+      "city": "Pasadena",
+      "region": "CA"
+    },
+    {
       "slug": "iheartradio-alter-ego",
       "name": "iHeartRadio ALTer EGO",
       "kind": "festival",
@@ -2024,10 +2227,101 @@
       "region": "CA"
     },
     {
+      "slug": "blue-note-jazz-festival",
+      "name": "Blue Note Jazz Festival",
+      "kind": "festival",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "slug": "apocalypse-zombieland",
+      "name": "Apocalypse: Zombieland",
+      "kind": "festival",
+      "city": "Long Beach",
+      "region": "CA"
+    },
+    {
+      "slug": "camp-flog-gnaw-carnival",
+      "name": "Camp Flog Gnaw Carnival",
+      "kind": "festival",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "slug": "just-like-heaven",
+      "name": "Just Like Heaven",
+      "kind": "festival",
+      "city": "Pasadena",
+      "region": "CA"
+    },
+    {
+      "slug": "punk-in-the-park-los-angeles",
+      "name": "Punk In The Park Los Angeles",
+      "kind": "festival",
+      "city": "San Pedro",
+      "region": "CA"
+    },
+    {
+      "slug": "vans-warped-tour-long-beach",
+      "name": "Vans Warped Tour Long Beach",
+      "kind": "festival",
+      "city": "Long Beach",
+      "region": "CA"
+    },
+    {
+      "slug": "cali-vibes",
+      "name": "Cali Vibes",
+      "kind": "festival",
+      "city": "Long Beach",
+      "region": "CA"
+    },
+    {
+      "slug": "a-roots-picnic-experience",
+      "name": "A Roots Picnic Experience",
+      "kind": "festival",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "slug": "hard-summer",
+      "name": "HARD Summer",
+      "kind": "festival",
+      "city": "Inglewood",
+      "region": "CA"
+    },
+    {
+      "slug": "future-ruins",
+      "name": "Future Ruins",
+      "kind": "festival",
+      "city": "Burbank",
+      "region": "CA"
+    },
+    {
       "slug": "lost-in-dreams",
       "name": "Lost In Dreams Los Angeles",
       "kind": "festival",
       "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "slug": "rhyme-fest",
+      "name": "Rhyme Fest",
+      "kind": "festival",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "slug": "s2o-los-angeles",
+      "name": "S2O Los Angeles",
+      "kind": "festival",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "slug": "day-trip-festival",
+      "name": "Day Trip Festival",
+      "kind": "festival",
+      "city": "Long Beach",
       "region": "CA"
     },
     {
@@ -2044,11 +2338,46 @@
       "slug": "horsegiirl-nature-is-healing-tour",
       "name": "horsegiirL: Nature Is Healing Tour",
       "kind": "tour"
+    },
+    {
+      "slug": "dreamstate-socal",
+      "name": "Dreamstate SoCal",
+      "kind": "festival",
+      "city": "Long Beach",
+      "region": "CA"
+    },
+    {
+      "slug": "tomorrowland-belgium",
+      "name": "Tomorrowland Belgium",
+      "kind": "festival",
+      "city": "Boom",
+      "region": "Flanders"
+    },
+    {
+      "slug": "tomorrowland-winter",
+      "name": "Tomorrowland Winter",
+      "kind": "festival",
+      "city": "Alpe d'Huez",
+      "region": "Auvergne-Rhône-Alpes"
     }
   ],
   "event_editions": [
     {
       "id": "ed-027",
+      "name": "KCON LA",
+      "year": 2025,
+      "startDate": "2025-08-01",
+      "endDate": "2025-08-03",
+      "venue": "Los Angeles Convention Center",
+      "venueId": "ven-036",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "kcon-la",
+      "seriesName": "KCON LA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-028",
       "name": "Planet Pride",
       "year": 2023,
       "startDate": "2023-06-24",
@@ -2061,6 +2390,20 @@
       "status": "verified"
     },
     {
+      "id": "ed-029",
+      "name": "Breakaway Music Festival Bay Area",
+      "year": 2023,
+      "startDate": "2023-10-13",
+      "endDate": "2023-10-14",
+      "venue": "Bill Graham Civic Auditorium",
+      "venueId": "ven-037",
+      "city": "San Francisco",
+      "region": "CA",
+      "seriesSlug": "breakaway-music-festival-bay-area",
+      "seriesName": "Breakaway Music Festival Bay Area",
+      "status": "verified"
+    },
+    {
       "id": "ed-017",
       "name": "Seven Lions red rocks after party",
       "year": 2024,
@@ -2070,25 +2413,51 @@
       "status": "provisional"
     },
     {
-      "id": "ed-028",
+      "id": "ed-030",
+      "name": "The Long Way Home Tour",
+      "year": 2023,
+      "startDate": "2023-11-10",
+      "venue": "The Moroccan Lounge",
+      "venueId": "ven-038",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "the-long-way-home-tour",
+      "seriesName": "The Long Way Home Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-031",
       "name": "White Party Bangkok",
       "year": 2026,
       "startDate": "2026-12-29",
       "endDate": "2027-01-03",
       "venue": "Paragon Hall",
-      "venueId": "ven-014",
+      "venueId": "ven-015",
       "city": "Bangkok",
       "seriesSlug": "white-party-bangkok",
       "seriesName": "White Party Bangkok",
       "status": "verified"
     },
     {
-      "id": "ed-029",
+      "id": "ed-032",
+      "name": "Hell & Back Tour",
+      "year": 2023,
+      "startDate": "2023-04-07",
+      "venue": "Greek Theatre",
+      "venueId": "ven-039",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "heaven-hell-tour",
+      "seriesName": "Keshi: Hell & Back Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-033",
       "name": "Americas Tour",
       "year": 2026,
       "startDate": "2026-05-09",
       "venue": "The Gorge Amphitheatre",
-      "venueId": "ven-033",
+      "venueId": "ven-034",
       "city": "George",
       "region": "WA",
       "seriesSlug": "americas-tour",
@@ -2096,16 +2465,44 @@
       "status": "verified"
     },
     {
-      "id": "ed-030",
+      "id": "ed-034",
       "name": "Alive Tour",
       "year": 2022,
       "startDate": "2022-10-21",
       "venue": "Red Rocks Amphitheatre",
-      "venueId": "ven-032",
+      "venueId": "ven-033",
       "city": "Morrison",
       "region": "CO",
       "seriesSlug": "alive-tour",
       "seriesName": "Gryffin: Alive Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-035",
+      "name": "Lost In Dreams Los Angeles",
+      "year": 2025,
+      "startDate": "2025-07-11",
+      "endDate": "2025-07-12",
+      "venue": "LA State Historic Park",
+      "venueId": "ven-040",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "lost-in-dreams",
+      "seriesName": "Lost In Dreams Los Angeles",
+      "status": "verified"
+    },
+    {
+      "id": "ed-036",
+      "name": "Countdown NYE",
+      "year": 2025,
+      "startDate": "2025-12-31",
+      "endDate": "2025-12-31",
+      "venue": "Los Angeles Convention Center",
+      "venueId": "ven-036",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "countdown-nye",
+      "seriesName": "Countdown NYE",
       "status": "verified"
     },
     {
@@ -2115,10 +2512,23 @@
       "startDate": "2024-12-27",
       "endDate": "2025-01-01",
       "venue": "Paragon Hall",
-      "venueId": "ven-014",
+      "venueId": "ven-015",
       "city": "Bangkok",
       "seriesSlug": "white-party-bangkok",
       "seriesName": "White Party Bangkok",
+      "status": "verified"
+    },
+    {
+      "id": "ed-037",
+      "name": "Atlantis Cruise",
+      "year": 2023,
+      "startDate": "2023-02-04",
+      "endDate": "2023-02-12",
+      "venue": "Harmony of the Seas",
+      "venueId": "ven-041",
+      "city": "Fort Lauderdale",
+      "seriesSlug": "atlantis-cruise",
+      "seriesName": "Atlantis Cruise",
       "status": "verified"
     },
     {
@@ -2127,7 +2537,7 @@
       "year": 2025,
       "startDate": "2025-10-10",
       "venue": "Shrine Expo Hall",
-      "venueId": "ven-012",
+      "venueId": "ven-013",
       "city": "Los Angeles",
       "region": "CA",
       "seriesSlug": "anemoia-live-tour",
@@ -2135,12 +2545,25 @@
       "status": "verified"
     },
     {
-      "id": "ed-031",
+      "id": "ed-038",
+      "name": "Tension Tour",
+      "year": 2025,
+      "startDate": "2025-05-02",
+      "venue": "Crypto.com Arena",
+      "venueId": "ven-042",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "tension-tour",
+      "seriesName": "Kylie Minogue: Tension Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-039",
       "name": "Lucky Me Tour",
       "year": 2026,
       "startDate": "2026-07-08",
       "venue": "Kia Forum",
-      "venueId": "ven-034",
+      "venueId": "ven-035",
       "city": "Inglewood",
       "region": "CA",
       "seriesSlug": "lucky-me-tour",
@@ -2148,12 +2571,63 @@
       "status": "verified"
     },
     {
-      "id": "ed-032",
+      "id": "ed-040",
+      "name": "Renaissance World Tour",
+      "year": 2023,
+      "startDate": "2023-09-01",
+      "venue": "SoFi Stadium",
+      "venueId": "ven-043",
+      "city": "Inglewood",
+      "region": "CA",
+      "seriesSlug": "renaissance-world-tour",
+      "seriesName": "Beyoncé: Renaissance World Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-041",
+      "name": "Head in the Clouds Pasadena",
+      "year": 2023,
+      "startDate": "2023-08-05",
+      "endDate": "2023-08-06",
+      "venue": "Brookside at the Rose Bowl",
+      "venueId": "ven-044",
+      "city": "Pasadena",
+      "region": "CA",
+      "seriesSlug": "head-in-the-clouds",
+      "seriesName": "Head in the Clouds Pasadena",
+      "status": "verified"
+    },
+    {
+      "id": "ed-042",
+      "name": "Vertigo",
+      "year": 2024,
+      "startDate": "2024-10-07",
+      "venue": "The Wiltern",
+      "venueId": "ven-045",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "griff",
+      "seriesName": "Griff: Vertigo",
+      "status": "verified"
+    },
+    {
+      "id": "ed-043",
+      "name": "Dim Mak Takeover",
+      "year": 2025,
+      "startDate": "2025-07-06",
+      "venue": "Pershing Square",
+      "venueId": "ven-046",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-044",
       "name": "Everything Always",
       "year": 2024,
       "startDate": "2024-09-13",
       "venue": "The Gorge Amphitheatre",
-      "venueId": "ven-033",
+      "venueId": "ven-034",
       "city": "George",
       "region": "WA",
       "seriesSlug": "everything-always",
@@ -2161,12 +2635,51 @@
       "status": "verified"
     },
     {
+      "id": "ed-045",
+      "name": "Insomnia",
+      "year": 2025,
+      "startDate": "2025-03-22",
+      "venue": "TradeX",
+      "venueId": "ven-047",
+      "city": "Abbotsford",
+      "region": "BC",
+      "seriesSlug": "insomnia",
+      "seriesName": "Insomnia",
+      "status": "verified"
+    },
+    {
+      "id": "ed-046",
+      "name": "LSR/CITY",
+      "year": 2025,
+      "startDate": "2025-03-15",
+      "venue": "Pacific Coliseum",
+      "venueId": "ven-048",
+      "city": "Vancouver",
+      "region": "BC",
+      "seriesSlug": "gareth-emery-lsr-city",
+      "seriesName": "Gareth Emery: LSR/CITY",
+      "status": "verified"
+    },
+    {
+      "id": "ed-047",
+      "name": "D-Block & S-Te-Fan",
+      "year": 2025,
+      "startDate": "2025-02-15",
+      "venue": "Harbour Event Centre",
+      "venueId": "ven-049",
+      "city": "Vancouver",
+      "region": "BC",
+      "seriesSlug": "d-block-and-s-te-fan",
+      "seriesName": "D-Block & S-Te-Fan",
+      "status": "provisional"
+    },
+    {
       "id": "ed-007",
       "name": "places we've never been tour",
       "year": 2024,
       "startDate": "2024-09-19",
       "venue": "Climate Pledge Arena",
-      "venueId": "ven-020",
+      "venueId": "ven-021",
       "city": "Seattle",
       "region": "WA",
       "seriesSlug": "places-we-ve-never-been-tour",
@@ -2174,16 +2687,167 @@
       "status": "verified"
     },
     {
-      "id": "ed-033",
+      "id": "ed-048",
+      "name": "EDC Las Vegas",
+      "year": 2023,
+      "startDate": "2023-05-19",
+      "endDate": "2023-05-21",
+      "venue": "Las Vegas Motor Speedway",
+      "venueId": "ven-050",
+      "city": "Las Vegas",
+      "region": "NV",
+      "seriesSlug": "edc-las-vegas",
+      "seriesName": "EDC Las Vegas",
+      "status": "verified"
+    },
+    {
+      "id": "ed-049",
+      "name": "A State of Trance Rotterdam",
+      "year": 2024,
+      "startDate": "2024-02-23",
+      "endDate": "2024-02-24",
+      "venue": "Ahoy Rotterdam",
+      "venueId": "ven-051",
+      "city": "Rotterdam",
+      "region": "South Holland",
+      "seriesSlug": "a-state-of-trance-rotterdam",
+      "seriesName": "A State of Trance Rotterdam",
+      "status": "verified"
+    },
+    {
+      "id": "ed-050",
+      "name": "Together As One",
+      "year": 2024,
+      "startDate": "2024-12-31",
+      "venue": "WAMU Theater",
+      "venueId": "ven-052",
+      "city": "Seattle",
+      "region": "WA",
+      "seriesSlug": "together-as-one",
+      "seriesName": "Together As One",
+      "status": "verified"
+    },
+    {
+      "id": "ed-051",
+      "name": "EDC Las Vegas",
+      "year": 2024,
+      "startDate": "2024-05-17",
+      "endDate": "2024-05-19",
+      "venue": "Las Vegas Motor Speedway",
+      "venueId": "ven-050",
+      "city": "Las Vegas",
+      "region": "NV",
+      "seriesSlug": "edc-las-vegas",
+      "seriesName": "EDC Las Vegas",
+      "status": "verified"
+    },
+    {
+      "id": "ed-052",
+      "name": "Dreamstate SoCal",
+      "year": 2023,
+      "startDate": "2023-11-17",
+      "endDate": "2023-11-18",
+      "venue": "Queen Mary Waterfront",
+      "venueId": "ven-053",
+      "city": "Long Beach",
+      "region": "CA",
+      "seriesSlug": "dreamstate-socal",
+      "seriesName": "Dreamstate SoCal",
+      "status": "verified"
+    },
+    {
+      "id": "ed-053",
+      "name": "Dreamstate SoCal",
+      "year": 2024,
+      "startDate": "2024-11-22",
+      "endDate": "2024-11-23",
+      "venue": "Queen Mary Waterfront",
+      "venueId": "ven-053",
+      "city": "Long Beach",
+      "region": "CA",
+      "seriesSlug": "dreamstate-socal",
+      "seriesName": "Dreamstate SoCal",
+      "status": "verified"
+    },
+    {
+      "id": "ed-054",
       "name": "Industrial Sunset Memories Tour",
       "year": 2026,
       "startDate": "2026-05-02",
       "venue": "The Fonda Theatre",
-      "venueId": "ven-022",
+      "venueId": "ven-023",
       "city": "Los Angeles",
       "region": "CA",
       "seriesSlug": "industrial-sunset-memories-tour",
       "seriesName": "Starjunk 95: Industrial Sunset Memories Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-055",
+      "name": "Childish Tour",
+      "year": 2025,
+      "startDate": "2025-03-08",
+      "venue": "Cow Palace",
+      "venueId": "ven-054",
+      "city": "Daly City",
+      "region": "CA",
+      "seriesSlug": "childish-tour",
+      "seriesName": "Lane 8: Childish Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-056",
+      "name": "FVDED in the Park",
+      "year": 2024,
+      "startDate": "2024-07-05",
+      "endDate": "2024-07-06",
+      "venue": "Acre Holland Park",
+      "venueId": "ven-055",
+      "city": "Surrey",
+      "region": "BC",
+      "seriesSlug": "fvded-in-the-park",
+      "seriesName": "FVDED in the Park",
+      "status": "verified"
+    },
+    {
+      "id": "ed-057",
+      "name": "Lost In Dreams Los Angeles",
+      "year": 2024,
+      "startDate": "2024-07-12",
+      "endDate": "2024-07-13",
+      "venue": "LA State Historic Park",
+      "venueId": "ven-040",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "lost-in-dreams",
+      "seriesName": "Lost In Dreams Los Angeles",
+      "status": "verified"
+    },
+    {
+      "id": "ed-058",
+      "name": "Dreamstate San Francisco",
+      "year": 2023,
+      "startDate": "2023-12-30",
+      "venue": "Palace of Fine Arts",
+      "venueId": "ven-056",
+      "city": "San Francisco",
+      "region": "CA",
+      "seriesSlug": "dreamstate-san-francisco",
+      "seriesName": "Dreamstate San Francisco",
+      "status": "verified"
+    },
+    {
+      "id": "ed-059",
+      "name": "BOO! Seattle",
+      "year": 2023,
+      "startDate": "2023-10-27",
+      "endDate": "2023-10-28",
+      "venue": "WAMU Theater",
+      "venueId": "ven-052",
+      "city": "Seattle",
+      "region": "WA",
+      "seriesSlug": "boo-seattle",
+      "seriesName": "BOO! Seattle",
       "status": "verified"
     },
     {
@@ -2192,7 +2856,7 @@
       "year": 2021,
       "startDate": "2021-11-26",
       "venue": "Showbox SoDo",
-      "venueId": "ven-016",
+      "venueId": "ven-017",
       "city": "Seattle",
       "region": "WA",
       "seriesSlug": "bb-u-ok-north-american-tour",
@@ -2200,12 +2864,12 @@
       "status": "verified"
     },
     {
-      "id": "ed-034",
+      "id": "ed-060",
       "name": "Atlas Tour",
       "year": 2024,
       "startDate": "2024-01-12",
       "venue": "Hollywood Palladium",
-      "venueId": "ven-013",
+      "venueId": "ven-014",
       "city": "Los Angeles",
       "region": "CA",
       "seriesSlug": "jason-ross-atlas-tour",
@@ -2224,7 +2888,32 @@
       "status": "verified"
     },
     {
-      "id": "ed-035",
+      "id": "ed-061",
+      "name": "Angel City Jazz Festival",
+      "year": 2025,
+      "startDate": "2025-10-09",
+      "endDate": "2025-10-19",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "angel-city-jazz-festival",
+      "seriesName": "Angel City Jazz Festival",
+      "status": "verified"
+    },
+    {
+      "id": "ed-062",
+      "name": "Zedd in the Park Los Angeles",
+      "year": 2024,
+      "startDate": "2024-09-07",
+      "venue": "Los Angeles State Historic Park",
+      "venueId": "ven-040",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "zedd-in-the-park",
+      "seriesName": "Zedd in the Park Los Angeles",
+      "status": "verified"
+    },
+    {
+      "id": "ed-063",
       "name": "Elephante",
       "year": 2024,
       "startDate": "2024-08-24",
@@ -2235,7 +2924,7 @@
       "status": "verified"
     },
     {
-      "id": "ed-036",
+      "id": "ed-064",
       "name": "Tritonal",
       "year": 2024,
       "startDate": "2024-06-29",
@@ -2246,13 +2935,13 @@
       "status": "verified"
     },
     {
-      "id": "ed-037",
+      "id": "ed-065",
       "name": "OUTLOUD Music Festival West Hollywood",
       "year": 2026,
       "startDate": "2026-06-05",
       "endDate": "2026-06-07",
       "venue": "West Hollywood Park",
-      "venueId": "ven-031",
+      "venueId": "ven-032",
       "city": "West Hollywood",
       "region": "CA",
       "seriesSlug": "outloud-music-festival-in-west-hollywood",
@@ -2260,28 +2949,68 @@
       "status": "verified"
     },
     {
-      "id": "ed-038",
+      "id": "ed-066",
+      "name": "EDC Las Vegas",
+      "year": 2025,
+      "startDate": "2025-05-16",
+      "endDate": "2025-05-18",
+      "venue": "Las Vegas Motor Speedway",
+      "venueId": "ven-050",
+      "city": "Las Vegas",
+      "region": "NV",
+      "seriesSlug": "edc-las-vegas",
+      "seriesName": "EDC Las Vegas",
+      "status": "verified"
+    },
+    {
+      "id": "ed-067",
       "name": "ALT1",
       "year": 2026,
       "startDate": "2026-06-18",
       "venue": "Warehouse (6AM)",
-      "venueId": "ven-017",
+      "venueId": "ven-018",
       "seriesSlug": "sneijder-pres-alt1",
       "seriesName": "Sneijder: ALT1",
       "status": "provisional"
     },
     {
-      "id": "ed-039",
+      "id": "ed-068",
+      "name": "STACKED Vancouver",
+      "year": 2023,
+      "startDate": "2023-09-09",
+      "venue": "Pacific Coliseum",
+      "venueId": "ven-048",
+      "city": "Vancouver",
+      "region": "BC",
+      "seriesSlug": "stacked-vancouver",
+      "seriesName": "STACKED Vancouver",
+      "status": "verified"
+    },
+    {
+      "id": "ed-069",
       "name": "Illenium: The Gorge",
       "year": 2023,
       "startDate": "2023-05-27",
       "endDate": "2023-05-28",
       "venue": "Gorge Amphitheatre",
-      "venueId": "ven-033",
+      "venueId": "ven-034",
       "city": "George",
       "region": "WA",
       "seriesSlug": "illenium-gorge",
       "seriesName": "Illenium: The Gorge",
+      "status": "verified"
+    },
+    {
+      "id": "ed-070",
+      "name": "Duality Tour",
+      "year": 2023,
+      "startDate": "2023-02-25",
+      "venue": "45 East",
+      "venueId": "ven-057",
+      "city": "Portland",
+      "region": "OR",
+      "seriesSlug": "andrew-bayer-duality-tour",
+      "seriesName": "Andrew Bayer: Duality Tour",
       "status": "verified"
     },
     {
@@ -2290,7 +3019,7 @@
       "year": 2022,
       "startDate": "2022-07-29",
       "venue": "Climate Pledge Arena",
-      "venueId": "ven-020",
+      "venueId": "ven-021",
       "city": "Seattle",
       "region": "WA",
       "seriesSlug": "the-last-goodbye-tour",
@@ -2298,12 +3027,12 @@
       "status": "verified"
     },
     {
-      "id": "ed-040",
+      "id": "ed-071",
       "name": "Higher Love",
       "year": 2024,
       "startDate": "2024-09-27",
       "venue": "Red Rocks Amphitheatre",
-      "venueId": "ven-032",
+      "venueId": "ven-033",
       "city": "Morrison",
       "region": "CO",
       "seriesSlug": "seven-lions-higher-love",
@@ -2311,13 +3040,27 @@
       "status": "verified"
     },
     {
-      "id": "ed-041",
+      "id": "ed-072",
+      "name": "Electric Zoo",
+      "year": 2023,
+      "startDate": "2023-09-01",
+      "endDate": "2023-09-03",
+      "venue": "Randall’s Island Park",
+      "venueId": "ven-058",
+      "city": "New York",
+      "region": "NY",
+      "seriesSlug": "electric-zoo",
+      "seriesName": "Electric Zoo",
+      "status": "verified"
+    },
+    {
+      "id": "ed-073",
       "name": "Illenium: The Gorge",
       "year": 2022,
       "startDate": "2022-05-28",
       "endDate": "2022-05-29",
       "venue": "Gorge Amphitheatre",
-      "venueId": "ven-033",
+      "venueId": "ven-034",
       "city": "George",
       "region": "WA",
       "seriesSlug": "illenium-gorge",
@@ -2325,16 +3068,40 @@
       "status": "verified"
     },
     {
-      "id": "ed-042",
+      "id": "ed-074",
+      "name": "Hardwell",
+      "year": 2025,
+      "startDate": "2025-09-27",
+      "venue": "Grand Park",
+      "venueId": "ven-059",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-075",
       "name": "Earth Magic",
       "year": 2023,
       "startDate": "2023-06-09",
       "venue": "The Showbox SoDo",
-      "venueId": "ven-016",
+      "venueId": "ven-017",
       "city": "Seattle",
       "region": "WA",
       "seriesSlug": "earth-magic",
       "seriesName": "INZO: Earth Magic",
+      "status": "verified"
+    },
+    {
+      "id": "ed-076",
+      "name": "Lifeline Tour",
+      "year": 2023,
+      "startDate": "2023-03-18",
+      "venue": "45 East",
+      "venueId": "ven-057",
+      "city": "Portland",
+      "region": "OR",
+      "seriesSlug": "andrew-rayel-lifeline-tour",
+      "seriesName": "Andrew Rayel: Lifeline Tour",
       "status": "verified"
     },
     {
@@ -2343,7 +3110,7 @@
       "year": 2023,
       "startDate": "2023-04-01",
       "venue": "Tacoma Dome",
-      "venueId": "ven-027",
+      "venueId": "ven-028",
       "city": "Tacoma",
       "region": "WA",
       "seriesSlug": "beyond-the-veil-the-journey-iii-tour",
@@ -2351,12 +3118,53 @@
       "status": "verified"
     },
     {
-      "id": "ed-043",
+      "id": "ed-077",
+      "name": "Dreamstate SoCal",
+      "year": 2025,
+      "startDate": "2025-11-21",
+      "endDate": "2025-11-22",
+      "venue": "Queen Mary Waterfront",
+      "venueId": "ven-053",
+      "city": "Long Beach",
+      "region": "CA",
+      "seriesSlug": "dreamstate-socal",
+      "seriesName": "Dreamstate SoCal",
+      "status": "verified"
+    },
+    {
+      "id": "ed-078",
+      "name": "A State of Trance Mexico City",
+      "year": 2025,
+      "startDate": "2025-11-08",
+      "venue": "Velódromo Olímpico",
+      "venueId": "ven-060",
+      "city": "Mexico City",
+      "region": "CDMX",
+      "seriesSlug": "a-state-of-trance-mexico-city",
+      "seriesName": "A State of Trance Mexico City",
+      "status": "verified"
+    },
+    {
+      "id": "ed-079",
+      "name": "Dreamstate San Francisco",
+      "year": 2025,
+      "startDate": "2025-04-04",
+      "endDate": "2025-04-05",
+      "venue": "Cow Palace Arena",
+      "venueId": "ven-054",
+      "city": "San Francisco",
+      "region": "CA",
+      "seriesSlug": "dreamstate-san-francisco",
+      "seriesName": "Dreamstate San Francisco",
+      "status": "verified"
+    },
+    {
+      "id": "ed-080",
       "name": "Porter Robinson & Ninajirachi",
       "year": 2027,
       "startDate": "2027-03-25",
       "venue": "Red Rocks Amphitheatre",
-      "venueId": "ven-032",
+      "venueId": "ven-033",
       "city": "Morrison",
       "region": "CO",
       "seriesSlug": "porter-robinson-and-ninajirachi",
@@ -2364,13 +3172,13 @@
       "status": "verified"
     },
     {
-      "id": "ed-044",
+      "id": "ed-081",
       "name": "OUTLOUD Music Festival West Hollywood",
       "year": 2027,
       "startDate": "2027-06-04",
       "endDate": "2027-06-06",
       "venue": "West Hollywood Park",
-      "venueId": "ven-031",
+      "venueId": "ven-032",
       "city": "West Hollywood",
       "region": "CA",
       "seriesSlug": "outloud-music-festival-in-west-hollywood",
@@ -2378,18 +3186,32 @@
       "status": "verified"
     },
     {
-      "id": "ed-045",
+      "id": "ed-082",
+      "name": "Just Like Heaven",
+      "year": 2025,
+      "startDate": "2025-05-10",
+      "endDate": "2025-05-10",
+      "venue": "Brookside at the Rose Bowl",
+      "venueId": "ven-044",
+      "city": "Pasadena",
+      "region": "CA",
+      "seriesSlug": "just-like-heaven",
+      "seriesName": "Just Like Heaven",
+      "status": "verified"
+    },
+    {
+      "id": "ed-083",
       "name": "Fairlane",
       "year": 2026,
       "startDate": "2026-05-24",
       "venue": "Exchange LA",
-      "venueId": "ven-029",
+      "venueId": "ven-030",
       "city": "Los Angeles",
       "region": "CA",
       "status": "verified"
     },
     {
-      "id": "ed-046",
+      "id": "ed-084",
       "name": "Coachella",
       "year": 2019,
       "startDate": "2019-04-12",
@@ -2403,7 +3225,33 @@
       "status": "verified"
     },
     {
-      "id": "ed-047",
+      "id": "ed-085",
+      "name": "Blue Babu Tour",
+      "year": 2023,
+      "startDate": "2023-09-22",
+      "venue": "The Greek Theatre",
+      "venueId": "ven-039",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "blue-babu-tour",
+      "seriesName": "Jai Wolf: Blue Babu Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-086",
+      "name": "Dirt Femme Tour",
+      "year": 2023,
+      "startDate": "2023-03-03",
+      "venue": "The Wiltern",
+      "venueId": "ven-045",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "tove-lo-dirt-femme-tour",
+      "seriesName": "Tove Lo: Dirt Femme Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-087",
       "name": "Coachella",
       "year": 2023,
       "startDate": "2023-04-14",
@@ -2417,7 +3265,131 @@
       "status": "verified"
     },
     {
-      "id": "ed-048",
+      "id": "ed-088",
+      "name": "Beyond Wonderland Southern California",
+      "year": 2025,
+      "startDate": "2025-03-28",
+      "endDate": "2025-03-29",
+      "venue": "NOS Events Center",
+      "venueId": "ven-061",
+      "city": "San Bernardino",
+      "region": "CA",
+      "seriesSlug": "beyond-wonderland-southern-california",
+      "seriesName": "Beyond Wonderland Southern California",
+      "status": "verified"
+    },
+    {
+      "id": "ed-089",
+      "name": "Cali Vibes",
+      "year": 2025,
+      "startDate": "2025-06-07",
+      "endDate": "2025-06-08",
+      "venue": "Marina Green Park",
+      "venueId": "ven-062",
+      "city": "Long Beach",
+      "region": "CA",
+      "seriesSlug": "cali-vibes",
+      "seriesName": "Cali Vibes",
+      "status": "verified"
+    },
+    {
+      "id": "ed-090",
+      "name": "Our House",
+      "year": 2024,
+      "startDate": "2024-04-05",
+      "venue": "The Torch at Los Angeles Memorial Coliseum",
+      "venueId": "ven-063",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "meduza-james-hype-our-house",
+      "seriesName": "MEDUZA & James Hype: Our House",
+      "status": "verified"
+    },
+    {
+      "id": "ed-091",
+      "name": "The Eras Tour",
+      "year": 2023,
+      "startDate": "2023-08-08",
+      "venue": "SoFi Stadium",
+      "venueId": "ven-043",
+      "city": "Inglewood",
+      "region": "CA",
+      "seriesSlug": "taylor-swift-the-eras-tour",
+      "seriesName": "Taylor Swift: The Eras Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-092",
+      "name": "Skyline Festival",
+      "year": 2025,
+      "startDate": "2025-02-15",
+      "endDate": "2025-02-16",
+      "venue": "Gloria Molina Grand Park",
+      "venueId": "ven-059",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "skyline-festival",
+      "seriesName": "Skyline Festival",
+      "status": "verified"
+    },
+    {
+      "id": "ed-093",
+      "name": "Rolling Loud California",
+      "year": 2025,
+      "startDate": "2025-03-15",
+      "endDate": "2025-03-16",
+      "venue": "Hollywood Park",
+      "venueId": "ven-064",
+      "city": "Inglewood",
+      "region": "CA",
+      "seriesSlug": "rolling-loud-california",
+      "seriesName": "Rolling Loud California",
+      "status": "verified"
+    },
+    {
+      "id": "ed-094",
+      "name": "Cruel World",
+      "year": 2025,
+      "startDate": "2025-05-17",
+      "endDate": "2025-05-17",
+      "venue": "Brookside at the Rose Bowl",
+      "venueId": "ven-044",
+      "city": "Pasadena",
+      "region": "CA",
+      "seriesSlug": "cruel-world",
+      "seriesName": "Cruel World",
+      "status": "verified"
+    },
+    {
+      "id": "ed-095",
+      "name": "Apocalypse: Zombieland",
+      "year": 2025,
+      "startDate": "2025-11-28",
+      "endDate": "2025-11-29",
+      "venue": "Queen Mary Waterfront",
+      "venueId": "ven-053",
+      "city": "Long Beach",
+      "region": "CA",
+      "seriesSlug": "apocalypse-zombieland",
+      "seriesName": "Apocalypse: Zombieland",
+      "status": "verified"
+    },
+    {
+      "id": "ed-096",
+      "name": "Blue Note Jazz Festival",
+      "year": 2025,
+      "startDate": "2025-06-14",
+      "endDate": "2025-06-15",
+      "venue": "Hollywood Bowl",
+      "venueId": "ven-065",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "blue-note-jazz-festival",
+      "seriesName": "Blue Note Jazz Festival",
+      "status": "verified"
+    },
+    {
+      "id": "ed-097",
       "name": "Coachella",
       "year": 2024,
       "startDate": "2024-04-12",
@@ -2431,12 +3403,12 @@
       "status": "verified"
     },
     {
-      "id": "ed-049",
+      "id": "ed-098",
       "name": "IKIGAI LIVE",
       "year": 2024,
       "startDate": "2024-12-07",
       "venue": "Hollywood Palladium",
-      "venueId": "ven-013",
+      "venueId": "ven-014",
       "city": "Los Angeles",
       "region": "CA",
       "seriesSlug": "sabai-ikigai-live",
@@ -2444,12 +3416,12 @@
       "status": "verified"
     },
     {
-      "id": "ed-050",
+      "id": "ed-099",
       "name": "CTRL ESCAPE",
       "year": 2027,
       "startDate": "2027-02-19",
       "venue": "Palladium",
-      "venueId": "ven-026",
+      "venueId": "ven-027",
       "city": "Cologne",
       "region": "North Rhine-Westphalia",
       "seriesSlug": "john-summit-ctrl-escape",
@@ -2457,13 +3429,27 @@
       "status": "verified"
     },
     {
-      "id": "ed-051",
+      "id": "ed-100",
+      "name": "Day Trip Festival",
+      "year": 2025,
+      "startDate": "2025-06-21",
+      "endDate": "2025-06-22",
+      "venue": "Queen Mary Waterfront",
+      "venueId": "ven-053",
+      "city": "Long Beach",
+      "region": "CA",
+      "seriesSlug": "day-trip-festival",
+      "seriesName": "Day Trip Festival",
+      "status": "verified"
+    },
+    {
+      "id": "ed-101",
       "name": "Beyond Wonderland PNW",
       "year": 2022,
       "startDate": "2022-06-18",
       "endDate": "2022-06-19",
       "venue": "The Gorge Amphitheatre",
-      "venueId": "ven-033",
+      "venueId": "ven-034",
       "city": "George",
       "region": "WA",
       "seriesSlug": "beyond-wonderland-pnw",
@@ -2471,13 +3457,38 @@
       "status": "verified"
     },
     {
-      "id": "ed-052",
+      "id": "ed-102",
+      "name": "S2O Los Angeles",
+      "year": 2025,
+      "startDate": "2025-09-27",
+      "endDate": "2025-09-27",
+      "venue": "BMO Stadium",
+      "venueId": "ven-066",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "s2o-los-angeles",
+      "seriesName": "S2O Los Angeles",
+      "status": "verified"
+    },
+    {
+      "id": "ed-103",
+      "name": "Oliver Smith",
+      "year": 2024,
+      "startDate": "2024-04-06",
+      "venue": "Ora",
+      "venueId": "ven-067",
+      "city": "Seattle",
+      "region": "WA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-104",
       "name": "Experts Only",
       "year": 2026,
       "startDate": "2026-10-03",
       "endDate": "2026-10-04",
       "venue": "The Gorge Amphitheatre",
-      "venueId": "ven-033",
+      "venueId": "ven-034",
       "city": "George",
       "region": "WA",
       "seriesSlug": "experts-only",
@@ -2485,14 +3496,28 @@
       "status": "verified"
     },
     {
-      "id": "ed-053",
+      "id": "ed-105",
       "name": "Martin Garrix",
       "year": 2025,
       "startDate": "2025-10-24",
       "venue": "Red Rocks Amphitheatre",
-      "venueId": "ven-032",
+      "venueId": "ven-033",
       "city": "Morrison",
       "region": "CO",
+      "status": "verified"
+    },
+    {
+      "id": "ed-106",
+      "name": "Escape Halloween",
+      "year": 2025,
+      "startDate": "2025-10-31",
+      "endDate": "2025-11-01",
+      "venue": "NOS Events Center",
+      "venueId": "ven-061",
+      "city": "San Bernardino",
+      "region": "CA",
+      "seriesSlug": "escape-halloween",
+      "seriesName": "Escape Halloween",
       "status": "verified"
     },
     {
@@ -2502,7 +3527,7 @@
       "startDate": "2024-05-31",
       "endDate": "2024-06-02",
       "venue": "West Hollywood Park",
-      "venueId": "ven-031",
+      "venueId": "ven-032",
       "city": "West Hollywood",
       "region": "CA",
       "seriesSlug": "outloud-music-festival-in-west-hollywood",
@@ -2510,25 +3535,25 @@
       "status": "verified"
     },
     {
-      "id": "ed-054",
+      "id": "ed-107",
       "name": "OUTLOUD Music Festival West Hollywood",
       "year": 2025,
       "startDate": "2025-05-30",
       "endDate": "2025-06-01",
       "venue": "West Hollywood Park",
-      "venueId": "ven-031",
+      "venueId": "ven-032",
       "city": "West Hollywood",
       "seriesSlug": "outloud-music-festival-in-west-hollywood",
       "seriesName": "OUTLOUD Music Festival West Hollywood",
       "status": "verified"
     },
     {
-      "id": "ed-055",
+      "id": "ed-108",
       "name": "LSR/CITY",
       "year": 2025,
       "startDate": "2025-03-22",
       "venue": "Kia Forum",
-      "venueId": "ven-034",
+      "venueId": "ven-035",
       "city": "Inglewood",
       "region": "CA",
       "seriesSlug": "gareth-emery-lsr-city",
@@ -2536,12 +3561,25 @@
       "status": "verified"
     },
     {
+      "id": "ed-109",
+      "name": "Gareth Emery: LSR/CITY – Club afterparty",
+      "year": 2025,
+      "startDate": "2025-03-15",
+      "venue": "Aurum Event Centre",
+      "venueId": "ven-068",
+      "city": "Vancouver",
+      "region": "BC",
+      "seriesSlug": "gareth-emery-lsr-city",
+      "seriesName": "Gareth Emery: LSR/CITY",
+      "status": "provisional"
+    },
+    {
       "id": "ed-001",
       "name": "Oliver Smith: Footprints Album Tour – Afterparty",
       "year": 2025,
       "startDate": "2025-05-23",
       "venue": "Substation",
-      "venueId": "ven-019",
+      "venueId": "ven-020",
       "city": "Seattle",
       "region": "WA",
       "seriesSlug": "oliver-smith-footprints-album-tour",
@@ -2549,13 +3587,27 @@
       "status": "verified"
     },
     {
-      "id": "ed-056",
+      "id": "ed-110",
+      "name": "Head in the Clouds Pasadena",
+      "year": 2025,
+      "startDate": "2025-05-31",
+      "endDate": "2025-06-01",
+      "venue": "Brookside at the Rose Bowl",
+      "venueId": "ven-044",
+      "city": "Pasadena",
+      "region": "CA",
+      "seriesSlug": "head-in-the-clouds",
+      "seriesName": "Head in the Clouds Pasadena",
+      "status": "verified"
+    },
+    {
+      "id": "ed-111",
       "name": "iHeartRadio ALTer EGO",
       "year": 2025,
       "startDate": "2025-01-11",
       "endDate": "2025-01-11",
       "venue": "Kia Forum",
-      "venueId": "ven-034",
+      "venueId": "ven-035",
       "city": "Inglewood",
       "region": "CA",
       "seriesSlug": "iheartradio-alter-ego",
@@ -2563,17 +3615,84 @@
       "status": "verified"
     },
     {
-      "id": "ed-057",
+      "id": "ed-112",
       "name": "iHeartRadio ALTer EGO",
       "year": 2027,
       "startDate": "2027-01-16",
       "endDate": "2027-01-16",
       "venue": "Kia Forum",
-      "venueId": "ven-034",
+      "venueId": "ven-035",
       "city": "Inglewood",
       "region": "CA",
       "seriesSlug": "iheartradio-alter-ego",
       "seriesName": "iHeartRadio ALTer EGO",
+      "status": "verified"
+    },
+    {
+      "id": "ed-113",
+      "name": "Rhyme Fest",
+      "year": 2025,
+      "startDate": "2025-08-16",
+      "endDate": "2025-08-16",
+      "venue": "The Torch at LA Memorial Coliseum",
+      "venueId": "ven-063",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "rhyme-fest",
+      "seriesName": "Rhyme Fest",
+      "status": "verified"
+    },
+    {
+      "id": "ed-114",
+      "name": "FREE EVENT! Dim Mak Takeover w/ MAKJ, SUNDAY SCARIES & Surprise Guests!",
+      "year": 2025,
+      "startDate": "2025-07-27",
+      "venue": "Pershing Square",
+      "venueId": "ven-046",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-115",
+      "name": "Vans Warped Tour Long Beach",
+      "year": 2025,
+      "startDate": "2025-07-26",
+      "endDate": "2025-07-27",
+      "venue": "Shoreline Waterfront",
+      "venueId": "ven-069",
+      "city": "Long Beach",
+      "region": "CA",
+      "seriesSlug": "vans-warped-tour-long-beach",
+      "seriesName": "Vans Warped Tour Long Beach",
+      "status": "verified"
+    },
+    {
+      "id": "ed-116",
+      "name": "HARD Summer",
+      "year": 2025,
+      "startDate": "2025-08-02",
+      "endDate": "2025-08-03",
+      "venue": "Hollywood Park",
+      "venueId": "ven-064",
+      "city": "Inglewood",
+      "region": "CA",
+      "seriesSlug": "hard-summer",
+      "seriesName": "HARD Summer",
+      "status": "verified"
+    },
+    {
+      "id": "ed-117",
+      "name": "Tomorrowland Winter",
+      "year": 2023,
+      "startDate": "2023-03-18",
+      "endDate": "2023-03-25",
+      "venue": "Alpe d'Huez",
+      "venueId": "ven-070",
+      "city": "Alpe d'Huez",
+      "region": "Auvergne-Rhône-Alpes",
+      "seriesSlug": "tomorrowland-winter",
+      "seriesName": "Tomorrowland Winter",
       "status": "verified"
     },
     {
@@ -2583,7 +3702,7 @@
       "startDate": "2022-07-22",
       "endDate": "2022-07-24",
       "venue": "The Gorge Amphitheatre",
-      "venueId": "ven-033",
+      "venueId": "ven-034",
       "city": "George",
       "region": "WA",
       "seriesSlug": "above-and-beyond-group-therapy-weekender",
@@ -2591,7 +3710,7 @@
       "status": "verified"
     },
     {
-      "id": "ed-058",
+      "id": "ed-118",
       "name": "DubVision",
       "year": 2025,
       "startDate": "2025-04-25",
@@ -2602,29 +3721,29 @@
       "status": "verified"
     },
     {
-      "id": "ed-059",
+      "id": "ed-119",
       "name": "KREAM",
       "year": 2024,
       "startDate": "2024-12-21",
       "venue": "Showbox SoDo",
-      "venueId": "ven-016",
+      "venueId": "ven-017",
       "city": "Seattle",
       "region": "WA",
       "status": "verified"
     },
     {
-      "id": "ed-060",
+      "id": "ed-120",
       "name": "Restricted",
       "year": 2026,
       "startDate": "2026-03-05",
       "venue": "Hollywood Palladium",
-      "venueId": "ven-013",
+      "venueId": "ven-014",
       "city": "Los Angeles",
       "region": "CA",
       "status": "verified"
     },
     {
-      "id": "ed-061",
+      "id": "ed-121",
       "name": "Telykast x DubVision",
       "year": 2026,
       "startDate": "2026-06-19",
@@ -2646,14 +3765,93 @@
       "status": "verified"
     },
     {
-      "id": "ed-062",
+      "id": "ed-122",
+      "name": "A*Teens",
+      "year": 2025,
+      "startDate": "2025-10-23",
+      "venue": "Salón la Maraka",
+      "venueId": "ven-071",
+      "city": "Mexico City",
+      "region": "CDMX",
+      "status": "verified"
+    },
+    {
+      "id": "ed-123",
+      "name": "Andrew Rayel",
+      "year": 2025,
+      "startDate": "2025-05-03",
+      "endDate": "2025-05-03",
+      "venue": "Harbour Event Centre",
+      "venueId": "ven-049",
+      "city": "Vancouver",
+      "region": "BC",
+      "status": "verified"
+    },
+    {
+      "id": "ed-124",
+      "name": "Manila Killa",
+      "year": 2024,
+      "startDate": "2024-12-20",
+      "venue": "Q Nightclub",
+      "venueId": "ven-072",
+      "city": "Seattle",
+      "region": "WA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-125",
       "name": "Restricted",
       "year": 2026,
       "startDate": "2026-03-06",
       "venue": "Warehouse (6AM)",
-      "venueId": "ven-017",
+      "venueId": "ven-018",
       "city": "Los Angeles",
       "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-126",
+      "name": "Clinic Thanksgiving Food Drive",
+      "year": 2024,
+      "startDate": "2024-11-20",
+      "venue": "Jungle Hollywood",
+      "venueId": "ven-073",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-127",
+      "name": "Dom Dolla",
+      "year": 2024,
+      "startDate": "2024-10-19",
+      "venue": "Los Angeles State Historic Park",
+      "venueId": "ven-040",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-128",
+      "name": "Cosmic Gate",
+      "year": 2025,
+      "startDate": "2025-12-12",
+      "venue": "Harbour Event & Convention Centre",
+      "venueId": "ven-049",
+      "city": "Vancouver",
+      "region": "BC",
+      "status": "verified"
+    },
+    {
+      "id": "ed-129",
+      "name": "Marie Vaunt",
+      "year": 2025,
+      "startDate": "2025-06-14",
+      "endDate": "2025-06-14",
+      "venue": "Q Nightclub",
+      "venueId": "ven-072",
+      "city": "Seattle",
+      "region": "WA",
       "status": "verified"
     },
     {
@@ -2668,12 +3866,89 @@
       "status": "verified"
     },
     {
+      "id": "ed-130",
+      "name": "Sara Landry b2b Nico Moreno",
+      "year": 2025,
+      "startDate": "2025-05-15",
+      "venue": "Downtown Las Vegas Events Center",
+      "venueId": "ven-074",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-131",
+      "name": "Mau P",
+      "year": 2023,
+      "startDate": "2023-12-29",
+      "venue": "1015 Folsom",
+      "venueId": "ven-075",
+      "city": "San Francisco",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-132",
+      "name": "Restricted",
+      "year": 2025,
+      "startDate": "2025-05-24",
+      "venue": "Q Nightclub",
+      "venueId": "ven-072",
+      "city": "Seattle",
+      "region": "WA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-133",
+      "name": "Blastoyz",
+      "year": 2024,
+      "startDate": "2024-07-26",
+      "venue": "Q Nightclub",
+      "venueId": "ven-072",
+      "city": "Seattle",
+      "region": "WA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-134",
+      "name": "Sam Feldt",
+      "year": 2025,
+      "startDate": "2025-05-02",
+      "venue": "Harbour Event Centre",
+      "venueId": "ven-049",
+      "city": "Vancouver",
+      "region": "BC",
+      "status": "verified"
+    },
+    {
+      "id": "ed-135",
+      "name": "Morten",
+      "year": 2024,
+      "startDate": "2024-04-05",
+      "venue": "Ora Seattle",
+      "venueId": "ven-067",
+      "city": "Seattle",
+      "region": "WA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-136",
+      "name": "Maz",
+      "year": 2024,
+      "startDate": "2024-05-31",
+      "venue": "Q Nightclub",
+      "venueId": "ven-072",
+      "city": "Seattle",
+      "region": "WA",
+      "status": "verified"
+    },
+    {
       "id": "ed-019",
       "name": "WORK presents: Jeff Mills 30 Year Anniversary Liquid Room Mix",
       "year": 2026,
       "startDate": "2026-03-08",
       "venue": "Warehouse (6AM)",
-      "venueId": "ven-017",
+      "venueId": "ven-018",
       "city": "Los Angeles",
       "region": "CA",
       "status": "verified"
@@ -2684,18 +3959,18 @@
       "year": 2025,
       "startDate": "2025-09-27",
       "venue": "Exchange LA",
-      "venueId": "ven-029",
+      "venueId": "ven-030",
       "city": "Los Angeles",
       "region": "CA",
       "status": "verified"
     },
     {
-      "id": "ed-063",
+      "id": "ed-137",
       "name": "Andrew Rayel",
       "year": 2024,
       "startDate": "2024-05-11",
       "venue": "Substation",
-      "venueId": "ven-019",
+      "venueId": "ven-020",
       "city": "Seattle",
       "region": "WA",
       "status": "verified"
@@ -2706,7 +3981,7 @@
       "year": 2026,
       "startDate": "2026-10-03",
       "venue": "Shrine Expo Hall",
-      "venueId": "ven-012",
+      "venueId": "ven-013",
       "city": "Los Angeles",
       "region": "CA",
       "status": "verified"
@@ -2723,84 +3998,162 @@
       "status": "verified"
     },
     {
+      "id": "ed-138",
+      "name": "Blastoyz",
+      "year": 2023,
+      "startDate": "2023-01-13",
+      "venue": "Area15",
+      "venueId": "ven-076",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
       "id": "ed-011",
       "name": "Laszewo – Los Angeles",
       "year": 2027,
       "startDate": "2027-01-30",
       "venue": "Hollywood Palladium",
-      "venueId": "ven-013",
+      "venueId": "ven-014",
       "city": "Los Angeles",
       "region": "CA",
       "status": "verified"
     },
     {
-      "id": "ed-064",
+      "id": "ed-139",
       "name": "Ben Nicky",
       "year": 2024,
       "startDate": "2024-01-27",
       "venue": "Hollywood Palladium",
-      "venueId": "ven-013",
+      "venueId": "ven-014",
       "city": "Los Angeles",
       "region": "CA",
       "status": "verified"
     },
     {
-      "id": "ed-065",
+      "id": "ed-140",
       "name": "RÜFÜS DU SOL",
       "year": 2026,
       "startDate": "2026-06-05",
       "venue": "Gorge Amphitheatre",
-      "venueId": "ven-033",
+      "venueId": "ven-034",
       "city": "George",
       "region": "WA",
       "status": "verified"
     },
     {
-      "id": "ed-066",
+      "id": "ed-141",
       "name": "Loud Luxury",
       "year": 2024,
       "startDate": "2024-03-29",
       "venue": "The Showbox SoDo",
-      "venueId": "ven-016",
+      "venueId": "ven-017",
       "city": "Seattle",
       "region": "WA",
       "status": "verified"
     },
     {
-      "id": "ed-067",
+      "id": "ed-142",
+      "name": "Layton Giordani",
+      "year": 2025,
+      "startDate": "2025-12-05",
+      "venue": "Showbox",
+      "venueId": "ven-077",
+      "city": "Seattle",
+      "region": "WA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-143",
+      "name": "Ben Nicky",
+      "year": 2025,
+      "startDate": "2025-03-29",
+      "endDate": "2025-03-29",
+      "venue": "Q Nightclub",
+      "venueId": "ven-072",
+      "city": "Seattle",
+      "region": "WA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-144",
+      "name": "Ben Nicky",
+      "year": 2023,
+      "startDate": "2023-01-21",
+      "venue": "Harbour Event Centre",
+      "venueId": "ven-049",
+      "city": "Vancouver",
+      "region": "BC",
+      "status": "verified"
+    },
+    {
+      "id": "ed-145",
+      "name": "KREAM",
+      "year": 2025,
+      "startDate": "2025-09-06",
+      "venue": "Realm PDX",
+      "venueId": "ven-078",
+      "city": "Portland",
+      "region": "OR",
+      "status": "verified"
+    },
+    {
+      "id": "ed-146",
       "name": "Nora En Pure",
       "year": 2024,
       "startDate": "2024-02-02",
       "venue": "The Showbox SoDo",
-      "venueId": "ven-016",
+      "venueId": "ven-017",
       "city": "Seattle",
       "region": "WA",
       "status": "verified"
     },
     {
-      "id": "ed-068",
+      "id": "ed-147",
+      "name": "ACRAZE",
+      "year": 2025,
+      "startDate": "2025-07-04",
+      "venue": "Q Nightclub",
+      "venueId": "ven-072",
+      "city": "Seattle",
+      "region": "WA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-148",
+      "name": "Blastoyz",
+      "year": 2025,
+      "startDate": "2025-09-12",
+      "venue": "Harbour Event & Convention Centre",
+      "venueId": "ven-049",
+      "city": "Vancouver",
+      "region": "BC",
+      "status": "verified"
+    },
+    {
+      "id": "ed-149",
       "name": "Armin van Buuren",
       "year": 2024,
       "startDate": "2024-11-14",
       "venue": "Red Rocks Amphitheatre",
-      "venueId": "ven-032",
+      "venueId": "ven-033",
       "city": "Morrison",
       "region": "CO",
       "status": "verified"
     },
     {
-      "id": "ed-069",
+      "id": "ed-150",
       "name": "RÜFÜS DU SOL at the Gorge",
       "year": 2022,
       "startDate": "2022-10-01",
       "venue": "The Gorge Amphitheatre",
-      "venueId": "ven-033",
+      "venueId": "ven-034",
       "city": "George",
       "region": "WA",
       "status": "verified"
     },
     {
-      "id": "ed-070",
+      "id": "ed-151",
       "name": "DJ Hyo",
       "year": 2024,
       "startDate": "2024-03-22",
@@ -2811,7 +4164,7 @@
       "status": "verified"
     },
     {
-      "id": "ed-071",
+      "id": "ed-152",
       "name": "Cash Cash",
       "year": 2024,
       "startDate": "2024-11-30",
@@ -2822,7 +4175,7 @@
       "status": "verified"
     },
     {
-      "id": "ed-072",
+      "id": "ed-153",
       "name": "Nora En Pure",
       "year": 2026,
       "startDate": "2026-01-24",
@@ -2833,18 +4186,18 @@
       "status": "verified"
     },
     {
-      "id": "ed-073",
+      "id": "ed-154",
       "name": "Nora En Pure",
       "year": 2025,
       "startDate": "2025-05-08",
       "venue": "Showbox SoDo",
-      "venueId": "ven-016",
+      "venueId": "ven-017",
       "city": "Seattle",
       "region": "WA",
       "status": "verified"
     },
     {
-      "id": "ed-074",
+      "id": "ed-155",
       "name": "K?D w/ Special Guest 1788-L",
       "year": 2026,
       "startDate": "2026-03-20",
@@ -2860,20 +4213,31 @@
       "year": 2018,
       "startDate": "2018-04-28",
       "venue": "Omnia Las Vegas",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-075",
+      "id": "ed-156",
       "name": "Martin Garrix at OMNIA Nightclub",
       "year": 2024,
       "startDate": "2024-07-19",
       "venue": "OMNIA Las Vegas Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-157",
+      "name": "BEAUZ",
+      "year": 2025,
+      "startDate": "2025-03-21",
+      "venue": "Q Nightclub",
+      "venueId": "ven-072",
+      "city": "Seattle",
+      "region": "WA",
       "status": "verified"
     },
     {
@@ -2888,7 +4252,104 @@
       "status": "verified"
     },
     {
-      "id": "ed-076",
+      "id": "ed-158",
+      "name": "Martin Garrix",
+      "year": 2024,
+      "startDate": "2024-08-17",
+      "venue": "Wet Republic",
+      "venueId": "ven-079",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-159",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-08-02",
+      "venue": "TAO Beach Dayclub",
+      "venueId": "ven-080",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-160",
+      "name": "Martin Garrix",
+      "year": 2024,
+      "startDate": "2024-05-25",
+      "venue": "Wet Republic",
+      "venueId": "ven-079",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-161",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-06-07",
+      "venue": "Palm Tree Beach Club",
+      "venueId": "ven-081",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-162",
+      "name": "Martin Garrix",
+      "year": 2024,
+      "startDate": "2024-11-23",
+      "venue": "Marquee Dayclub Dome",
+      "venueId": "ven-082",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-163",
+      "name": "Tomorrowland Winter",
+      "year": 2024,
+      "startDate": "2024-03-16",
+      "endDate": "2024-03-23",
+      "venue": "Alpe d'Huez",
+      "venueId": "ven-070",
+      "city": "Alpe d'Huez",
+      "region": "Auvergne-Rhône-Alpes",
+      "seriesSlug": "tomorrowland-winter",
+      "seriesName": "Tomorrowland Winter",
+      "status": "verified"
+    },
+    {
+      "id": "ed-164",
+      "name": "A Roots Picnic Experience",
+      "year": 2025,
+      "startDate": "2025-06-08",
+      "endDate": "2025-06-08",
+      "venue": "Hollywood Bowl",
+      "venueId": "ven-065",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "a-roots-picnic-experience",
+      "seriesName": "A Roots Picnic Experience",
+      "status": "verified"
+    },
+    {
+      "id": "ed-165",
+      "name": "Tomorrowland Belgium",
+      "year": 2025,
+      "startDate": "2025-07-18",
+      "endDate": "2025-07-27",
+      "venue": "De Schorre",
+      "venueId": "ven-083",
+      "city": "Boom",
+      "region": "Flanders",
+      "seriesSlug": "tomorrowland-belgium",
+      "seriesName": "Tomorrowland Belgium",
+      "status": "verified"
+    },
+    {
+      "id": "ed-166",
       "name": "True North Album Release",
       "year": 2026,
       "startDate": "2026-05-28",
@@ -2899,13 +4360,13 @@
       "status": "verified"
     },
     {
-      "id": "ed-077",
+      "id": "ed-167",
       "name": "Above & Beyond Group Therapy Weekender",
       "year": 2023,
       "startDate": "2023-07-21",
       "endDate": "2023-07-23",
       "venue": "The Gorge Amphitheatre",
-      "venueId": "ven-033",
+      "venueId": "ven-034",
       "city": "George",
       "region": "WA",
       "seriesSlug": "above-and-beyond-group-therapy-weekender",
@@ -2913,13 +4374,13 @@
       "status": "verified"
     },
     {
-      "id": "ed-078",
+      "id": "ed-168",
       "name": "Above & Beyond Group Therapy Weekender",
       "year": 2026,
       "startDate": "2026-09-11",
       "endDate": "2026-09-13",
       "venue": "The Gorge Amphitheatre",
-      "venueId": "ven-033",
+      "venueId": "ven-034",
       "city": "George",
       "region": "WA",
       "seriesSlug": "above-and-beyond-group-therapy-weekender",
@@ -2927,7 +4388,20 @@
       "status": "verified"
     },
     {
-      "id": "ed-079",
+      "id": "ed-169",
+      "name": "ISOKNOCK",
+      "year": 2024,
+      "startDate": "2024-05-04",
+      "venue": "WAMU Theater",
+      "venueId": "ven-052",
+      "city": "Seattle",
+      "region": "WA",
+      "seriesSlug": "isoknock",
+      "seriesName": "ISOKNOCK",
+      "status": "verified"
+    },
+    {
+      "id": "ed-170",
       "name": "Coachella",
       "year": 2027,
       "startDate": "2027-04-09",
@@ -2955,7 +4429,48 @@
       "status": "verified"
     },
     {
-      "id": "ed-080",
+      "id": "ed-171",
+      "name": "Punk In The Park Los Angeles",
+      "year": 2025,
+      "startDate": "2025-10-04",
+      "endDate": "2025-10-05",
+      "venue": "Berth 46",
+      "venueId": "ven-084",
+      "city": "San Pedro",
+      "region": "CA",
+      "seriesSlug": "punk-in-the-park-los-angeles",
+      "seriesName": "Punk In The Park Los Angeles",
+      "status": "verified"
+    },
+    {
+      "id": "ed-172",
+      "name": "Camp Flog Gnaw Carnival",
+      "year": 2025,
+      "startDate": "2025-11-22",
+      "endDate": "2025-11-23",
+      "venue": "Dodger Stadium",
+      "venueId": "ven-085",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "camp-flog-gnaw-carnival",
+      "seriesName": "Camp Flog Gnaw Carnival",
+      "status": "verified"
+    },
+    {
+      "id": "ed-173",
+      "name": "Trilogy",
+      "year": 2024,
+      "startDate": "2024-02-02",
+      "venue": "SoFi Stadium",
+      "venueId": "ven-043",
+      "city": "Inglewood",
+      "region": "CA",
+      "seriesSlug": "illenium-trilogy",
+      "seriesName": "Illenium: Trilogy",
+      "status": "verified"
+    },
+    {
+      "id": "ed-174",
       "name": "Coachella",
       "year": 2025,
       "startDate": "2025-04-11",
@@ -2969,12 +4484,54 @@
       "status": "verified"
     },
     {
-      "id": "ed-081",
+      "id": "ed-175",
+      "name": "Future Ruins",
+      "year": 2025,
+      "startDate": "2025-11-08",
+      "endDate": "2025-11-08",
+      "venue": "Los Angeles Equestrian Center",
+      "venueId": "ven-086",
+      "city": "Burbank",
+      "region": "CA",
+      "seriesSlug": "future-ruins",
+      "seriesName": "Future Ruins",
+      "status": "verified"
+    },
+    {
+      "id": "ed-176",
+      "name": "Tomorrowland Belgium",
+      "year": 2023,
+      "startDate": "2023-07-21",
+      "endDate": "2023-07-30",
+      "venue": "De Schorre",
+      "venueId": "ven-083",
+      "city": "Boom",
+      "region": "Flanders",
+      "seriesSlug": "tomorrowland-belgium",
+      "seriesName": "Tomorrowland Belgium",
+      "status": "verified"
+    },
+    {
+      "id": "ed-177",
+      "name": "Tomorrowland Belgium",
+      "year": 2024,
+      "startDate": "2024-07-19",
+      "endDate": "2024-07-28",
+      "venue": "De Schorre",
+      "venueId": "ven-083",
+      "city": "Boom",
+      "region": "Flanders",
+      "seriesSlug": "tomorrowland-belgium",
+      "seriesName": "Tomorrowland Belgium",
+      "status": "verified"
+    },
+    {
+      "id": "ed-178",
       "name": "Porter Robinson & Ninajirachi",
       "year": 2027,
       "startDate": "2027-03-24",
       "venue": "Red Rocks Amphitheatre",
-      "venueId": "ven-032",
+      "venueId": "ven-033",
       "city": "Morrison",
       "region": "CO",
       "seriesSlug": "porter-robinson-and-ninajirachi",
@@ -2982,12 +4539,38 @@
       "status": "verified"
     },
     {
-      "id": "ed-082",
+      "id": "ed-179",
+      "name": "Trilogy",
+      "year": 2024,
+      "startDate": "2024-02-03",
+      "venue": "SoFi Stadium",
+      "venueId": "ven-043",
+      "city": "Inglewood",
+      "region": "CA",
+      "seriesSlug": "illenium-trilogy",
+      "seriesName": "Illenium: Trilogy",
+      "status": "verified"
+    },
+    {
+      "id": "ed-180",
+      "name": "Trilogy",
+      "year": 2023,
+      "startDate": "2023-06-17",
+      "venue": "Empower Field at Mile High",
+      "venueId": "ven-087",
+      "city": "Denver",
+      "region": "CO",
+      "seriesSlug": "illenium-trilogy",
+      "seriesName": "Illenium: Trilogy",
+      "status": "verified"
+    },
+    {
+      "id": "ed-181",
       "name": "Victory Live",
       "year": 2025,
       "startDate": "2025-10-03",
       "venue": "Red Rocks Amphitheatre",
-      "venueId": "ven-032",
+      "venueId": "ven-033",
       "city": "Morrison",
       "region": "CO",
       "seriesSlug": "madeon-victory-live",
@@ -3000,7 +4583,7 @@
       "year": 2026,
       "startDate": "2026-10-24",
       "venue": "Shrine Expo Hall",
-      "venueId": "ven-012",
+      "venueId": "ven-013",
       "city": "Los Angeles",
       "region": "CA",
       "seriesSlug": "madeon-victory-live",
@@ -3008,12 +4591,25 @@
       "status": "verified"
     },
     {
-      "id": "ed-083",
+      "id": "ed-182",
+      "name": "HEKATE",
+      "year": 2024,
+      "startDate": "2024-08-31",
+      "venue": "516 S Anderson St",
+      "venueId": "ven-088",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "sara-landry-hekate",
+      "seriesName": "Sara Landry: HEKATE",
+      "status": "verified"
+    },
+    {
+      "id": "ed-183",
       "name": "Freakshow Tour",
       "year": 2024,
       "startDate": "2024-03-30",
       "venue": "The Showbox SoDo",
-      "venueId": "ven-016",
+      "venueId": "ven-017",
       "city": "Seattle",
       "region": "WA",
       "seriesSlug": "timmy-trumpet-freakshow-tour",
@@ -3021,12 +4617,12 @@
       "status": "verified"
     },
     {
-      "id": "ed-084",
+      "id": "ed-184",
       "name": "Comfort In Chaos Tour",
       "year": 2024,
       "startDate": "2024-11-16",
       "venue": "Kia Forum",
-      "venueId": "ven-034",
+      "venueId": "ven-035",
       "city": "Inglewood",
       "region": "CA",
       "seriesSlug": "john-summit-comfort-in-chaos-tour",
@@ -3034,16 +4630,27 @@
       "status": "verified"
     },
     {
-      "id": "ed-085",
+      "id": "ed-185",
       "name": "The Sexistential Tour",
       "year": 2026,
       "startDate": "2026-09-23",
       "venue": "Kia Forum",
-      "venueId": "ven-034",
+      "venueId": "ven-035",
       "city": "Inglewood",
       "region": "CA",
       "seriesSlug": "robyn-the-sexistential-tour",
       "seriesName": "Robyn: The Sexistential Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-186",
+      "name": "Hardwell",
+      "year": 2025,
+      "startDate": "2025-09-25",
+      "venue": "Echostage",
+      "venueId": "ven-089",
+      "city": "Washington",
+      "region": "DC",
       "status": "verified"
     },
     {
@@ -3052,7 +4659,7 @@
       "year": 2025,
       "startDate": "2025-10-04",
       "venue": "Shrine Expo Hall",
-      "venueId": "ven-012",
+      "venueId": "ven-013",
       "city": "Los Angeles",
       "region": "CA",
       "seriesSlug": "horsegiirl-nature-is-healing-tour",
@@ -3060,12 +4667,51 @@
       "status": "verified"
     },
     {
-      "id": "ed-086",
+      "id": "ed-187",
+      "name": "I Love My Computer and It Loves Me",
+      "year": 2025,
+      "startDate": "2025-09-21",
+      "venue": "Madame Lou's",
+      "venueId": "ven-090",
+      "city": "Seattle",
+      "region": "WA",
+      "seriesSlug": "i-love-my-computer",
+      "seriesName": "Ninajirachi: I Love My Computer and It Loves Me",
+      "status": "verified"
+    },
+    {
+      "id": "ed-188",
+      "name": "I Love My Computer and It Loves Me",
+      "year": 2025,
+      "startDate": "2025-09-26",
+      "venue": "Parish",
+      "venueId": "ven-091",
+      "city": "Austin",
+      "region": "TX",
+      "seriesSlug": "i-love-my-computer",
+      "seriesName": "Ninajirachi: I Love My Computer and It Loves Me",
+      "status": "verified"
+    },
+    {
+      "id": "ed-189",
+      "name": "I Love My Computer and It Loves Me",
+      "year": 2025,
+      "startDate": "2025-09-05",
+      "venue": "Monarch",
+      "venueId": "ven-092",
+      "city": "San Francisco",
+      "region": "CA",
+      "seriesSlug": "i-love-my-computer",
+      "seriesName": "Ninajirachi: I Love My Computer and It Loves Me",
+      "status": "verified"
+    },
+    {
+      "id": "ed-190",
       "name": "I Love My Computer and It Loves Me",
       "year": 2026,
       "startDate": "2026-11-12",
       "venue": "The Fonda Theatre",
-      "venueId": "ven-022",
+      "venueId": "ven-023",
       "city": "Los Angeles",
       "region": "CA",
       "seriesSlug": "i-love-my-computer",
@@ -3078,7 +4724,7 @@
       "year": 2026,
       "startDate": "2026-11-13",
       "venue": "The Fonda Theatre",
-      "venueId": "ven-022",
+      "venueId": "ven-023",
       "city": "Los Angeles",
       "region": "CA",
       "seriesSlug": "i-love-my-computer",
@@ -3086,12 +4732,168 @@
       "status": "verified"
     },
     {
-      "id": "ed-087",
+      "id": "ed-191",
+      "name": "I Love My Computer and It Loves Me",
+      "year": 2025,
+      "startDate": "2025-10-02",
+      "venue": "Drake Hotel",
+      "venueId": "ven-093",
+      "city": "Toronto",
+      "region": "ON",
+      "seriesSlug": "i-love-my-computer",
+      "seriesName": "Ninajirachi: I Love My Computer and It Loves Me",
+      "status": "verified"
+    },
+    {
+      "id": "ed-192",
+      "name": "I Love My Computer and It Loves Me",
+      "year": 2025,
+      "startDate": "2025-09-20",
+      "venue": "UNDRGRND",
+      "venueId": "ven-094",
+      "city": "Calgary",
+      "region": "AB",
+      "seriesSlug": "i-love-my-computer",
+      "seriesName": "Ninajirachi: I Love My Computer and It Loves Me",
+      "status": "verified"
+    },
+    {
+      "id": "ed-193",
+      "name": "I Love My Computer and It Loves Me",
+      "year": 2025,
+      "startDate": "2025-10-03",
+      "venue": "Market Hotel",
+      "venueId": "ven-095",
+      "city": "Brooklyn",
+      "region": "NY",
+      "seriesSlug": "i-love-my-computer",
+      "seriesName": "Ninajirachi: I Love My Computer and It Loves Me",
+      "status": "verified"
+    },
+    {
+      "id": "ed-194",
+      "name": "I Love My Computer and It Loves Me",
+      "year": 2025,
+      "startDate": "2025-10-04",
+      "venue": "Cactus Club",
+      "venueId": "ven-096",
+      "city": "Milwaukee",
+      "region": "WI",
+      "seriesSlug": "i-love-my-computer",
+      "seriesName": "Ninajirachi: I Love My Computer and It Loves Me",
+      "status": "verified"
+    },
+    {
+      "id": "ed-195",
+      "name": "I Love My Computer and It Loves Me",
+      "year": 2025,
+      "startDate": "2025-09-18",
+      "venue": "Discopussy",
+      "venueId": "ven-097",
+      "city": "Las Vegas",
+      "region": "NV",
+      "seriesSlug": "i-love-my-computer",
+      "seriesName": "Ninajirachi: I Love My Computer and It Loves Me",
+      "status": "verified"
+    },
+    {
+      "id": "ed-196",
+      "name": "I Love My Computer and It Loves Me",
+      "year": 2025,
+      "startDate": "2025-09-06",
+      "venue": "The Roxy",
+      "venueId": "ven-098",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "i-love-my-computer",
+      "seriesName": "Ninajirachi: I Love My Computer and It Loves Me",
+      "status": "verified"
+    },
+    {
+      "id": "ed-197",
+      "name": "I Love My Computer and It Loves Me",
+      "year": 2025,
+      "startDate": "2025-09-10",
+      "venue": "Soundwell",
+      "venueId": "ven-099",
+      "city": "Salt Lake City",
+      "region": "UT",
+      "seriesSlug": "i-love-my-computer",
+      "seriesName": "Ninajirachi: I Love My Computer and It Loves Me",
+      "status": "verified"
+    },
+    {
+      "id": "ed-198",
+      "name": "I Love My Computer and It Loves Me",
+      "year": 2025,
+      "startDate": "2025-09-11",
+      "venue": "Larimer Lounge",
+      "venueId": "ven-100",
+      "city": "Denver",
+      "region": "CO",
+      "seriesSlug": "i-love-my-computer",
+      "seriesName": "Ninajirachi: I Love My Computer and It Loves Me",
+      "status": "verified"
+    },
+    {
+      "id": "ed-199",
+      "name": "I Love My Computer and It Loves Me",
+      "year": 2025,
+      "startDate": "2025-09-12",
+      "venue": "Studio B",
+      "venueId": "ven-101",
+      "city": "Minneapolis",
+      "region": "MN",
+      "seriesSlug": "i-love-my-computer",
+      "seriesName": "Ninajirachi: I Love My Computer and It Loves Me",
+      "status": "verified"
+    },
+    {
+      "id": "ed-200",
+      "name": "I Love My Computer and It Loves Me",
+      "year": 2025,
+      "startDate": "2025-09-25",
+      "venue": "The Middle East",
+      "venueId": "ven-102",
+      "city": "Cambridge",
+      "region": "MA",
+      "seriesSlug": "i-love-my-computer",
+      "seriesName": "Ninajirachi: I Love My Computer and It Loves Me",
+      "status": "verified"
+    },
+    {
+      "id": "ed-201",
+      "name": "I Love My Computer and It Loves Me",
+      "year": 2025,
+      "startDate": "2025-09-27",
+      "venue": "Sleeping Village",
+      "venueId": "ven-103",
+      "city": "Chicago",
+      "region": "IL",
+      "seriesSlug": "i-love-my-computer",
+      "seriesName": "Ninajirachi: I Love My Computer and It Loves Me",
+      "status": "verified"
+    },
+    {
+      "id": "ed-202",
+      "name": "I Love My Computer and It Loves Me",
+      "year": 2025,
+      "startDate": "2025-09-19",
+      "venue": "Fortune Sound Club",
+      "venueId": "ven-104",
+      "city": "Vancouver",
+      "region": "BC",
+      "seriesSlug": "i-love-my-computer",
+      "seriesName": "Ninajirachi: I Love My Computer and It Loves Me",
+      "status": "verified"
+    },
+    {
+      "id": "ed-203",
       "name": "10 Years of Gryffin",
       "year": 2026,
       "startDate": "2026-11-13",
       "venue": "Red Rocks Amphitheatre",
-      "venueId": "ven-032",
+      "venueId": "ven-033",
       "city": "Morrison",
       "region": "CO",
       "seriesSlug": "10-years-of-gryffin",
@@ -3099,238 +4901,416 @@
       "status": "verified"
     },
     {
-      "id": "ed-088",
+      "id": "ed-204",
+      "name": "Hardwell",
+      "year": 2025,
+      "startDate": "2025-09-26",
+      "venue": "Terminal 5",
+      "venueId": "ven-105",
+      "city": "New York",
+      "region": "NY",
+      "status": "verified"
+    },
+    {
+      "id": "ed-205",
+      "name": "Martin Garrix",
+      "year": 2024,
+      "startDate": "2024-03-21",
+      "venue": "Strawberry Moon",
+      "venueId": "ven-106",
+      "city": "Miami Beach",
+      "region": "FL",
+      "status": "verified"
+    },
+    {
+      "id": "ed-206",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-06-27",
+      "venue": "Los Angeles State Historic Park",
+      "venueId": "ven-040",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-207",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-06-29",
+      "venue": "Los Angeles State Historic Park",
+      "venueId": "ven-040",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-208",
+      "name": "Martin Garrix",
+      "year": 2024,
+      "startDate": "2024-06-15",
+      "venue": "Bill Graham Civic Auditorium",
+      "venueId": "ven-037",
+      "city": "San Francisco",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-209",
       "name": "Martin Garrix",
       "year": 2025,
       "startDate": "2025-10-23",
       "venue": "Red Rocks Amphitheatre",
-      "venueId": "ven-032",
+      "venueId": "ven-033",
       "city": "Morrison",
       "region": "CO",
       "status": "verified"
     },
     {
-      "id": "ed-089",
+      "id": "ed-210",
+      "name": "Martin Garrix",
+      "year": 2024,
+      "startDate": "2024-06-12",
+      "venue": "Bill Graham Civic Auditorium",
+      "venueId": "ven-037",
+      "city": "San Francisco",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-211",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-06-28",
+      "venue": "Los Angeles State Historic Park",
+      "venueId": "ven-040",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-212",
+      "name": "Martin Garrix",
+      "year": 2024,
+      "startDate": "2024-06-13",
+      "venue": "Bill Graham Civic Auditorium",
+      "venueId": "ven-037",
+      "city": "San Francisco",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-213",
+      "name": "Martin Garrix",
+      "year": 2024,
+      "startDate": "2024-06-14",
+      "venue": "Bill Graham Civic Auditorium",
+      "venueId": "ven-037",
+      "city": "San Francisco",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-214",
       "name": "Martin Garrix",
       "year": 2025,
       "startDate": "2025-10-10",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-090",
+      "id": "ed-215",
       "name": "Martin Garrix",
       "year": 2025,
       "startDate": "2025-10-17",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-091",
+      "id": "ed-216",
       "name": "Martin Garrix",
       "year": 2026,
       "startDate": "2026-03-20",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-092",
+      "id": "ed-217",
       "name": "Martin Garrix",
       "year": 2025,
       "startDate": "2025-05-23",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-093",
+      "id": "ed-218",
       "name": "Martin Garrix",
       "year": 2025,
       "startDate": "2025-08-29",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-094",
+      "id": "ed-219",
       "name": "Martin Garrix",
       "year": 2026,
       "startDate": "2026-02-28",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-095",
+      "id": "ed-220",
       "name": "Martin Garrix",
       "year": 2024,
       "startDate": "2024-09-20",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-096",
+      "id": "ed-221",
       "name": "Martin Garrix",
       "year": 2024,
       "startDate": "2024-10-04",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-097",
+      "id": "ed-222",
       "name": "Martin Garrix",
       "year": 2025,
       "startDate": "2025-08-01",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-098",
+      "id": "ed-223",
       "name": "Martin Garrix",
       "year": 2024,
       "startDate": "2024-05-17",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-099",
+      "id": "ed-224",
       "name": "Martin Garrix",
       "year": 2025,
       "startDate": "2025-06-13",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-100",
+      "id": "ed-225",
       "name": "Martin Garrix",
       "year": 2025,
       "startDate": "2025-10-25",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-101",
+      "id": "ed-226",
       "name": "Martin Garrix",
       "year": 2024,
       "startDate": "2024-06-07",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-102",
+      "id": "ed-227",
       "name": "Martin Garrix",
       "year": 2025,
       "startDate": "2025-05-16",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-103",
+      "id": "ed-228",
       "name": "Martin Garrix",
       "year": 2025,
       "startDate": "2025-05-20",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-104",
+      "id": "ed-229",
       "name": "Martin Garrix",
       "year": 2025,
       "startDate": "2025-06-06",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-105",
+      "id": "ed-230",
       "name": "Martin Garrix",
       "year": 2025,
       "startDate": "2025-10-20",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-106",
+      "id": "ed-231",
       "name": "Martin Garrix",
       "year": 2025,
       "startDate": "2025-11-21",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-107",
+      "id": "ed-232",
       "name": "Martin Garrix",
       "year": 2026,
       "startDate": "2026-04-25",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-108",
+      "id": "ed-233",
       "name": "Martin Garrix",
       "year": 2026,
       "startDate": "2026-11-20",
       "venue": "OMNIA Nightclub",
-      "venueId": "ven-025",
+      "venueId": "ven-026",
       "city": "Las Vegas",
       "region": "NV",
       "status": "verified"
     },
     {
-      "id": "ed-109",
+      "id": "ed-234",
+      "name": "Martin Garrix",
+      "year": 2024,
+      "startDate": "2024-07-20",
+      "venue": "Wet Republic",
+      "venueId": "ven-079",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-235",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-05-24",
+      "venue": "TAO Beach Dayclub",
+      "venueId": "ven-080",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-236",
+      "name": "Martin Garrix",
+      "year": 2024,
+      "startDate": "2024-08-31",
+      "venue": "Wet Republic",
+      "venueId": "ven-079",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-237",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-08-30",
+      "venue": "Palm Tree Beach Club",
+      "venueId": "ven-081",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-238",
+      "name": "Martin Garrix",
+      "year": 2024,
+      "startDate": "2024-05-18",
+      "venue": "Wet Republic",
+      "venueId": "ven-079",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-239",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-10-11",
+      "venue": "TAO Beach Dayclub",
+      "venueId": "ven-080",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-240",
+      "name": "EDC Las Vegas – Pool Party",
+      "year": 2025,
+      "startDate": "2025-05-15",
+      "venue": "Palm Tree Beach Club",
+      "venueId": "ven-081",
+      "city": "Las Vegas",
+      "region": "NV",
+      "seriesSlug": "edc-las-vegas",
+      "seriesName": "EDC Las Vegas",
+      "status": "verified"
+    },
+    {
+      "id": "ed-241",
       "name": "Lost In Dreams Los Angeles – LA Pop Up",
       "year": 2026,
       "startDate": "2026-08-26",
@@ -3343,7 +5323,7 @@
       "status": "verified"
     },
     {
-      "id": "ed-110",
+      "id": "ed-242",
       "name": "Lost In Dreams Los Angeles – LA Pop Up",
       "year": 2026,
       "startDate": "2026-08-27",
@@ -3369,12 +5349,12 @@
       "status": "verified"
     },
     {
-      "id": "ed-111",
+      "id": "ed-243",
       "name": "Zedd in the Park Los Angeles – Official Afterparty",
       "year": 2024,
       "startDate": "2024-09-06",
       "venue": "Exchange LA",
-      "venueId": "ven-029",
+      "venueId": "ven-030",
       "city": "Los Angeles",
       "region": "CA",
       "seriesSlug": "zedd-in-the-park",
@@ -3415,6 +5395,24 @@
       "region": "CA"
     },
     {
+      "id": "evt-033",
+      "name": "10 Years of Gryffin",
+      "year": 2026,
+      "startDate": "2026-10-24",
+      "venue": "Exposition Park South Lawn",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-034",
+      "name": "Fairlane",
+      "year": 2026,
+      "startDate": "2026-05-24",
+      "venue": "Exchange LA",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
       "id": "evt-027",
       "name": "Max Styler",
       "year": 2026,
@@ -3424,7 +5422,27 @@
       "region": "CA"
     },
     {
-      "id": "evt-033",
+      "id": "evt-035",
+      "name": "Zedd in the Park New York City",
+      "year": 2026,
+      "startDate": "2026-08-14",
+      "endDate": "2026-08-15",
+      "venue": "Randall's Island Park",
+      "city": "New York",
+      "region": "NY"
+    },
+    {
+      "id": "evt-036",
+      "name": "Lost In Dreams Las Vegas",
+      "year": 2022,
+      "startDate": "2022-09-30",
+      "endDate": "2022-10-01",
+      "venue": "Downtown Las Vegas Events Center",
+      "city": "Las Vegas",
+      "region": "NV"
+    },
+    {
+      "id": "evt-037",
       "name": "Elephante",
       "year": 2024,
       "startDate": "2024-08-24",
@@ -3442,7 +5460,54 @@
       "region": "CA"
     },
     {
-      "id": "evt-034",
+      "id": "evt-038",
+      "name": "DJ_Dave",
+      "year": 2026,
+      "startDate": "2026-10-01",
+      "venue": "El Rey Theatre",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-039",
+      "name": "Lost In Dreams Los Angeles",
+      "year": 2027,
+      "startDate": "2027-07-10",
+      "endDate": "2027-07-11",
+      "venue": "LA State Historic Park",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-040",
+      "name": "Zedd in the Park Los Angeles",
+      "year": 2022,
+      "startDate": "2022-07-08",
+      "venue": "Los Angeles State Historic Park",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-041",
+      "name": "Lost In Dreams Los Angeles",
+      "year": 2025,
+      "startDate": "2025-07-11",
+      "venue": "LA State Historic Park",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-042",
+      "name": "Lost In Dreams Los Angeles",
+      "year": 2026,
+      "startDate": "2026-07-11",
+      "endDate": "2026-07-12",
+      "venue": "LA State Historic Park",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-043",
       "name": "EDC Las Vegas",
       "year": 2024,
       "startDate": "2024-05-17",
@@ -3461,12 +5526,192 @@
       "region": "CA"
     },
     {
+      "id": "evt-044",
+      "name": "EDC Las Vegas",
+      "year": 2022,
+      "startDate": "2022-05-20",
+      "endDate": "2022-05-22",
+      "venue": "Las Vegas Motor Speedway",
+      "city": "Las Vegas",
+      "region": "NV"
+    },
+    {
+      "id": "evt-045",
+      "name": "LSR/CITY",
+      "year": 2025,
+      "startDate": "2025-03-22",
+      "venue": "Kia Forum",
+      "city": "Inglewood",
+      "region": "CA"
+    },
+    {
+      "id": "evt-046",
+      "name": "OUTLOUD Music Festival West Hollywood",
+      "year": 2027,
+      "startDate": "2027-06-04",
+      "endDate": "2027-06-06",
+      "venue": "West Hollywood Park",
+      "city": "West Hollywood",
+      "region": "CA"
+    },
+    {
+      "id": "evt-047",
+      "name": "EDC Las Vegas",
+      "year": 2027,
+      "startDate": "2027-05-21",
+      "endDate": "2027-05-23",
+      "venue": "Las Vegas Motor Speedway",
+      "city": "Las Vegas",
+      "region": "NV"
+    },
+    {
+      "id": "evt-048",
+      "name": "Portola",
+      "year": 2026,
+      "startDate": "2026-09-26",
+      "endDate": "2026-09-27",
+      "venue": "Pier 80",
+      "city": "San Francisco",
+      "region": "CA"
+    },
+    {
+      "id": "evt-049",
+      "name": "Coachella",
+      "year": 2025,
+      "startDate": "2025-04-11",
+      "endDate": "2025-04-13",
+      "venue": "Empire Polo Club",
+      "city": "Indio",
+      "region": "CA"
+    },
+    {
+      "id": "evt-050",
+      "name": "Coachella",
+      "year": 2023,
+      "startDate": "2023-04-14",
+      "endDate": "2023-04-16",
+      "venue": "Empire Polo Club",
+      "city": "Indio",
+      "region": "CA"
+    },
+    {
+      "id": "evt-051",
+      "name": "Porter Robinson & Ninajirachi",
+      "year": 2027,
+      "startDate": "2027-03-25",
+      "venue": "Red Rocks Amphitheatre",
+      "city": "Morrison",
+      "region": "CO"
+    },
+    {
+      "id": "evt-052",
+      "name": "The Eras Tour",
+      "year": 2023,
+      "startDate": "2023-08-08",
+      "venue": "SoFi Stadium",
+      "city": "Inglewood",
+      "region": "CA"
+    },
+    {
+      "id": "evt-053",
+      "name": "White Party Bangkok",
+      "year": 2026,
+      "startDate": "2026-12-29",
+      "endDate": "2027-01-03",
+      "venue": "Paragon Hall",
+      "city": "Bangkok",
+      "region": "Bangkok"
+    },
+    {
+      "id": "evt-054",
+      "name": "Planet Pride",
+      "year": 2023,
+      "startDate": "2023-06-24",
+      "venue": "Brooklyn Mirage",
+      "city": "Brooklyn",
+      "region": "NY"
+    },
+    {
+      "id": "evt-055",
+      "name": "Telykast x DubVision",
+      "year": 2026,
+      "startDate": "2026-06-19",
+      "venue": "Academy LA",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
       "id": "evt-029",
       "name": "Nature Is Healing Tour",
       "year": 2025,
       "startDate": "2025-10-04",
       "venue": "Shrine Expo Hall",
       "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-056",
+      "name": "Breakaway Music Festival Bay Area",
+      "year": 2023,
+      "startDate": "2023-10-13",
+      "venue": "Bill Graham Civic Auditorium",
+      "city": "San Francisco",
+      "region": "CA"
+    },
+    {
+      "id": "evt-057",
+      "name": "KCON LA",
+      "year": 2025,
+      "startDate": "2025-08-01",
+      "endDate": "2025-08-03",
+      "venue": "Los Angeles Convention Center",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-058",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-06-28",
+      "venue": "Los Angeles State Historic Park",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-059",
+      "name": "Alive Tour",
+      "year": 2022,
+      "startDate": "2022-10-21",
+      "venue": "Red Rocks Amphitheatre",
+      "city": "Morrison",
+      "region": "CO"
+    },
+    {
+      "id": "evt-060",
+      "name": "Atlantis Cruise",
+      "year": 2023,
+      "startDate": "2023-02-04",
+      "endDate": "2023-02-12",
+      "venue": "Harmony of the Seas",
+      "city": "Fort Lauderdale"
+    },
+    {
+      "id": "evt-061",
+      "name": "Lost In Dreams Los Angeles – LA Pop Up",
+      "year": 2026,
+      "startDate": "2026-08-26",
+      "venue": "Academy LA",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-062",
+      "name": "OUTLOUD Music Festival West Hollywood",
+      "year": 2026,
+      "startDate": "2026-06-05",
+      "endDate": "2026-06-07",
+      "venue": "West Hollywood Park",
+      "city": "West Hollywood",
       "region": "CA"
     },
     {
@@ -3479,7 +5724,7 @@
       "city": "Bangkok"
     },
     {
-      "id": "evt-035",
+      "id": "evt-063",
       "name": "IKIGAI LIVE",
       "year": 2024,
       "startDate": "2024-12-07",
@@ -3497,7 +5742,25 @@
       "region": "CA"
     },
     {
-      "id": "evt-036",
+      "id": "evt-064",
+      "name": "Lucky Me Tour",
+      "year": 2026,
+      "startDate": "2026-07-08",
+      "venue": "Kia Forum",
+      "city": "Inglewood",
+      "region": "CA"
+    },
+    {
+      "id": "evt-065",
+      "name": "Industrial Sunset Memories Tour",
+      "year": 2026,
+      "startDate": "2026-05-02",
+      "venue": "The Fonda Theatre",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-066",
       "name": "Higher Love",
       "year": 2024,
       "startDate": "2024-09-27",
@@ -3506,7 +5769,7 @@
       "region": "CO"
     },
     {
-      "id": "evt-037",
+      "id": "evt-067",
       "name": "Cash Cash",
       "year": 2024,
       "startDate": "2024-11-30",
@@ -3515,7 +5778,17 @@
       "region": "CA"
     },
     {
-      "id": "evt-038",
+      "id": "evt-068",
+      "name": "Head in the Clouds Pasadena",
+      "year": 2023,
+      "startDate": "2023-08-05",
+      "endDate": "2023-08-06",
+      "venue": "Brookside at the Rose Bowl",
+      "city": "Pasadena",
+      "region": "CA"
+    },
+    {
+      "id": "evt-069",
       "name": "Clinic Thanksgiving Food Drive",
       "year": 2024,
       "startDate": "2024-11-20",
@@ -3533,7 +5806,17 @@
       "region": "CA"
     },
     {
-      "id": "evt-039",
+      "id": "evt-070",
+      "name": "Coachella",
+      "year": 2027,
+      "startDate": "2027-04-09",
+      "endDate": "2027-04-11",
+      "venue": "Empire Polo Club",
+      "city": "Indio",
+      "region": "CA"
+    },
+    {
+      "id": "evt-071",
       "name": "Dom Dolla",
       "year": 2024,
       "startDate": "2024-10-19",
@@ -3561,7 +5844,16 @@
       "region": "CA"
     },
     {
-      "id": "evt-040",
+      "id": "evt-072",
+      "name": "Clarity 10 Year Anniversary",
+      "year": 2022,
+      "startDate": "2022-10-07",
+      "venue": "Bill Graham Auditorium",
+      "city": "San Francisco",
+      "region": "CA"
+    },
+    {
+      "id": "evt-073",
       "name": "Zedd in the Park Los Angeles",
       "year": 2024,
       "startDate": "2024-09-07",
@@ -3570,7 +5862,44 @@
       "region": "CA"
     },
     {
-      "id": "evt-041",
+      "id": "evt-074",
+      "name": "CTRL ESCAPE",
+      "year": 2026,
+      "startDate": "2026-12-12",
+      "venue": "Los Angeles Memorial Coliseum",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-075",
+      "name": "A State of Trance Los Angeles",
+      "year": 2027,
+      "startDate": "2027-06-11",
+      "endDate": "2027-06-12",
+      "venue": "ACE*MISSION Studios",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-076",
+      "name": "A*Teens",
+      "year": 2025,
+      "startDate": "2025-10-23",
+      "venue": "Salón la Maraka",
+      "city": "Mexico City",
+      "region": "CDMX"
+    },
+    {
+      "id": "evt-077",
+      "name": "Countdown NYE",
+      "year": 2025,
+      "startDate": "2025-12-31",
+      "venue": "Los Angeles Convention Center",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-078",
       "name": "Tritonal",
       "year": 2024,
       "startDate": "2024-06-29",
@@ -3588,13 +5917,154 @@
       "region": "CA"
     },
     {
-      "id": "evt-042",
+      "id": "evt-079",
+      "name": "Dreamstate SoCal",
+      "year": 2027,
+      "startDate": "2027-11-19",
+      "endDate": "2027-11-20",
+      "venue": "Queen Mary Waterfront",
+      "city": "Long Beach",
+      "region": "CA"
+    },
+    {
+      "id": "evt-080",
+      "name": "EDC Las Vegas",
+      "year": 2023,
+      "startDate": "2023-05-19",
+      "endDate": "2023-05-21",
+      "venue": "Las Vegas Motor Speedway",
+      "city": "Las Vegas",
+      "region": "NV"
+    },
+    {
+      "id": "evt-081",
+      "name": "The Core",
+      "year": 2026,
+      "startDate": "2026-11-05",
+      "venue": "Crypto.com Arena",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-082",
+      "name": "Dreamstate SoCal",
+      "year": 2025,
+      "startDate": "2025-11-21",
+      "endDate": "2025-11-22",
+      "venue": "Queen Mary Waterfront",
+      "city": "Long Beach",
+      "region": "CA"
+    },
+    {
+      "id": "evt-083",
+      "name": "The Long Way Home Tour",
+      "year": 2023,
+      "startDate": "2023-11-10",
+      "venue": "The Moroccan Lounge",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-084",
       "name": "Our House",
       "year": 2024,
       "startDate": "2024-04-05",
       "venue": "The Torch at Los Angeles Memorial Coliseum",
       "city": "Los Angeles",
       "region": "CA"
+    },
+    {
+      "id": "evt-085",
+      "name": "K?D w/ Special Guest 1788-L",
+      "year": 2026,
+      "startDate": "2026-03-20",
+      "venue": "Academy LA",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-086",
+      "name": "EDC Las Vegas",
+      "year": 2025,
+      "startDate": "2025-05-16",
+      "endDate": "2025-05-18",
+      "venue": "Las Vegas Motor Speedway",
+      "city": "Las Vegas",
+      "region": "NV"
+    },
+    {
+      "id": "evt-087",
+      "name": "B&L Presents Monstercat 15 Year: LA",
+      "year": 2026,
+      "startDate": "2026-07-09",
+      "venue": "1720",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-088",
+      "name": "EDC Las Vegas",
+      "year": 2026,
+      "startDate": "2026-05-15",
+      "endDate": "2026-05-17",
+      "venue": "Las Vegas Motor Speedway",
+      "city": "Las Vegas",
+      "region": "NV"
+    },
+    {
+      "id": "evt-089",
+      "name": "Sun Soaked",
+      "year": 2026,
+      "startDate": "2026-09-12",
+      "venue": "Huntington State Beach",
+      "city": "Huntington Beach",
+      "region": "CA"
+    },
+    {
+      "id": "evt-090",
+      "name": "VELD",
+      "year": 2027,
+      "startDate": "2027-07-30",
+      "endDate": "2027-08-01",
+      "venue": "Downsview Park",
+      "city": "Toronto",
+      "region": "ON"
+    },
+    {
+      "id": "evt-091",
+      "name": "Hell & Back Tour",
+      "year": 2023,
+      "startDate": "2023-04-07",
+      "venue": "Greek Theatre",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-092",
+      "name": "Nora En Pure",
+      "year": 2026,
+      "startDate": "2026-01-24",
+      "venue": "Avalon Hollywood",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-093",
+      "name": "EDC Las Vegas – Pool Party",
+      "year": 2025,
+      "startDate": "2025-05-15",
+      "venue": "Palm Tree Beach Club",
+      "city": "Las Vegas",
+      "region": "NV"
+    },
+    {
+      "id": "evt-094",
+      "name": "Victory Live",
+      "year": 2025,
+      "startDate": "2025-10-03",
+      "venue": "Red Rocks Amphitheatre",
+      "city": "Morrison",
+      "region": "CO"
     },
     {
       "id": "evt-011",
@@ -3606,7 +6076,7 @@
       "region": "CA"
     },
     {
-      "id": "evt-043",
+      "id": "evt-095",
       "name": "DJ Hyo",
       "year": 2024,
       "startDate": "2024-03-22",
@@ -3615,7 +6085,34 @@
       "region": "CA"
     },
     {
-      "id": "evt-044",
+      "id": "evt-096",
+      "name": "B&L Presents No Phone Zone",
+      "year": 2026,
+      "startDate": "2026-11-12",
+      "venue": "The Virgil",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-097",
+      "name": "Hardwell",
+      "year": 2025,
+      "startDate": "2025-09-27",
+      "venue": "Grand Park",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-098",
+      "name": "Renaissance World Tour",
+      "year": 2023,
+      "startDate": "2023-09-01",
+      "venue": "SoFi Stadium",
+      "city": "Inglewood",
+      "region": "CA"
+    },
+    {
+      "id": "evt-099",
       "name": "Trilogy",
       "year": 2024,
       "startDate": "2024-02-03",
@@ -3624,12 +6121,68 @@
       "region": "CA"
     },
     {
-      "id": "evt-045",
+      "id": "evt-100",
+      "name": "Day Trip LA",
+      "year": 2026,
+      "startDate": "2026-07-14",
+      "venue": "LA State Historic Park",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-101",
       "name": "Lost In Dreams Los Angeles",
       "year": 2024,
       "startDate": "2024-07-12",
       "endDate": "2024-07-13",
       "venue": "LA State Historic Park",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-102",
+      "name": "Dreamstate SoCal",
+      "year": 2026,
+      "startDate": "2026-11-20",
+      "endDate": "2026-11-21",
+      "venue": "Queen Mary Waterfront",
+      "city": "Long Beach",
+      "region": "CA"
+    },
+    {
+      "id": "evt-103",
+      "name": "The Chromatica Ball",
+      "year": 2022,
+      "startDate": "2022-09-10",
+      "venue": "Dodger Stadium",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-104",
+      "name": "Tension Tour",
+      "year": 2025,
+      "startDate": "2025-05-02",
+      "venue": "Crypto.com Arena",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-105",
+      "name": "Atlantis Cruise",
+      "year": 2026,
+      "startDate": "2026-02-01",
+      "endDate": "2026-02-08",
+      "venue": "Symphony of the Seas",
+      "city": "Miami",
+      "region": "FL"
+    },
+    {
+      "id": "evt-106",
+      "name": "Blue Babu Tour",
+      "year": 2023,
+      "startDate": "2023-09-22",
+      "venue": "The Greek Theatre",
       "city": "Los Angeles",
       "region": "CA"
     },
@@ -3643,6 +6196,51 @@
       "region": "CA"
     },
     {
+      "id": "evt-107",
+      "name": "Dirt Femme Tour",
+      "year": 2023,
+      "startDate": "2023-03-03",
+      "venue": "The Wiltern",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-108",
+      "name": "Alesso",
+      "year": 2026,
+      "startDate": "2026-06-13",
+      "venue": "The Rio Vista Lot at the Historic Sears Building",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-109",
+      "name": "Double-u Los Angeles",
+      "year": 2026,
+      "startDate": "2026-10-20",
+      "venue": "The Catwalk",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-110",
+      "name": "Childish Tour",
+      "year": 2025,
+      "startDate": "2025-03-08",
+      "venue": "Cow Palace",
+      "city": "Daly City",
+      "region": "CA"
+    },
+    {
+      "id": "evt-111",
+      "name": "Zedd Pride Weekend Block Party",
+      "year": 2026,
+      "startDate": "2026-06-28",
+      "venue": "The Midway",
+      "city": "San Francisco",
+      "region": "CA"
+    },
+    {
       "id": "evt-006",
       "name": "OUTLOUD Music Festival West Hollywood",
       "year": 2024,
@@ -3653,7 +6251,7 @@
       "region": "CA"
     },
     {
-      "id": "evt-046",
+      "id": "evt-112",
       "name": "Comfort In Chaos Tour",
       "year": 2024,
       "startDate": "2024-11-16",
@@ -3662,7 +6260,16 @@
       "region": "CA"
     },
     {
-      "id": "evt-047",
+      "id": "evt-113",
+      "name": "True North Album Release",
+      "year": 2026,
+      "startDate": "2026-05-28",
+      "venue": "The Loft at Academy LA",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-114",
       "name": "Dreamstate SoCal",
       "year": 2024,
       "startDate": "2024-11-22",
@@ -3672,7 +6279,44 @@
       "region": "CA"
     },
     {
-      "id": "evt-048",
+      "id": "evt-115",
+      "name": "Dreamstate SoCal",
+      "year": 2023,
+      "startDate": "2023-11-17",
+      "endDate": "2023-11-18",
+      "venue": "Queen Mary Waterfront",
+      "city": "Long Beach",
+      "region": "CA"
+    },
+    {
+      "id": "evt-116",
+      "name": "DubVision",
+      "year": 2025,
+      "startDate": "2025-04-25",
+      "venue": "Academy LA",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-117",
+      "name": "LIVE ON SUNSET",
+      "year": 2026,
+      "startDate": "2026-11-14",
+      "venue": "The Sunset Strip",
+      "city": "West Hollywood",
+      "region": "CA"
+    },
+    {
+      "id": "evt-118",
+      "name": "Lost In Dreams Las Vegas – Pool Party",
+      "year": 2022,
+      "startDate": "2022-10-01",
+      "venue": "Daylight Beach Club",
+      "city": "Las Vegas",
+      "region": "NV"
+    },
+    {
+      "id": "evt-119",
       "name": "Vertigo",
       "year": 2024,
       "startDate": "2024-10-07",
@@ -3690,7 +6334,35 @@
       "region": "CA"
     },
     {
-      "id": "evt-049",
+      "id": "evt-120",
+      "name": "The Sexistential Tour",
+      "year": 2026,
+      "startDate": "2026-09-23",
+      "venue": "Kia Forum",
+      "city": "Inglewood",
+      "region": "CA"
+    },
+    {
+      "id": "evt-121",
+      "name": "Head in the Clouds Pasadena",
+      "year": 2025,
+      "startDate": "2025-05-31",
+      "endDate": "2025-06-01",
+      "venue": "Brookside at the Rose Bowl",
+      "city": "Pasadena",
+      "region": "CA"
+    },
+    {
+      "id": "evt-122",
+      "name": "Dim Mak Takeover",
+      "year": 2025,
+      "startDate": "2025-07-06",
+      "venue": "Pershing Square",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-123",
       "name": "Together As One",
       "year": 2024,
       "startDate": "2024-12-31",
@@ -3699,7 +6371,53 @@
       "region": "WA"
     },
     {
-      "id": "evt-050",
+      "id": "evt-124",
+      "name": "STACKED Vancouver",
+      "year": 2023,
+      "startDate": "2023-09-09",
+      "venue": "Pacific Coliseum",
+      "city": "Vancouver",
+      "region": "BC"
+    },
+    {
+      "id": "evt-125",
+      "name": "Restricted",
+      "year": 2026,
+      "startDate": "2026-03-06",
+      "venue": "Warehouse (6AM)",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-126",
+      "name": "Nifra",
+      "year": 2026,
+      "startDate": "2026-08-14",
+      "venue": "Q Nightclub",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-127",
+      "name": "Layton Giordani",
+      "year": 2025,
+      "startDate": "2025-12-05",
+      "venue": "Showbox Market",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-128",
+      "name": "Experts Only",
+      "year": 2026,
+      "startDate": "2026-10-03",
+      "endDate": "2026-10-04",
+      "venue": "The Gorge",
+      "city": "George",
+      "region": "WA"
+    },
+    {
+      "id": "evt-129",
       "name": "FVDED in the Park",
       "year": 2024,
       "startDate": "2024-07-05",
@@ -3709,7 +6427,24 @@
       "region": "BC"
     },
     {
-      "id": "evt-051",
+      "id": "evt-130",
+      "name": "RÜFÜS DU SOL at the Gorge",
+      "year": 2022,
+      "startDate": "2022-10-01",
+      "venue": "Gorge Amphitheatre",
+      "city": "WA"
+    },
+    {
+      "id": "evt-131",
+      "name": "Dreamstate Vancouver",
+      "year": 2026,
+      "startDate": "2026-03-14",
+      "venue": "Harbour Event & Convention Centre - Complex",
+      "city": "Vancouver",
+      "region": "BC"
+    },
+    {
+      "id": "evt-132",
       "name": "Loud Luxury",
       "year": 2024,
       "startDate": "2024-03-29",
@@ -3718,7 +6453,25 @@
       "region": "WA"
     },
     {
-      "id": "evt-052",
+      "id": "evt-133",
+      "name": "Cosmic Gate",
+      "year": 2025,
+      "startDate": "2025-12-12",
+      "venue": "Harbour Event Centre",
+      "city": "Vancouver",
+      "region": "BC"
+    },
+    {
+      "id": "evt-134",
+      "name": "Blastoyz",
+      "year": 2025,
+      "startDate": "2025-09-12",
+      "venue": "Harbour Event Centre",
+      "city": "Vancouver",
+      "region": "BC"
+    },
+    {
+      "id": "evt-135",
       "name": "Dreamstate SoCal",
       "year": 2024,
       "startDate": "2024-11-22",
@@ -3728,10 +6481,39 @@
       "region": "CA"
     },
     {
-      "id": "evt-053",
+      "id": "evt-136",
+      "name": "Dreamstate SoCal",
+      "year": 2025,
+      "startDate": "2025-11-21",
+      "endDate": "2025-11-22",
+      "venue": "The Queen Mary Waterfront",
+      "city": "Long Beach",
+      "region": "CA"
+    },
+    {
+      "id": "evt-137",
       "name": "Everything Always",
       "year": 2024,
       "startDate": "2024-09-13",
+      "venue": "The Gorge",
+      "city": "George",
+      "region": "WA"
+    },
+    {
+      "id": "evt-138",
+      "name": "RÜFÜS DU SOL",
+      "year": 2026,
+      "startDate": "2026-06-05",
+      "endDate": "2026-06-06",
+      "venue": "Gorge Amphitheatre",
+      "city": "WA"
+    },
+    {
+      "id": "evt-139",
+      "name": "Above & Beyond: Group Therapy 700",
+      "year": 2026,
+      "startDate": "2026-09-11",
+      "endDate": "2026-09-13",
       "venue": "The Gorge",
       "city": "George",
       "region": "WA"
@@ -3746,7 +6528,17 @@
       "region": "WA"
     },
     {
-      "id": "evt-054",
+      "id": "evt-140",
+      "name": "Experts Only",
+      "year": 2026,
+      "startDate": "2026-10-03",
+      "endDate": "2026-10-04",
+      "venue": "The Gorge",
+      "city": "George",
+      "region": "WA"
+    },
+    {
+      "id": "evt-141",
       "name": "Timmy Trumpet",
       "year": 2024,
       "startDate": "2024-03-30",
@@ -3755,13 +6547,68 @@
       "region": "WA"
     },
     {
-      "id": "evt-055",
+      "id": "evt-142",
       "name": "A State of Trance",
       "year": 2024,
       "startDate": "2024-02-23",
       "endDate": "2024-02-24",
       "venue": "Rotterdam Ahoy",
       "city": "Rotterdam"
+    },
+    {
+      "id": "evt-143",
+      "name": "Lost In Dreams 2025",
+      "year": 2025,
+      "startDate": "2025-07-11",
+      "venue": "Los Angeles State Historic Park",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-144",
+      "name": "2027 Dreamstate SoCal",
+      "year": 2027,
+      "startDate": "2027-11-19",
+      "endDate": "2027-11-20",
+      "venue": "Queen Mary Waterfront",
+      "city": "Long Beach",
+      "region": "CA"
+    },
+    {
+      "id": "evt-145",
+      "name": "3-Day General Admission Festival Pass",
+      "year": 2027,
+      "startDate": "2027-07-30",
+      "endDate": "2027-08-01",
+      "venue": "Downsview Park"
+    },
+    {
+      "id": "evt-146",
+      "name": "2026 Lost In Dreams",
+      "year": 2026,
+      "startDate": "2026-07-11",
+      "endDate": "2026-07-12",
+      "venue": "LA State Historic Park",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-147",
+      "name": "The Legend of Korra In Concert Tour",
+      "year": 2027,
+      "startDate": "2027-01-14",
+      "venue": "The Wiltern",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-148",
+      "name": "Insomnia",
+      "year": 2025,
+      "startDate": "2025-03-22",
+      "venue": "TradeX",
+      "city": "Abbotsford",
+      "region": "BC"
     },
     {
       "id": "evt-001",
@@ -3773,7 +6620,16 @@
       "region": "WA"
     },
     {
-      "id": "evt-056",
+      "id": "evt-149",
+      "name": "Restricted",
+      "year": 2025,
+      "startDate": "2025-05-24",
+      "venue": "Q Nightclub",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-150",
       "name": "Maz",
       "year": 2024,
       "startDate": "2024-05-31",
@@ -3782,12 +6638,54 @@
       "region": "WA"
     },
     {
+      "id": "evt-151",
+      "name": "2022 EDC Las Vegas",
+      "year": 2022,
+      "startDate": "2022-05-20",
+      "endDate": "2022-05-22",
+      "venue": "Las Vegas Motor Speedway"
+    },
+    {
+      "id": "evt-152",
+      "name": "2026 Dreamstate SoCal",
+      "year": 2026,
+      "startDate": "2026-11-20",
+      "endDate": "2026-11-21",
+      "venue": "Queen Mary Waterfront"
+    },
+    {
+      "id": "evt-153",
+      "name": "Gareth Emery LSR/CITY",
+      "year": 2025,
+      "startDate": "2025-03-15",
+      "venue": "Pacific Coliseum",
+      "city": "Vancouver",
+      "region": "BC"
+    },
+    {
       "id": "evt-003",
       "name": "ABGT Weekender",
       "year": 2022,
       "startDate": "2022-07-22",
       "endDate": "2022-07-24",
       "venue": "The Gorge",
+      "city": "George",
+      "region": "WA"
+    },
+    {
+      "id": "evt-154",
+      "name": "A State of Trance: Mexico City",
+      "year": 2025,
+      "startDate": "2025-11-08",
+      "venue": "Velódromo Olímpico",
+      "city": "Mexico City"
+    },
+    {
+      "id": "evt-155",
+      "name": "Beyond Wonderland PNW 2022",
+      "year": 2022,
+      "startDate": "2022-06-19",
+      "venue": "The Gorge Amphitheatre",
       "city": "George",
       "region": "WA"
     },
@@ -3801,7 +6699,7 @@
       "region": "WA"
     },
     {
-      "id": "evt-057",
+      "id": "evt-156",
       "name": "ISOKNOCK 4",
       "year": 2024,
       "startDate": "2024-05-04",
@@ -3810,7 +6708,43 @@
       "region": "WA"
     },
     {
-      "id": "evt-058",
+      "id": "evt-157",
+      "name": "Andrew Bayer",
+      "year": 2026,
+      "startDate": "2026-06-26",
+      "venue": "Q Nightclub",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-158",
+      "name": "Illenium @ the Gorge 2022",
+      "year": 2022,
+      "startDate": "2022-05-28",
+      "venue": "The Gorge Amphitheatre",
+      "city": "George",
+      "region": "WA"
+    },
+    {
+      "id": "evt-159",
+      "name": "Devault",
+      "year": 2022,
+      "startDate": "2022-04-22",
+      "venue": "Neumos",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-160",
+      "name": "INZO",
+      "year": 2023,
+      "startDate": "2023-06-09",
+      "venue": "The Showbox SoDo",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-161",
       "name": "KREAM",
       "year": 2024,
       "startDate": "2024-12-21",
@@ -3828,11 +6762,102 @@
       "region": "WA"
     },
     {
+      "id": "evt-162",
+      "name": "A State of Trance 1000",
+      "year": 2022,
+      "startDate": "2022-04-09",
+      "venue": "Banc of California Stadium",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-163",
+      "name": "Ben Nicky",
+      "year": 2025,
+      "startDate": "2025-03-29",
+      "venue": "Q Nightclub",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-164",
+      "name": "Dreamstate San Francisco",
+      "year": 2025,
+      "startDate": "2025-04-04",
+      "endDate": "2025-04-05",
+      "venue": "Cow Palace",
+      "city": "San Francisco",
+      "region": "CA"
+    },
+    {
+      "id": "evt-165",
+      "name": "Unreal San Francisco",
+      "year": 2026,
+      "startDate": "2026-09-06",
+      "venue": "Palace of Fine Arts",
+      "city": "San Francisco",
+      "region": "CA"
+    },
+    {
       "id": "evt-007",
       "name": "Fred again..",
       "year": 2024,
       "startDate": "2024-09-19",
       "venue": "Climate Pledge Arena",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-166",
+      "name": "Electric Zoo",
+      "year": 2023,
+      "startDate": "2023-09-03",
+      "venue": "Randall’s Island Park",
+      "city": "Manhattan",
+      "region": "NY"
+    },
+    {
+      "id": "evt-167",
+      "name": "EDC Las Vegas",
+      "year": 2023,
+      "startDate": "2023-05-21",
+      "venue": "Las Vegas Motor Speedway",
+      "city": "Las Vegas",
+      "region": "NV"
+    },
+    {
+      "id": "evt-168",
+      "name": "Kx5 @ LA Memorial Coliseum",
+      "year": 2022,
+      "startDate": "2022-12-10",
+      "venue": "LA Memorial Coliseum",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-169",
+      "name": "Andrew Bayer",
+      "year": 2023,
+      "startDate": "2023-02-25",
+      "venue": "45 East",
+      "city": "Portland",
+      "region": "OR"
+    },
+    {
+      "id": "evt-170",
+      "name": "BEAUZ",
+      "year": 2026,
+      "startDate": "2026-04-24",
+      "venue": "Showbox Market",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-171",
+      "name": "Tritonal",
+      "year": 2022,
+      "startDate": "2022-12-17",
+      "venue": "Showbox Market",
       "city": "Seattle",
       "region": "WA"
     },
@@ -3846,7 +6871,7 @@
       "region": "CA"
     },
     {
-      "id": "evt-059",
+      "id": "evt-172",
       "name": "Andrew Rayel",
       "year": 2024,
       "startDate": "2024-05-11",
@@ -3855,7 +6880,7 @@
       "region": "WA"
     },
     {
-      "id": "evt-060",
+      "id": "evt-173",
       "name": "Blastoyz",
       "year": 2024,
       "startDate": "2024-07-26",
@@ -3864,7 +6889,7 @@
       "region": "WA"
     },
     {
-      "id": "evt-061",
+      "id": "evt-174",
       "name": "EDC Las Vegas",
       "year": 2024,
       "startDate": "2024-05-17",
@@ -3874,7 +6899,88 @@
       "region": "NV"
     },
     {
-      "id": "evt-062",
+      "id": "evt-175",
+      "name": "Nora En Pure",
+      "year": 2026,
+      "startDate": "2026-01-23",
+      "venue": "45 East",
+      "city": "Portland",
+      "region": "OR"
+    },
+    {
+      "id": "evt-176",
+      "name": "Lilly Palmer",
+      "year": 2026,
+      "startDate": "2026-06-27",
+      "venue": "45 East",
+      "city": "Portland",
+      "region": "OR"
+    },
+    {
+      "id": "evt-177",
+      "name": "Mau P",
+      "year": 2023,
+      "startDate": "2023-12-29",
+      "venue": "1015 Folsom",
+      "city": "San Francisco",
+      "region": "CA"
+    },
+    {
+      "id": "evt-178",
+      "name": "Jason Ross",
+      "year": 2022,
+      "startDate": "2022-05-12",
+      "venue": "Q Nightclub",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-179",
+      "name": "MaRLo",
+      "year": 2026,
+      "startDate": "2026-11-06",
+      "venue": "Nectar Lounge",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-180",
+      "name": "Nora En Pure",
+      "year": 2025,
+      "startDate": "2025-05-08",
+      "venue": "Showbox SoDo",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-181",
+      "name": "Maddix",
+      "year": 2026,
+      "startDate": "2026-04-10",
+      "venue": "Q Nightclub",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-182",
+      "name": "Marie Vaunt",
+      "year": 2025,
+      "startDate": "2025-06-14",
+      "venue": "Q Nightclub",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-183",
+      "name": "Dreamstate San Francisco",
+      "year": 2023,
+      "startDate": "2023-12-30",
+      "venue": "Palace of Fine Arts",
+      "city": "San Francisco",
+      "region": "CA"
+    },
+    {
+      "id": "evt-184",
       "name": "Nora En Pure",
       "year": 2024,
       "startDate": "2024-02-02",
@@ -3883,7 +6989,25 @@
       "region": "WA"
     },
     {
-      "id": "evt-063",
+      "id": "evt-185",
+      "name": "BEAUZ",
+      "year": 2025,
+      "startDate": "2025-03-21",
+      "venue": "Q Nightclub",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-186",
+      "name": "Blastoyz",
+      "year": 2023,
+      "startDate": "2023-01-13",
+      "venue": "Area15",
+      "city": "Las Vegas",
+      "region": "NV"
+    },
+    {
+      "id": "evt-187",
       "name": "Jason Ross",
       "year": 2024,
       "startDate": "2024-01-12",
@@ -3892,7 +7016,43 @@
       "region": "CA"
     },
     {
-      "id": "evt-064",
+      "id": "evt-188",
+      "name": "BOO! Seattle",
+      "year": 2023,
+      "startDate": "2023-10-27",
+      "venue": "WAMU Theater",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-189",
+      "name": "Dreamstate SoCal",
+      "year": 2023,
+      "startDate": "2023-11-17",
+      "venue": "Queen Mary Waterfront",
+      "city": "Long Beach",
+      "region": "CA"
+    },
+    {
+      "id": "evt-190",
+      "name": "Andrew Rayel",
+      "year": 2023,
+      "startDate": "2023-03-18",
+      "venue": "45 East",
+      "city": "Portland",
+      "region": "OR"
+    },
+    {
+      "id": "evt-191",
+      "name": "Ben Nicky",
+      "year": 2023,
+      "startDate": "2023-01-21",
+      "venue": "Harbour Event Centre",
+      "city": "Vancouver",
+      "region": "BC"
+    },
+    {
+      "id": "evt-192",
       "name": "Ben Nicky",
       "year": 2024,
       "startDate": "2024-01-27",
@@ -3901,7 +7061,16 @@
       "region": "CA"
     },
     {
-      "id": "evt-065",
+      "id": "evt-193",
+      "name": "KREAM",
+      "year": 2026,
+      "startDate": "2026-08-15",
+      "venue": "Harbour Event Centre",
+      "city": "Vancouver",
+      "region": "BC"
+    },
+    {
+      "id": "evt-194",
       "name": "Manila Killa",
       "year": 2024,
       "startDate": "2024-12-20",
@@ -3910,7 +7079,52 @@
       "region": "WA"
     },
     {
-      "id": "evt-066",
+      "id": "evt-195",
+      "name": "Eli Brown",
+      "year": 2026,
+      "startDate": "2026-10-09",
+      "venue": "Victory Hall at The Boxyard",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-196",
+      "name": "Vini Vici",
+      "year": 2026,
+      "startDate": "2026-04-25",
+      "venue": "45 East",
+      "city": "Portland",
+      "region": "OR"
+    },
+    {
+      "id": "evt-197",
+      "name": "Andrew Rayel",
+      "year": 2025,
+      "startDate": "2025-05-03",
+      "venue": "Harbour Event & Convention Centre",
+      "city": "Vancouver",
+      "region": "BC"
+    },
+    {
+      "id": "evt-198",
+      "name": "Sam Feldt",
+      "year": 2025,
+      "startDate": "2025-05-02",
+      "venue": "Harbour Event Centre",
+      "city": "Vancouver",
+      "region": "BC"
+    },
+    {
+      "id": "evt-199",
+      "name": "ACRAZE",
+      "year": 2025,
+      "startDate": "2025-07-04",
+      "venue": "Q Nightclub",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-200",
       "name": "Armin van Buuren",
       "year": 2024,
       "startDate": "2024-11-14",
@@ -3919,7 +7133,427 @@
       "region": "CO"
     },
     {
-      "id": "evt-067",
+      "id": "evt-201",
+      "name": "Industry Pride Vallarta Festival 2026",
+      "year": 2026,
+      "startDate": "2026-05-20",
+      "endDate": "2026-05-24",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-202",
+      "name": "Absolutely Fabulous: The Movie – 10 Year Anniversary Celebration",
+      "year": 2026,
+      "startDate": "2026-06-10",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-203",
+      "name": "CHEERS!",
+      "year": 2026,
+      "startDate": "2026-07-17",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-204",
+      "name": "Stone Soup",
+      "year": 2022,
+      "startDate": "2022-08-21",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-205",
+      "name": "Drag Me To The Polls: A Voting Event",
+      "year": 2026,
+      "startDate": "2026-10-27",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-206",
+      "name": "Sundays at the Morgan: Rafael Liebich and Friends",
+      "year": 2018,
+      "startDate": "2018-11-04",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-207",
+      "name": "Beach Bunnies 10-24-2021",
+      "year": 2021,
+      "startDate": "2021-10-24",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-208",
+      "name": "SATURDAY NIGHT SKETCH: Daytrip",
+      "year": 2026,
+      "startDate": "2026-02-28",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-209",
+      "name": "STEAM Towel Party LA - Feb Moroccan Bath Edition",
+      "year": 2026,
+      "startDate": "2026-02-28",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-210",
+      "name": "Princess: MIYAZAKI Nite!",
+      "year": 2025,
+      "startDate": "2025-05-24",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-211",
+      "name": "Hot Tea - Leather Edition 2025",
+      "year": 2025,
+      "startDate": "2025-09-28",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-212",
+      "name": "FREE LIVE COMEDY TAPING presented by Revry",
+      "year": 2026,
+      "startDate": "2026-04-30",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-213",
+      "name": "UNZIP The Fanny Pack Popup Party",
+      "year": 2025,
+      "startDate": "2025-12-05",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-214",
+      "name": "A Beautiful Mess",
+      "year": 2026,
+      "startDate": "2026-05-09",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-215",
+      "name": "STEAM Towel Party LA - April Edition",
+      "year": 2026,
+      "startDate": "2026-04-25",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-216",
+      "name": "DenLA Presents: OFF SUNSET! OPEN BAR!",
+      "year": 2026,
+      "startDate": "2026-05-01",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-217",
+      "name": "Mantamar Vallarta Pride 2026",
+      "year": 2026,
+      "startDate": "2026-05-21",
+      "endDate": "2026-05-25",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-218",
+      "name": "BenDeLaCreme’s Easter Mass (Show Only)",
+      "year": 2025,
+      "startDate": "2025-04-20",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-219",
+      "name": "SATURDAY NIGHT SKETCH: Daytrip",
+      "year": 2025,
+      "startDate": "2025-04-12",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-220",
+      "name": "Sunland Semana Santa",
+      "year": 2021,
+      "startDate": "2021-03-31",
+      "endDate": "2021-04-05",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-221",
+      "name": "RAW: Semana Santa Edition",
+      "year": 2021,
+      "startDate": "2021-04-04",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-222",
+      "name": "Strength United Counselors Lunch",
+      "year": 2021,
+      "startDate": "2021-05-14",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-223",
+      "name": "BAE RAVE - A Night of Beyoncé & Rihanna Remixes, Club edits, & more",
+      "year": 2025,
+      "startDate": "2025-02-21",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-224",
+      "name": "Pride Shining Through virtual concert",
+      "year": 2021,
+      "startDate": "2021-06-05",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-225",
+      "name": "Champions- OutLoud Sports' Party at Virgils",
+      "year": 2025,
+      "startDate": "2025-01-18",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-226",
+      "name": "Hot Tea",
+      "year": 2021,
+      "startDate": "2021-06-27",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-227",
+      "name": "AFTERSHOCK",
+      "year": 2021,
+      "startDate": "2021-09-26",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-228",
+      "name": "Beach Bunnies Sunday Brunch 7-11-2021",
+      "year": 2021,
+      "startDate": "2021-07-11",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-229",
+      "name": "September Strength United Counselors Lunch",
+      "year": 2021,
+      "startDate": "2021-09-03",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-230",
+      "name": "DILF Los Angeles \"TALK DIRTY DADDY\" Party by Joe Whitaker Presents",
+      "year": 2021,
+      "startDate": "2021-09-11",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-231",
+      "name": "BEST OF Best in Drag Show 2026",
+      "year": 2026,
+      "startDate": "2026-10-04",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-232",
+      "name": "Yale LA Summer Party 2024",
+      "year": 2024,
+      "startDate": "2024-08-04",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-233",
+      "name": "DILF Los Angeles \"DOMINATE ME\" by Joe Whitaker Presents",
+      "year": 2022,
+      "startDate": "2022-04-09",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-234",
+      "name": "CABERGAY: Visages des Pagina Heals",
+      "year": 2022,
+      "startDate": "2022-05-04",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-235",
+      "name": "AFTERSHOCK",
+      "year": 2022,
+      "startDate": "2022-09-25",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-236",
+      "name": "House Sketch: Daytrip & Party Line!",
+      "year": 2024,
+      "startDate": "2024-02-28",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-237",
+      "name": "Flashy Afterhours Pride Edition!",
+      "year": 2022,
+      "startDate": "2022-06-12",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-238",
+      "name": "ELOTERIA - play loteria, win prizes, watch a drag show, eat elote :)",
+      "year": 2022,
+      "startDate": "2022-08-20",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-239",
+      "name": "Mama Tits - Por qué no? Life is short",
+      "year": 2023,
+      "startDate": "2023-01-11",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-240",
+      "name": "Sutton Lee Seymour - Glamazon Prime",
+      "year": 2023,
+      "startDate": "2023-01-10",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-241",
+      "name": "CSUN GradFest 2023",
+      "year": 2023,
+      "startDate": "2023-03-09",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-242",
+      "name": "Trans Pride LA 2023",
+      "year": 2023,
+      "startDate": "2023-06-16",
+      "endDate": "2023-06-17",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-243",
+      "name": "KING OF DRAG SEASON 2 PREMIERE",
+      "year": 2026,
+      "startDate": "2026-09-20",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-244",
+      "name": "The \"Banana Cabaret, Part I\"",
+      "year": 2025,
+      "startDate": "2025-09-05",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-245",
+      "name": "PEARL POOL PARTY",
+      "year": 2026,
+      "startDate": "2026-09-12",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-246",
+      "name": "Dear Steve Hansen",
+      "year": 2025,
+      "startDate": "2025-07-10",
+      "city": "La Verne",
+      "region": "CA"
+    },
+    {
+      "id": "evt-247",
+      "name": "Sara Landry b2b Nico Moreno",
+      "year": 2025,
+      "startDate": "2025-05-15",
+      "venue": "Downtown Las Vegas Event Center",
+      "city": "Las Vegas",
+      "region": "NV"
+    },
+    {
+      "id": "evt-248",
+      "name": "Andrew Bayer",
+      "year": 2021,
+      "startDate": "2021-10-22",
+      "venue": "Q",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-249",
+      "name": "Dreamstate 2022",
+      "year": 2022,
+      "startDate": "2022-11-18",
+      "endDate": "2022-11-19",
+      "venue": "NOS",
+      "city": "San Bernardino",
+      "region": "CA"
+    },
+    {
+      "id": "evt-250",
+      "name": "Illenium @ Gorge",
+      "year": 2023,
+      "startDate": "2023-05-27",
+      "endDate": "2023-05-28",
+      "venue": "Gorge Amph",
+      "city": "George",
+      "region": "WA"
+    },
+    {
+      "id": "evt-251",
+      "name": "Above & Beyond Group Therapy Weekender",
+      "year": 2023,
+      "startDate": "2023-07-21",
+      "endDate": "2023-07-23",
+      "venue": "Gorge Amph",
+      "city": "George",
+      "region": "WA"
+    },
+    {
+      "id": "evt-252",
       "name": "Oliver Smith",
       "year": 2024,
       "startDate": "2024-04-07",
@@ -3928,7 +7562,7 @@
       "region": "WA"
     },
     {
-      "id": "evt-068",
+      "id": "evt-253",
       "name": "Sara Landry",
       "year": 2024,
       "startDate": "2024-08-31",
@@ -3937,7 +7571,7 @@
       "region": "CA"
     },
     {
-      "id": "evt-069",
+      "id": "evt-254",
       "name": "Dom Dolla",
       "year": 2024,
       "startDate": "2024-10-19",
@@ -3946,58 +7580,49 @@
       "region": "CA"
     },
     {
-      "id": "evt-070",
+      "id": "evt-255",
+      "name": "Sneijder pres ALT1",
+      "year": 2026,
+      "startDate": "2026-06-18",
+      "venue": "Warehouse (6AM)",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-256",
+      "name": "KREAM",
+      "year": 2025,
+      "startDate": "2025-09-06",
+      "venue": "REɅLM",
+      "city": "Portland",
+      "region": "OR"
+    },
+    {
+      "id": "evt-257",
+      "name": "D-Block & S-Te-Fan",
+      "year": 2025,
+      "startDate": "2025-02-15",
+      "venue": "Harbour Event & Convention Centre",
+      "city": "Vancouver",
+      "region": "BC"
+    },
+    {
+      "id": "evt-258",
+      "name": "Martin Garrix",
+      "year": 2026,
+      "startDate": "2026-05-08",
+      "venue": "The Gorge",
+      "city": "George",
+      "region": "WA"
+    },
+    {
+      "id": "evt-259",
       "name": "Morten",
       "year": 2024,
       "startDate": "2024-04-05",
       "venue": "Ora",
       "city": "Seattle",
       "region": "WA"
-    },
-    {
-      "id": "evt-071",
-      "name": "Space Yacht Anniversary: Tech My House: Secret House Lineup",
-      "year": 2024,
-      "startDate": "2024-01-06",
-      "venue": "Exchange LA",
-      "city": "Los Angeles",
-      "region": "CA"
-    },
-    {
-      "id": "evt-072",
-      "name": "MAURICE",
-      "year": 2024,
-      "startDate": "2024-01-06",
-      "venue": "Los Globos",
-      "city": "Los Angeles",
-      "region": "CA"
-    },
-    {
-      "id": "evt-073",
-      "name": "DRAG: The Musical",
-      "year": 2024,
-      "startDate": "2024-03-15",
-      "venue": "The Bourbon Room",
-      "city": "Los Angeles",
-      "region": "CA"
-    },
-    {
-      "id": "evt-074",
-      "name": "BenDeLaCreme & Jinkx Monsoon: The Jinkx & DeLa Holiday Show",
-      "year": 2024,
-      "startDate": "2024-12-16",
-      "venue": "Dolby Theatre",
-      "city": "Hollywood",
-      "region": "CA"
-    },
-    {
-      "id": "evt-075",
-      "name": "Hot Dog Sunday",
-      "year": 2024,
-      "startDate": "2024-10-06",
-      "venue": "El Cid",
-      "city": "Los Angeles",
-      "region": "CA"
     }
   ]
 }

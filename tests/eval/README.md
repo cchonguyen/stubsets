@@ -27,3 +27,15 @@ Offline, zero-PII regression harness for measuring Stage 1 capture/blurb decompo
   npm run eval:record -- --dry-run
   npm run eval:record -- --bucket=afterparty_sibling --max-brave=10 --dry-run
   ```
+- Refresh free structured API cassettes (Ticketmaster, Setlist.fm, Clashfinder) with **zero Brave calls** and without touching `.tmp/eval-brave-budget.json`:
+  ```bash
+  npm run eval:record -- --structured-only --dry-run
+  npm run eval:record -- --structured-only
+  ```
+
+## Scorecard Columns
+- `Artist`: blurb-present artist parser accuracy (only scored when the headliner name or alias actually appears in `rawBlurb`).
+- `Headliner`: downstream headliner discovery (scored whenever `expected.headlinerName` is known, including tour/series/venue-only blurbs).
+- `AutoDate` / `AutoVenue` / `AutoReg`: strict auto-applied values on `resolved.*`.
+- `Cand@3Date` / `Cand@3Venue` / `Cand@3Reg`: top-3 candidate recall across `resolved.details.candidates.slice(0, 3)` (including `chooseOnly: true` cards).
+- `FalseAuto`: wrong auto-apply count (hard invariant: must stay `0`).

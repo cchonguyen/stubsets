@@ -14,6 +14,7 @@
     },
     "expected": {
       "artistName": "Oliver Smith",
+      "headlinerName": "Oliver Smith",
       "startDate": "2025-05-23",
       "endDate": null,
       "venue": "Substation",
@@ -50,7 +51,8 @@
           "title": "Oliver Smith in Seattle",
           "description": "<strong>May 23, 2025</strong> to May 23, 2025 map-Moxy <strong>Seattle Downtown Museum of History &amp; Industry (MOHAI), 860 Terry Avenue North,, King County, Washington, United States, 98109</strong>"
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -68,6 +70,7 @@
     },
     "expected": {
       "artistName": "Seven Lions",
+      "headlinerName": "Seven Lions",
       "startDate": "2023-04-01",
       "endDate": null,
       "venue": "Tacoma Dome",
@@ -104,7 +107,8 @@
           "title": "Seven Lions at Tacoma Dome in Tacoma, WA - Saturday, April 1, 2023 - EverOut Seattle",
           "description": "Big-time dubstep DJ <strong>Seven Lions</strong> will embark on an epic 38-date tour in support of his latest output, Beyond the Veil."
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -121,7 +125,8 @@
       "editionId": "ed-003"
     },
     "expected": {
-      "artistName": "Above & Beyond",
+      "artistName": null,
+      "headlinerName": "Above & Beyond",
       "startDate": "2022-07-22",
       "endDate": "2022-07-24",
       "venue": "The Gorge",
@@ -158,6 +163,14 @@
           "title": "Above & Beyond: Group Therapy Weekender – 2 Day Pass Tickets | 23 July 2022 | Gorge Amphitheatre",
           "description": "Above &amp; Beyond: Group Therapy <strong>Weekender</strong> - 2 Day Pass at Gorge Amphitheatre · The Anjunafamily returns to The Gorge this summer, this is Group Therapy…"
         }
+      ],
+      "structured": [
+        {
+          "sourceType": "clashfinder",
+          "sourceUrl": "https://clashfinder.com/s/abgtgrouptherapyweekender2022/",
+          "name": "ABGT - Group Therapy Weekender at the Gorge 2022",
+          "startDate": "2022-07-22"
+        }
       ]
     }
   },
@@ -175,6 +188,7 @@
     },
     "expected": {
       "artistName": "Ninajirachi",
+      "headlinerName": "Ninajirachi",
       "startDate": "2026-11-13",
       "endDate": null,
       "venue": "The Fonda Theatre",
@@ -211,7 +225,8 @@
           "title": "Ninajirachi 2026–2027 Concert Tour Website — Tickets, Dates & Events",
           "description": "<strong>Ninajirachi concert calendar 2026–2027: 18 dates in 14 cities</strong>. Tickets, set times, venues and events."
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -229,6 +244,7 @@
     },
     "expected": {
       "artistName": "San Holo",
+      "headlinerName": "San Holo",
       "startDate": "2021-11-26",
       "endDate": null,
       "venue": "Showbox SoDo",
@@ -265,7 +281,8 @@
           "title": "San Holo Seattle Tickets | Sat Nov 27, 2021 | Showbox SODO",
           "description": "Buy <strong>San Holo tickets on November 27, 2021 at Showbox SODO</strong>. TicketCity offers our guarantee, competitive prices and a huge selection of tickets."
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -283,6 +300,7 @@
     },
     "expected": {
       "artistName": null,
+      "headlinerName": null,
       "startDate": "2024-05-31",
       "endDate": "2024-06-02",
       "venue": "West Hollywood Park",
@@ -291,6 +309,9 @@
       "format": "Festival",
       "seriesName": "OUTLOUD Music Festival West Hollywood",
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "structured": []
     }
   },
   {
@@ -308,6 +329,7 @@
     },
     "expected": {
       "artistName": "Fred Again..",
+      "headlinerName": "Fred Again..",
       "startDate": "2024-09-19",
       "endDate": null,
       "venue": "Climate Pledge Arena",
@@ -316,6 +338,9 @@
       "format": null,
       "seriesName": "Fred Again..: places we've never been tour",
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "structured": []
     }
   },
   {
@@ -333,6 +358,7 @@
     },
     "expected": {
       "artistName": "ODESZA",
+      "headlinerName": "ODESZA",
       "startDate": "2022-07-29",
       "endDate": null,
       "venue": "Climate Pledge Arena",
@@ -341,6 +367,9 @@
       "format": null,
       "seriesName": "ODESZA: The Last Goodbye Tour",
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "structured": []
     }
   },
   {
@@ -358,6 +387,7 @@
     },
     "expected": {
       "artistName": null,
+      "headlinerName": null,
       "startDate": "2025-05-03",
       "endDate": null,
       "venue": "The Bellwether",
@@ -394,7 +424,8 @@
           "title": "2025: DARK WEB AFTERHOURS - Masterbeat",
           "description": "Masterbeat Presents Wednesday <strong>January 1, 2025 LOS GLOBOS Wednesday January 1st 2025 4 am - 10 am Los Globos 3040 Sunset Blvd, Los Angeles 90026</strong> Your journey into the next…"
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -412,6 +443,7 @@
     },
     "expected": {
       "artistName": "Agents of Time",
+      "headlinerName": "Agents of Time",
       "startDate": "2026-07-03",
       "endDate": null,
       "venue": "Avalon Hollywood",
@@ -448,7 +480,8 @@
           "title": "Agents of Time, Henri Bergmann at Avalon Hollywood on Fri, Jul 3, 2026, 10:00 PM - Live Nation",
           "description": "<strong>Los Angeles, CA</strong> · Get tickets for Agents of Time, Henri Bergmann at Avalon Hollywood on <strong>Friday, July 3, 2026 at 10:00 PM</strong>."
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -466,6 +499,7 @@
     },
     "expected": {
       "artistName": "Łaszewo",
+      "headlinerName": "Łaszewo",
       "startDate": "2027-01-30",
       "endDate": null,
       "venue": "Hollywood Palladium",
@@ -502,7 +536,8 @@
           "title": "Laszewo at Hollywood Palladium, Hollywood, (Jan 29, 2027) – Extra Chill Events",
           "description": "<strong>January 29, 2027 8:00 pm</strong> <strong>Hollywood Palladium 6215 Sunset Blvd, Hollywood, CA, 90028</strong> Venue Website"
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -520,6 +555,7 @@
     },
     "expected": {
       "artistName": "VEGAS",
+      "headlinerName": "VEGAS",
       "startDate": "2018-04-28",
       "endDate": null,
       "venue": "Omnia Las Vegas",
@@ -556,7 +592,8 @@
           "title": "The Butterfly Returns - Wikipedia",
           "description": "The Butterfly Returns was a concert residency by American singer-songwriter Mariah <strong>Carey at Caesars Palace on the Las Vegas Strip</strong> in…"
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -573,7 +610,8 @@
       "editionId": "ed-013"
     },
     "expected": {
-      "artistName": "EMBRZ",
+      "artistName": null,
+      "headlinerName": "EMBRZ",
       "startDate": "2026-08-08",
       "endDate": null,
       "venue": "Harbor House Rooftop DTLA",
@@ -610,7 +648,8 @@
           "title": "Harbor House",
           "description": "Sitting at the heart of Downtown Los <strong>Angeles, Harbor House</strong> is a vibrant place made up of two spaces - a cozy indoor cafe and an inviting outdoor bar…"
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -627,7 +666,8 @@
       "editionId": "ed-014"
     },
     "expected": {
-      "artistName": "Forester",
+      "artistName": null,
+      "headlinerName": "Forester",
       "startDate": "2025-03-14",
       "endDate": null,
       "venue": "Academy LA",
@@ -636,6 +676,9 @@
       "format": "club_night",
       "seriesName": null,
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "structured": []
     }
   },
   {
@@ -651,6 +694,7 @@
     },
     "expected": {
       "artistName": "K?D",
+      "headlinerName": "K?D",
       "startDate": "2026-03-20",
       "endDate": null,
       "venue": null,
@@ -659,6 +703,9 @@
       "format": null,
       "seriesName": null,
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "structured": []
     }
   },
   {
@@ -674,14 +721,18 @@
     },
     "expected": {
       "artistName": "Zedd",
+      "headlinerName": "Zedd",
       "startDate": "2024-09-07",
       "endDate": null,
       "venue": "Avalon Hollywood",
       "city": "Los Angeles",
       "region": "CA",
-      "format": null,
+      "format": "club_night",
       "seriesName": null,
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "structured": []
     }
   },
   {
@@ -698,7 +749,8 @@
       "editionId": "ed-015"
     },
     "expected": {
-      "artistName": "After",
+      "artistName": null,
+      "headlinerName": null,
       "startDate": "2024-09-07",
       "endDate": null,
       "venue": "Avalon Hollywood",
@@ -735,7 +787,8 @@
           "title": "Los Angeles | After The After Party BM 1st Solo US Tour | Konnect'd Events",
           "description": "Registration is closedSee other events · <strong>May 14, 2024, 7:00 PM PDT · The Avalon, 1735 Vine St, Los Angeles, CA 90028, USA</strong> · Get ready to turn up the…"
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -752,7 +805,8 @@
       "editionId": "ed-016"
     },
     "expected": {
-      "artistName": "Audien",
+      "artistName": null,
+      "headlinerName": "Audien",
       "startDate": "2024-07-13",
       "endDate": null,
       "venue": "Avalon Hollywood",
@@ -789,7 +843,8 @@
           "title": "The Ultimate Guide to Insomniac's Lost in Dreams Festival 2024",
           "description": "For the first time ever, <strong>Insomniac’s Lost In Dreams Festival is taking over LA Historic Park</strong>, and it’s a paradise for future bass &amp;…"
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -806,6 +861,7 @@
     },
     "expected": {
       "artistName": "seven lions",
+      "headlinerName": "seven lions",
       "startDate": "2024-09-27",
       "endDate": null,
       "venue": "Gothic Theatre",
@@ -842,7 +898,8 @@
           "title": "r/SevenLions on Reddit: Red Rocks TB Afters",
           "description": "Posted by u/[Deleted Account] - 40 votes and 21 comments · Thank you! Was just coming back to comment that I found it."
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -859,7 +916,8 @@
       "editionId": "ed-018"
     },
     "expected": {
-      "artistName": "Morten",
+      "artistName": null,
+      "headlinerName": "Morten",
       "startDate": "2025-09-27",
       "endDate": null,
       "venue": "Exchange LA",
@@ -896,7 +954,8 @@
           "title": "GLORIA MOLINA GRAND PARK’S NYELA RINGS IN 2025 - Gloria Molina Grand Park",
           "description": "WHEN: <strong>Tuesday, December 31, 2024 – Wednesday, January 1, 2025</strong> 8:00 p.m. – 12:30 a.m. WHERE: Gloria Molina Grand Park 200 N. Grand Ave."
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -913,6 +972,7 @@
     },
     "expected": {
       "artistName": null,
+      "headlinerName": null,
       "startDate": null,
       "endDate": null,
       "venue": "Aboard the Queen Mary",
@@ -949,7 +1009,8 @@
           "title": "Dreamstate SoCal 2023 Review - Electric Feels",
           "description": "…skyline on the water, as well as the charming view of The Queen Mary, a large steamboat that <strong>hosted the after-party</strong> and hotel rooms."
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -966,14 +1027,18 @@
     },
     "expected": {
       "artistName": null,
+      "headlinerName": null,
       "startDate": null,
       "endDate": null,
       "venue": "Exchange LA",
       "city": "Los Angeles",
       "region": "CA",
-      "format": null,
+      "format": "club_night",
       "seriesName": null,
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "structured": []
     }
   },
   {
@@ -990,6 +1055,7 @@
     },
     "expected": {
       "artistName": null,
+      "headlinerName": null,
       "startDate": null,
       "endDate": null,
       "venue": "Celebrities",
@@ -998,6 +1064,9 @@
       "format": null,
       "seriesName": null,
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "structured": []
     }
   },
   {
@@ -1014,6 +1083,7 @@
     },
     "expected": {
       "artistName": null,
+      "headlinerName": null,
       "startDate": null,
       "endDate": null,
       "venue": "Omnia - Caesar’s Palace",
@@ -1022,6 +1092,9 @@
       "format": null,
       "seriesName": null,
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "structured": []
     }
   },
   {
@@ -1039,6 +1112,7 @@
     },
     "expected": {
       "artistName": "Jeff Mills",
+      "headlinerName": "Jeff Mills",
       "startDate": "2026-03-08",
       "endDate": null,
       "venue": "Warehouse (6AM)",
@@ -1075,7 +1149,8 @@
           "title": "Jeff Mills Live At The Liquid Room 30th Anniversary Tour | PQDS",
           "description": "Dates and times: <strong>March 15th, 2026</strong> · Society for Arts and Technology [SAT] · Jeff Mills will stop by the SAT as part of his world tour celebrating the…"
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -1093,6 +1168,7 @@
     },
     "expected": {
       "artistName": "Max Styler",
+      "headlinerName": "Max Styler",
       "startDate": "2025-06-26",
       "endDate": null,
       "venue": "Sound Nightclub",
@@ -1129,7 +1205,8 @@
           "title": "Max Styler on X: \"https://t.co/WAHVqU0FNl\" / X",
           "description": "Max <strong>Styler</strong> Tickets | From Free | 27 Jun <strong>2025</strong> @ Sound Nightclub, Los Angeles | DICE · For table reservations please contact: [email…"
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -1147,6 +1224,7 @@
     },
     "expected": {
       "artistName": "Max Styler",
+      "headlinerName": "Max Styler",
       "startDate": "2026-10-03",
       "endDate": null,
       "venue": "Shrine Expo Hall",
@@ -1183,7 +1261,8 @@
           "title": "Max Styler Los Angeles (LA) Tickets, Shrine Expo Hall, 03 Oct 2026 – Songkick",
           "description": "Buy tickets, find event, venue and support act information and reviews for <strong>Max Styler’s upcoming concert at Shrine Expo Hall in Los Angeles (LA) on 03</strong>…"
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -1200,7 +1279,8 @@
       "editionId": "ed-022"
     },
     "expected": {
-      "artistName": "MADEON",
+      "artistName": null,
+      "headlinerName": "MADEON",
       "startDate": "2026-10-24",
       "endDate": null,
       "venue": "Shrine Expo Hall",
@@ -1237,7 +1317,8 @@
           "title": "Madeon presents Victory Live, Los Angeles | Muse",
           "description": "<strong>Madeon presents Victory Live at Shrine Auditorium and Expo Hall in Los Angeles</strong>. See who&#x27;s going, who&#x27;s going solo, and find someone to go with on Muse."
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -1254,7 +1335,8 @@
       "editionId": "ed-023"
     },
     "expected": {
-      "artistName": "horsegiirL",
+      "artistName": null,
+      "headlinerName": "horsegiirL",
       "startDate": "2025-10-04",
       "endDate": null,
       "venue": "Shrine Expo Hall",
@@ -1291,7 +1373,8 @@
           "title": "horsegiirL has announced the Nature Is Healing World Tour with a Brixton headline show and a date with Robyn | Dork",
           "description": "As part of the tour, she&#x27;ll headline London&#x27;s O2 Academy Brixton and <strong>open for Robyn at the sold-out Kia Forum date in Los Angeles</strong>."
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -1308,7 +1391,8 @@
       "editionId": "ed-024"
     },
     "expected": {
-      "artistName": "Gareth Emery",
+      "artistName": null,
+      "headlinerName": "Gareth Emery",
       "startDate": "2024-12-27",
       "endDate": "2025-01-01",
       "venue": "Paragon Hall",
@@ -1317,6 +1401,9 @@
       "format": "Festival",
       "seriesName": "White Party Bangkok",
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "structured": []
     }
   },
   {
@@ -1334,6 +1421,7 @@
     },
     "expected": {
       "artistName": null,
+      "headlinerName": null,
       "startDate": "2026-04-17",
       "endDate": "2026-04-19",
       "venue": "Empire Polo Club",
@@ -1342,6 +1430,16 @@
       "format": "festival",
       "seriesName": "Coachella",
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "structured": [
+        {
+          "sourceType": "clashfinder",
+          "sourceUrl": "https://clashfinder.com/s/coachella2026w2/",
+          "name": "Coachella Valley Music and Arts Festival Weekend 2 2026",
+          "startDate": "2026-04-16"
+        }
+      ]
     }
   },
   {
@@ -1358,7 +1456,8 @@
       "editionId": "ed-026"
     },
     "expected": {
-      "artistName": "SG Lewis",
+      "artistName": null,
+      "headlinerName": "SG Lewis",
       "startDate": "2025-10-10",
       "endDate": null,
       "venue": "Shrine Expo Hall",
@@ -1367,6 +1466,9 @@
       "format": "convention",
       "seriesName": "SG Lewis: Anemoia Live Tour",
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "structured": []
     }
   },
   {
@@ -1408,7 +1510,8 @@
           "title": "Seven Lions · Exchange Los Angeles, CA · Finished Jul 13, 2024 · Tickets, information, reviews",
           "description": "The electronica producer hits the road on his brand new tour! <strong>Seven Lions at the Exchange Los Angeles, CA</strong>. <strong>Finished Jul 13, 2024</strong>."
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -1452,7 +1555,8 @@
           "title": "Porter Robinson | Los Angeles | Oct 11, 2024",
           "description": "Porter Robinson — SMILE! :D <strong>World Tour at Hollywood Bowl, Los Angeles, CA on Oct 11, 2024</strong>."
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -1496,7 +1600,8 @@
           "title": "Zedd @ EDC Las Vegas 2024 Tracklist",
           "description": "<strong>Zedd tracklist at EDC Las Vegas on kineticFIELD on May 18, 2024 in Las Vegas, United States</strong>. Find the complete DJ setlist."
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -1538,7 +1643,8 @@
           "title": "An Unforgettable Experience: Illenium Live at Red Rocks - Party Guru Productions",
           "description": "While he’s widely celebrated as a melodic bass artist, this <strong>Red Rocks performance highlighted his full creative versatility</strong>, truly…"
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -1579,7 +1685,8 @@
           "title": "Minneapolis to spend $750K to bring 'Warehouse District Live' back to downtown in 2024 - Bring Me The News",
           "description": "Minneapolis officials plan to <strong>spend $750,000 to bring back the &quot;Warehouse District Live&quot; series to downtown Minneapolis this summer</strong>."
         }
-      ]
+      ],
+      "structured": []
     }
   },
   {
@@ -1592,6 +1699,9 @@
     },
     "expected": {
       "allowAutoApply": false
+    },
+    "mockUpstream": {
+      "structured": []
     }
   }
 ]
