@@ -17,7 +17,8 @@ export function prodSupabase(opts: Parameters<typeof fakeSupabase>[0] = {}): Fak
     venue: `Venue ${pad(i % PROD.venues)}`, city: 'Los Angeles', region: 'CA', country: 'US', updated_at: '2026-12-01T00:00:00Z',
   })));
   f.seed('performances', Array.from({ length: PROD.performances }, (_, i) => ({ edition_id: `ed-${pad(i % PROD.editions)}`, artist_key: `artist ${pad(i % PROD.artists)}`, name: `Artist ${pad(i % PROD.artists)}`, status: 'billed', days: [], stages: [], sources: [] })));
-  f.seed('entities', Array.from({ length: PROD.entities }, (_, i) => ({ id: `ent-${pad(i)}`, kind: i % 3 ? 'venue' : 'organization', name: `Record ${pad(i)}`, attrs: {} })));
+  f.seed('organizations', Array.from({ length: PROD.entities }, (_, i) => (i % 3 === 0 ? { id: `ent-${pad(i)}`, name: `Record ${pad(i)}`, name_normalized: `record ${pad(i)}`, aliases: [], attrs: {} } : null)).filter(Boolean) as any[]);
+  f.seed('user_entities', Array.from({ length: PROD.entities }, (_, i) => (i % 3 !== 0 ? { user_id: 'owner-1', id: `ent-${pad(i)}`, kind: 'venue', name: `Record ${pad(i)}`, name_normalized: `record ${pad(i)}`, attrs: {} } : null)).filter(Boolean) as any[]);
   f.seed('brands', Array.from({ length: PROD.brands }, (_, i) => ({ id: `brand-${pad(i)}`, name: `Brand ${pad(i)}`, name_key: `brand ${pad(i)}`, organization_id: null, organization_ids: [] })));
   f.seed('canonical_venues', Array.from({ length: PROD.venues }, (_, i) => ({ id: `ven-${pad(i)}`, name: `Venue ${pad(i)}`, city: 'Los Angeles', region: 'CA', country: 'US' })));
   f.seed('venue_aliases', Array.from({ length: PROD.venueAliases }, (_, i) => ({ alias_normalized: `venue ${pad(i)}`, venue_id: `ven-${pad(i % PROD.venues)}` })));

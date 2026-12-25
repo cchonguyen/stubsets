@@ -83,9 +83,9 @@ test('a new festival creates organizer, brand, series and a verified edition, al
   assert.deepEqual(kinds, [
     'brands:created',
     'canonical_artists:created',
-    'entities:created',
     'event_editions:created',
     'event_series:created',
+    'organizations:created',
   ]);
   const edLog = changes.find((c) => c.tableName === 'event_editions');
   assert.ok(edLog?.editionChangeId, 'edition change id is logged');
@@ -218,26 +218,26 @@ async function splitSetup() {
   return { own, shared, brands, run };
 }
 
-test('a new organizer is made in the shared records and mirrored into the owner\'s', async () => {
+test('a new organizer is made in the shared organizations store without mirroring into personal entities', async () => {
   const { own, shared, brands, run } = await splitSetup();
   const out = await run(NEW_FEST);
   assert.equal(out.counts.organizationsCreated, 1);
-  const sharedOrg = (await shared.listEntities()).find((e) => e.kind === 'organization');
-  const ownOrg = (await own.listEntities()).find((e) => e.kind === 'organization');
+  const sharedOrg = (await shared.listEntities({ kind: 'organization' })).find((e) => e.kind === 'organization');
+  const ownOrg = (await own.listEntities({ kind: 'organization' })).find((e) => e.kind === 'organization');
   assert.equal(sharedOrg?.name, 'Nova Events');
-  assert.equal(ownOrg?.id, sharedOrg?.id);
+  assert.equal(ownOrg, undefined);
   assert.deepEqual((await brands.listBrands())[0].organizationIds, [sharedOrg?.id]);
 });
 
-test('an organizer only in the owner\'s records is copied to the shared ones with the same id', async () => {
-  const { own, shared, brands, run } = await splitSetup();
+test('an existing shared organizer is reused by name without creating a duplicate', async () => {
+  const { shared, brands, run } = await splitSetup();
   const at = '2026-12-09T07:00:00.000Z';
-  await own.addEntities([{ id: '11111111-1111-4111-8111-111111111111', kind: 'organization', name: 'Nova Events', nameNormalized: 'nova events', attrs: {}, createdAt: at, updatedAt: at }]);
+  await shared.addEntities([{ id: '11111111-1111-4111-8111-111111111111', kind: 'organization', name: 'Nova Events', nameNormalized: 'nova events', attrs: {}, createdAt: at, updatedAt: at }]);
   await run(NEW_FEST);
-  const sharedOrg = (await shared.listEntities()).find((e) => e.kind === 'organization');
-  assert.equal(sharedOrg?.id, '11111111-1111-4111-8111-111111111111');
-  assert.equal((await own.listEntities()).filter((e) => e.kind === 'organization').length, 1);
-  assert.deepEqual((await brands.listBrands())[0].organizationIds, [sharedOrg?.id]);
+  const sharedOrgs = (await shared.listEntities({ kind: 'organization' })).filter((e) => e.kind === 'organization');
+  assert.equal(sharedOrgs.length, 1);
+  assert.equal(sharedOrgs[0].id, '11111111-1111-4111-8111-111111111111');
+  assert.deepEqual((await brands.listBrands())[0].organizationIds, ['11111111-1111-4111-8111-111111111111']);
 });
 
 // Charlie's save stopped with "Too many subrequests": making an organizer read every record and event first.
@@ -266,6 +266,6 @@ test('one saved row with a new organizer stays well inside the request budget', 
   assert.equal(out.counts.organizationsCreated, 1);
   assert.ok(!calls.includes('listEvents'), 'no read of every event');
   assert.ok(calls.length <= 25, `${calls.length} store calls`);
-  const history = await fs.listEntityHistory(20);
-  assert.ok(history.some((h) => h.operation === 'create' && h.summary.includes('Nova Events')));
+  const orgs = await fs.listEntities({ kind: 'organization' });
+  assert.ok(orgs.some((o) => o.name === 'Nova Events'));
 });
