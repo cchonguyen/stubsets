@@ -181,7 +181,7 @@ export function seenToSetRows(eventId: string, seen: SeenAct[]): LoggedEventSetR
     mixedCase: r.custom_artist_name !== r.custom_artist_name.toUpperCase() ? 1 : 0,
     fromYou: r.source === 'you' ? 1 : 0,
   });
-  for (const r of filtered) {
+  for (const { b2bSorted: _b2bSorted, ...r } of filtered) {
     const uniqKey = r.slot_id
       ? `S:${r.slot_id}\u0000${r.artist_key}`
       : `0:${r.artist_key}\u0000${(r.set_qualifier ?? '').toLowerCase()}`;
