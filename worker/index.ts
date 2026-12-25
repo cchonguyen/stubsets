@@ -4,6 +4,7 @@ import { createApiApp, healthStatus } from '../src/server/app';
 import { PipelineDeps, isRequeueTime, requeueFailedResolveArtists, runJob } from '../src/server/lineup/pipeline';
 import { createDeps, createStore } from '../src/server/lineup/service';
 import { withR2ResponseCache } from '../src/server/lineup/responseCache';
+import { offloadSourceDocumentsBatch, withR2DocumentStorage } from '../src/server/lineup/documentStorage';
 import { startTrace } from '../src/server/telemetry/trace';
 import { runCanonBackfill } from '../src/server/canon/backfill';
 import { recheckProvisionalEditions } from '../src/server/canon/autoVerifyRun';
@@ -81,7 +82,9 @@ const PORT = 8080;
 // promise another request is still running.
 const depsOnce = settledOnce(async (env: Env): Promise<PipelineDeps> => {
   const rawStore = await createStore({ requireSupabase: true });
-  const store = env.PORTRAITS_BUCKET ? withR2ResponseCache(rawStore, env.PORTRAITS_BUCKET) : rawStore;
+  const store = env.PORTRAITS_BUCKET
+    ? withR2DocumentStorage(withR2ResponseCache(rawStore, env.PORTRAITS_BUCKET), env.PORTRAITS_BUCKET)
+    : rawStore;
   const deps = await createDeps(store);
   const settings = workerSettings(env as unknown as Record<string, unknown>, process.env);
   const portraitDeps: Partial<PipelineDeps> = {
@@ -162,6 +165,20 @@ async function runCron(env: Env): Promise<void> {
   }
   // Once a day, at 03:00 UTC: erase trash past 90 days and Log rows past a year.
   const now = deps.now();
+  // Self-draining R2 offload for legacy source_documents.body rows (migration 0092).
+  // Runs only when at least 25 subrequests remain in the current cron invocation.
+  if (env.PORTRAITS_BUCKET) {
+    try {
+      const b = currentBudget();
+      const left = b ? b.limit - b.used : 45;
+      if (left >= 25) {
+        const res = await offloadSourceDocumentsBatch(deps.store, env.PORTRAITS_BUCKET, 10);
+        if (res.offloaded > 0) console.log(`Source documents R2 offload: ${res.offloaded} moved.`);
+      }
+    } catch (err) {
+      console.error('Source documents R2 offload failed:', err instanceof Error ? err.message : String(err));
+    }
+  }
   if (isRetentionTime(now)) {
     try {
       const purged = await runRetention(deps.store, now);
