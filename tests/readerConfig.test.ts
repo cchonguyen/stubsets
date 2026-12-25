@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { readReaderConfig } from '../src/server/reader/config.ts';
 import { estimateCostUsd, worstCaseMicroUsd, PRICES } from '../src/server/reader/pricing.ts';
 
@@ -79,4 +80,18 @@ test('unlisted model uses fallback', () => {
 test('null usage gives null cost', () => {
   assert.equal(estimateCostUsd('gemini', 'x', { inputTokens: null, outputTokens: 5 }), null);
   assert.equal(estimateCostUsd('workers-ai', 'x', { inputTokens: 5, outputTokens: null }), null);
+});
+
+test('empty READER_PROVIDER defaults to Gemini without explicit flag, and wrangler.jsonc vars do not trigger unpinned_model', () => {
+  const empty = readReaderConfig({ READER_PROVIDER: '', GEMINI_EXTRACTION_MODEL: 'gemini-flash-lite-latest' });
+  assert.equal(empty.provider, 'gemini');
+  assert.equal(empty.providerExplicit, false);
+  assert.equal(empty.geminiModel, 'gemini-flash-lite-latest');
+
+  const raw = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
+  const json = raw.replace(/^\s*\/\/.*$/gm, '');
+  const parsed = JSON.parse(json) as { vars: Record<string, string> };
+  const prod = readReaderConfig(parsed.vars);
+  assert.equal(prod.provider, 'gemini');
+  assert.equal(prod.providerExplicit && /-latest\b/i.test(prod.geminiModel), false);
 });

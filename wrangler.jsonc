@@ -47,8 +47,9 @@
     // Google Search grounding has no free-tier quota on this key (every call
     // returns 429). Turn on once billing is enabled for the Gemini project.
     "GEMINI_SEARCH_DISCOVERY": "off",
-    // Reader provider defaults to Gemini after the Muse Ember free week ended on 2026-12-15.
-    "READER_PROVIDER": "gemini",
+    // Empty string clears the persisted Cloudflare var (with keep_vars: true) so readReaderConfig()
+    // defaults to Gemini without setting providerExplicit: true (which blocks *-latest as unpinned_model).
+    "READER_PROVIDER": "",
     "SOURCE_CACHE": "on",
     // Workers Free allows 50 subrequests per request; 5 stay free for calls the
     // budget does not count (Access keys, cold start). Raise only on a paid plan.
