@@ -1,6 +1,6 @@
 # Pass 2: Database Architecture Refactor Spec (P1–P3)
 
-**Status:** P1a (`0089`, PR #1790), P1b (`0090`, PR #1792), P2.0 (`0091`, PR #1794: −455.7 KB / −42.6% per `GET /api/events`), P2.1 (`0092`, PR #1796), P2.2 (`0093`/`0096`/`0097`, PRs #1798/#1800/#1806/#1808), P2.3 (`0094`, PR #1802: `3,218` performances with structured `schedule`), & P2.4 (`0095`, PR #1804) live. P3 trimmed to high-signal items; **PR 1 (`0098`: P2 wrap-up + P3.7 + P3.6)** in progress (`2026-12-25`). Prerequisite Pass 1 (`0088` + Part A + Part B) is complete and live on Supabase `mybwchgqhrpvdczqigma`.
+**Status:** **COMPLETE** (`2026-12-25`). P1a (`0089`, PR #1790), P1b (`0090`, PR #1792), P2.0 (`0091`, PR #1794: −455.7 KB / −42.6% per `GET /api/events`), P2.1 (`0092`, PR #1796: R2 cron still draining, `80/306` on R2, `226` pending), P2.2 (`0093`/`0096`/`0097`, PRs #1798/#1800/#1806/#1808), P2.3 (`0094`, PR #1802: `3,218` performances with structured `schedule`), P2.4 (`0095`, PR #1804), P3 PR 1 (`0098`, PR #1810: `GET /api/events` cut to 1 subrequest / `42.1 ms`), and final drops (`0099`: `genre_umbrellas` & `genres.parent`) complete. Prerequisite Pass 1 (`0088` + Part A + Part B) is complete and live on Supabase `mybwchgqhrpvdczqigma`. *(Follow-up cleanup note: drop `source_documents.body` only after the 30-min R2 cron reaches `0` remaining rows.)*
 
 ---
 
@@ -117,16 +117,14 @@ Total `public` schema size: **45.17 MB across 64 tables**.
 
 At ~45 MB total DB size, P3 is intentionally trimmed to high-signal items:
 
-#### In Scope
-1. **P2 wrap-up (`0098`):** Remove `withFullEventsFallback` (all readers on `logged_events_full`), verify `logged_event_sets(logged_event_id, position)` leading index, fix `overrides` Undo bug (`IGNORED_FIELDS` + prune bogus `{}` rows + auto-sync `overrides` on linked field undo). *Note:* `source_documents.body` stays until the R2 drain completes (`236` rows still have `body IS NOT NULL`).
-2. **P3.7 — Hybrid canonical read layer (`0098`):** Add `SECURITY INVOKER` `get_member_events_bundle(p_user_id uuid default null)` returning slim `logged_events` + grouped `logged_event_sets` + `event_editions` headers (with `event_series` + `brands`) + `canonical_venues.default_format` + tour siblings + lineup facts + active jobs (no `candidate` JSONB). Grants `SELECT` + `members_read` RLS policy on `public.brands` to `authenticated`. Cuts `GET /api/events` from 6–7 subrequests to 1–2 while keeping display title, override precedence, and `Day N` clustering in shared TypeScript (`inherit.ts` / `series.ts`).
-3. **P3.6 — Genre hierarchy cleanup (`0098` additive; drop in follow-up):** Fold `genre_umbrellas` (1 row) into `genre_relations (type = 'umbrella')`, update `genre_vocabulary_images` / `genre_vocabulary_write`, and add cycle-safe `deriveMacroParent()` walking `primaryParent` to `level = 'macro'`. Dropping `genre_umbrellas` and `genres.parent` waits for a follow-up migration after the new Worker is live.
-4. **P3.2 — Dedicated `user_people` + `logged_event_people` (PR 2, pending audit approval):** Scope strictly to extracting `person` rows from `user_entities` and the 3 companion columns (`companions`, `companion_ids`, `person_ids`) on `logged_events`. Non-`person` kinds (`artist`, `venue`, `place`, `series`, `label`) remain live in `user_entities*`.
+#### Completed
+1. **P2 wrap-up (`0098`):** Removed `withFullEventsFallback` (all readers on `logged_events_full`), confirmed `logged_event_sets_event_pos_idx` leading index, fixed `overrides` Undo bug (`IGNORED_FIELDS` + prune bogus `{}` rows + auto-sync `overrides` on linked field undo). *Note:* `source_documents.body` waits for the automatic 30-min R2 cron (`80/306` drained, `226` remaining as of `2026-12-25`, ~11–12h to finish at 10 docs/tick).
+2. **P3.7 — Hybrid canonical read layer (`0098`):** Added `SECURITY INVOKER` `get_member_events_bundle(p_user_id uuid default null)` returning slim `logged_events` + grouped `logged_event_sets` + `event_editions` headers (with `event_series` + `brands`) + `canonical_venues.default_format` + tour siblings + lineup facts + active jobs (no `candidate` JSONB). Granted `SELECT`-only + `members_read` RLS policy on `public.brands` to `authenticated`. Cut `GET /api/events` from 6–7 subrequests to **1** (`42.1 ms` / `320.8 KB`) while keeping display title, override precedence, and `Day N` clustering in shared TypeScript (`inherit.ts` / `series.ts`).
+3. **P3.6 — Genre hierarchy cleanup (`0098` + `0099`):** Folded `genre_umbrellas` into `genre_relations (type = 'umbrella')`, updated `genre_vocabulary_images` / `genre_vocabulary_write`, wired cycle-safe `deriveMacroParent()` into `genreResolver.groupOf()`, removed legacy fallback/writes in `supabaseStore.ts`, and dropped `public.genre_umbrellas` and `public.genres.parent` in `0099`.
 
-#### Deferred (Only If a Product Feature Triggers It)
+#### Deferred / Won't Do (Low ROI at ~45 MB)
+- **P3.2 — Dedicated `user_people` + `logged_event_people`:** Skipped / deferred after live audit showed `user_entities*` still backs **`767` active non-`person` rows across `6` users** (`artist=398`, `venue=230`, `place=85`, `series=35`, `label=19`; `user_entity_aliases=79`, `user_entity_links=268`, `user_entity_history=525`) vs. only **`19` `person` rows for `1` user**. Because `user_entities*` cannot be retired, adding 3 tables and splitting Manage/Vault/Undo paths adds more complexity than it removes.
 - **P3.1 — Split `event_research_state` (1:1):** Defer until background research tuple churn becomes measurable.
 - **P3.3 — Array-FK join tables:** Defer `brand_organizations`, `brand_artists`, dropping `event_series.artist_keys[]` and `brands.organization_id`.
-
-#### Won't Do (Low ROI at ~45 MB)
 - **P3.4 — Immutable `uuid` surrogate PKs** on `canonical_artists`, `event_series`, `canonical_venues`, `genres`.
 - **P3.5 — Consolidate 10 audit tables → 2.**

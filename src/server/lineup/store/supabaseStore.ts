@@ -3195,16 +3195,11 @@ export class SupabaseLineupStore implements LineupStore {
     ]);
     const byKey = new Map<string, VocabGenre>();
     for (const g of [...genres].sort((a, b) => cmp(a.key, b.key))) {
-      byKey.set(g.key, { key: g.key, name: g.name, ...(g.parent ? { parent: g.parent } : {}), ...vocabTaxonomyFromRow(g), aliases: [], umbrellas: [] });
+      byKey.set(g.key, { key: g.key, name: g.name, ...vocabTaxonomyFromRow(g), aliases: [], umbrellas: [] });
     }
     for (const a of [...aliases].sort((x, y) => cmp(x.alias_key, y.alias_key))) byKey.get(a.genre_key)?.aliases.push({ key: a.alias_key, alias: a.alias });
-    const umbrellaRels = relations.filter((r) => r.type === 'umbrella');
-    if (umbrellaRels.length > 0) {
-      for (const u of [...umbrellaRels].sort((x, y) => cmp(x.target_key, y.target_key))) byKey.get(u.source_key)?.umbrellas.push(u.target_key);
-    } else {
-      // Deploy-window fallback before migration 0098 backfills genre_umbrellas into genre_relations.
-      const legacyUmbrellas = await this.vocabRows('genre_umbrellas');
-      for (const u of [...legacyUmbrellas].sort((x, y) => cmp(x.umbrella_key, y.umbrella_key))) byKey.get(u.genre_key)?.umbrellas.push(u.umbrella_key);
+    for (const u of [...relations].filter((x) => x.type === 'umbrella').sort((x, y) => cmp(x.target_key, y.target_key))) {
+      byKey.get(u.source_key)?.umbrellas.push(u.target_key);
     }
     // Outgoing non-umbrella links only, attached to their source genre. A genre with none has no relations key.
     const linked = new Map<string, GenreRelation[]>();
@@ -4847,7 +4842,6 @@ function vocabRelationFromImage(r: any): GenreRelation {
 function vocabImageForWrite(img: VocabGenre) {
   return {
     name: img.name,
-    parent: img.parent ?? null,
     aliases: img.aliases.map((a) => ({ alias_key: a.key, alias: a.alias })),
     umbrellas: img.umbrellas,
     ...(img.level !== undefined
