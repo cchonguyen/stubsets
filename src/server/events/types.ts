@@ -179,6 +179,9 @@ export interface LoggedEvent extends EventFacts, LoggedEventInheritance {
   // Read-only subtitle & derived tour stop ("Los Angeles Day 2", "Los Angeles Afterparty"), filled in by resolveEvent; never persisted.
   editionSubtitle?: string;
   tourStop?: string;
+  // Read-only summary booleans from logged_events_slim (0091) on list reads where sources/details are trimmed; never persisted.
+  fromEmail?: boolean;
+  dateConfirmed?: boolean;
   // The linked edition's shared Format (0081) or inherited venue default Format/Setting (0086), filled in by resolveEvent; never stored on the event.
   editionFormat?: string;
   editionFormatReason?: import('../lineup/types').FormatReason;

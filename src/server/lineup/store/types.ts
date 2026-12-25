@@ -518,6 +518,8 @@ export interface LineupStore {
   putEvents(events: LoggedEvent[]): Promise<void>;
   getEvent(id: string): Promise<LoggedEvent | null>;
   listEvents(): Promise<LoggedEvent[]>;
+  // Slim list projection (logged_events_slim, 0091) for GET /api/events: omits sources/captured/input and trims resolved details.
+  listEventSummaries?(): Promise<LoggedEvent[]>;
   // Distinct or all artist names you have seen across non-deleted events, for spelling resolution.
   listSeenArtistNames(): Promise<string[]>;
   // Delete moves a show to Recently deleted; restore brings it back; the nightly job purges old trash.

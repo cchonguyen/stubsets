@@ -141,7 +141,7 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
 
   router.get('/events', async (_req, res) => {
     try {
-      const raw = await deps.store.listEvents();
+      const raw = deps.store.listEventSummaries ? await deps.store.listEventSummaries() : await deps.store.listEvents();
       // A linked event shows its edition's value unless you overrode that field (inherit.ts).
       const linkedIds = [...new Set(raw.map((e) => e.editionId).filter((id): id is string => Boolean(id)))];
       const jobIds = raw.map((e) => e.lineupJobId).filter((id): id is string => Boolean(id));

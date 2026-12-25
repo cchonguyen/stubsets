@@ -962,6 +962,7 @@ test('guardrail: SupabaseLineupStore does not add unregistered list* methods', a
     'listEditionArtistRefs',
     'listCanonicalEditionsPage',
     'listEvents',
+    'listEventSummaries',
     'listAllActiveEventsByUser',
     'listPendingResearchEvents',
     'listSeenArtistNames',
