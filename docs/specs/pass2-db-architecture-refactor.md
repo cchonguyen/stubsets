@@ -1,6 +1,6 @@
 # Pass 2: Database Architecture Refactor Spec (P1–P3)
 
-**Status:** P1a (`0089`, PR #1790), P1b (`0090`, PR #1792), P2.0 (`0091`, PR #1794: −455.7 KB / −42.6% per `GET /api/events`), P2.1 (`0092`, PR #1796), & P2.2 Step A (`0093`, PRs #1798/#1800) live; P2.3 (`0094`) in progress (`2026-12-25`). Prerequisite Pass 1 (`0088` + Part A + Part B) is complete and live on Supabase `mybwchgqhrpvdczqigma`.
+**Status:** P1a (`0089`, PR #1790), P1b (`0090`, PR #1792), P2.0 (`0091`, PR #1794: −455.7 KB / −42.6% per `GET /api/events`), P2.1 (`0092`, PR #1796), P2.2 Step A (`0093`, PRs #1798/#1800), & P2.3 (`0094`, PR #1802: `3,218` performances with structured `schedule`) live; P2.4 (`0095`) in progress (`2026-12-25`). Prerequisite Pass 1 (`0088` + Part A + Part B) is complete and live on Supabase `mybwchgqhrpvdczqigma`.
 
 ---
 
