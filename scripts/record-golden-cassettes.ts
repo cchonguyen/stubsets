@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
-import type { GoldenBucket, GoldenEvalCase } from '../tests/eval/goldenSchema.ts';
+import { ALL_BUCKETS, type GoldenBucket, type GoldenEvalCase } from '../tests/eval/goldenSchema.ts';
 
 dotenv.config();
 
@@ -78,15 +78,33 @@ async function writeLedger(ledger: BraveBudgetLedger, ledgerPath = BUDGET_LEDGER
 }
 
 function selectCases(all: GoldenEvalCase[], args: RecorderArgs): GoldenEvalCase[] {
-  let selected = all;
-  if (args.cases?.length) {
-    const want = new Set(args.cases);
-    selected = selected.filter((c) => want.has(c.id));
+  if (args.cases?.length || args.bucket) {
+    let selected = all;
+    if (args.cases?.length) {
+      const want = new Set(args.cases);
+      selected = selected.filter((c) => want.has(c.id));
+    }
+    if (args.bucket) {
+      selected = selected.filter((c) => c.bucket === args.bucket);
+    }
+    return selected.slice(0, args.maxBrave);
   }
-  if (args.bucket) {
-    selected = selected.filter((c) => c.bucket === args.bucket);
+  // Round-robin stratify across all buckets when no explicit filter is passed.
+  const queues = ALL_BUCKETS.map((b) => all.filter((c) => c.bucket === b));
+  const out: GoldenEvalCase[] = [];
+  let idx = 0;
+  while (out.length < args.maxBrave) {
+    let added = false;
+    for (const q of queues) {
+      if (idx < q.length && out.length < args.maxBrave) {
+        out.push(q[idx]);
+        added = true;
+      }
+    }
+    if (!added) break;
+    idx += 1;
   }
-  return selected.slice(0, args.maxBrave);
+  return out;
 }
 
 async function main() {
@@ -109,6 +127,7 @@ async function main() {
           dryRun: true,
           month,
           selectedCases: selected.length,
+          selectedByBucket: Object.fromEntries(ALL_BUCKETS.map((b) => [b, selected.filter((c) => c.bucket === b).length])),
           maxBravePerRun: args.maxBrave,
           plannedBraveCalls: plannedBrave,
           monthlyUsed: budget.used,

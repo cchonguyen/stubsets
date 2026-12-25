@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decomposeBlurb } from '../../src/server/events/blurb.ts';
-import { researchEvent, type DetailFinder } from '../../src/server/events/details.ts';
+import { braveFinder, researchEvent, type DetailFinder } from '../../src/server/events/details.ts';
 import { checkedCandidate } from '../../src/server/events/detailsGemini.ts';
 import { newEvent } from '../../src/server/events/service.ts';
 import { normalizeName } from '../../src/server/lineup/text.ts';
@@ -118,93 +118,126 @@ test('invariant: automated Brave eval budget guard enforces 250/month hard cap',
 test('golden dataset offline replay: zero false auto-applies and baseline scorecard', async () => {
   const { cases, snapshot } = await loadFixtures();
   const results: EvalCaseResult[] = [];
+  const prevBraveKey = process.env.BRAVE_SEARCH_API_KEY;
+  process.env.BRAVE_SEARCH_API_KEY = 'offline-cassette';
+  try {
+    for (const c of cases) {
+      const masked = maskCatalogForCase(snapshot, c);
+      const store = createInMemoryBlurbStore(masked);
+      const blurb = await decomposeBlurb(
+        {
+          name: c.rawBlurb,
+          year: c.inputHints?.year,
+          city: c.inputHints?.city,
+          eventId: c.looExclude?.eventId,
+        },
+        store,
+      );
 
-  for (const c of cases) {
-    const masked = maskCatalogForCase(snapshot, c);
-    const store = createInMemoryBlurbStore(masked);
-    const blurb = await decomposeBlurb(
-      {
-        name: c.rawBlurb,
-        year: c.inputHints?.year,
-        city: c.inputHints?.city,
-        eventId: c.looExclude?.eventId,
-      },
-      store,
-    );
+      const cassetteFinders: DetailFinder[] = [];
+      const structured = c.mockUpstream?.structured ?? [];
+      if (structured.length > 0) {
+        cassetteFinders.push({
+          id: 'setlistfm',
+          enabled: () => true,
+          withoutYear: true,
+          async find() {
+            return structured.map((s, idx) => ({
+              id: `${c.id}-s-${idx}`,
+              name: s.name,
+              startDate: s.startDate,
+              endDate: s.endDate,
+              venue: s.venue,
+              city: s.city,
+              region: s.region,
+              country: s.country,
+              ...(s.chooseOnly ? { chooseOnly: true } : {}),
+              sources: [{ sourceType: s.sourceType, sourceUrl: s.sourceUrl, fields: ['startDate', 'venue', 'city'] }],
+            }));
+          },
+        });
+      }
 
-    const cassetteFinders: DetailFinder[] = [];
-    const structured = c.mockUpstream?.structured ?? [];
-    if (structured.length > 0) {
-      cassetteFinders.push({
-        id: 'setlistfm',
-        enabled: () => true,
-        withoutYear: true,
-        async find() {
-          return structured.map((s, idx) => ({
-            id: `${c.id}-s-${idx}`,
-            name: s.name,
-            startDate: s.startDate,
-            endDate: s.endDate,
-            venue: s.venue,
-            city: s.city,
-            region: s.region,
-            country: s.country,
-            ...(s.chooseOnly ? { chooseOnly: true } : {}),
-            sources: [{ sourceType: s.sourceType, sourceUrl: s.sourceUrl, fields: ['startDate', 'venue', 'city'] }],
-          }));
+      const braveResults = c.mockUpstream?.brave ?? [];
+      const caseFetcher: Fetcher =
+        braveResults.length > 0
+          ? {
+              async get(url: string) {
+                if (url.startsWith('https://api.search.brave.com/')) {
+                  return {
+                    status: 200,
+                    url,
+                    headers: {},
+                    body: JSON.stringify({ web: { results: braveResults } }),
+                  };
+                }
+                // Never fetch external HTML during offline replay; return 404 so JSON-LD place enrichment skips cleanly.
+                return { status: 404, url, headers: {}, body: '' };
+              },
+            }
+          : blockedFetcher;
+      if (braveResults.length > 0) {
+        cassetteFinders.push(braveFinder);
+      }
+
+      const geminiPages = c.mockUpstream?.geminiPages;
+      const reader =
+        geminiPages && Object.keys(geminiPages).length > 0
+          ? {
+              async read(q: { name: string; year?: number }) {
+                const out = [];
+                for (const [url, p] of Object.entries(geminiPages)) {
+                  const text = p.text ?? [p.dateQuote, p.placeQuote].filter(Boolean).join(' ');
+                  const cand = checkedCandidate(q, url, text, p);
+                  if (cand) out.push(cand);
+                }
+                return out;
+              },
+            }
+          : undefined;
+
+      const eventInput = [c.rawBlurb, c.inputHints?.year].filter(Boolean).join(' ');
+      const ev = {
+        ...newEvent(eventInput, NOW),
+        ...(c.inputHints?.city ? { city: c.inputHints.city } : {}),
+      };
+      const resolved = await researchEvent(ev, cassetteFinders, caseFetcher, NOW, reader as any, undefined, { store });
+
+      const autoApplied = resolved.details.status === 'matched';
+      const falseAutoApply = !c.expected.allowAutoApply && autoApplied;
+
+      const sameText = (a?: string | null, b?: string | null) =>
+        Boolean(a && b && normalizeName(a) === normalizeName(b));
+
+      results.push({
+        id: c.id,
+        bucket: c.bucket,
+        mode: c.mode,
+        autoApplied,
+        allowAutoApply: c.expected.allowAutoApply,
+        falseAutoApply,
+        metrics: {
+          artistParsed: c.expected.artistName ? sameText(blurb.artistName, c.expected.artistName) : null,
+          anchorInferred: c.bucket === 'afterparty_sibling' ? blurb.anchorSource !== 'none' : null,
+          date: c.expected.startDate ? resolved.startDate === c.expected.startDate : null,
+          venue: c.expected.venue ? sameText(resolved.venue, c.expected.venue) : null,
+          region: c.expected.region ? sameText(resolved.region, c.expected.region) : null,
+          format: c.expected.format ? false : null,
+          series: c.expected.seriesName ? false : null,
         },
       });
     }
-
-    const geminiPages = c.mockUpstream?.geminiPages;
-    const reader =
-      geminiPages && Object.keys(geminiPages).length > 0
-        ? {
-            async read(q: { name: string; year?: number }) {
-              const out = [];
-              for (const [url, p] of Object.entries(geminiPages)) {
-                const text = p.text ?? [p.dateQuote, p.placeQuote].filter(Boolean).join(' ');
-                const cand = checkedCandidate(q, url, text, p);
-                if (cand) out.push(cand);
-              }
-              return out;
-            },
-          }
-        : undefined;
-
-    const eventInput = [c.rawBlurb, c.inputHints?.year].filter(Boolean).join(' ');
-    const ev = {
-      ...newEvent(eventInput, NOW),
-      ...(c.inputHints?.city ? { city: c.inputHints.city } : {}),
-    };
-    const resolved = await researchEvent(ev, cassetteFinders, blockedFetcher, NOW, reader as any, undefined, { store });
-
-    const autoApplied = resolved.details.status === 'matched';
-    const falseAutoApply = !c.expected.allowAutoApply && autoApplied;
-
-    const sameText = (a?: string | null, b?: string | null) =>
-      Boolean(a && b && normalizeName(a) === normalizeName(b));
-
-    results.push({
-      id: c.id,
-      bucket: c.bucket,
-      mode: c.mode,
-      autoApplied,
-      allowAutoApply: c.expected.allowAutoApply,
-      falseAutoApply,
-      metrics: {
-        artistParsed: c.expected.artistName ? sameText(blurb.artistName, c.expected.artistName) : null,
-        anchorInferred: c.bucket === 'afterparty_sibling' ? blurb.anchorSource !== 'none' : null,
-        date: c.expected.startDate ? resolved.startDate === c.expected.startDate : null,
-        venue: c.expected.venue ? sameText(resolved.venue, c.expected.venue) : null,
-        region: c.expected.region ? sameText(resolved.region, c.expected.region) : null,
-        format: c.expected.format ? false : null,
-        series: c.expected.seriesName ? false : null,
-      },
-    });
+  } finally {
+    if (prevBraveKey === undefined) delete process.env.BRAVE_SEARCH_API_KEY;
+    else process.env.BRAVE_SEARCH_API_KEY = prevBraveKey;
   }
 
   const scorecard = scoreEvalResults(results);
   console.log(`\nGolden Eval Baseline Scorecard (${snapshot.source}):\n${formatScorecardTable(scorecard)}\n`);
-  assert.equal(scorecard.overall.falseAutoApplyCount, 0, 'falseAutoApplyCount must be 0 across all golden cases');
+  const offenders = results.filter((r) => r.falseAutoApply);
+  assert.equal(
+    scorecard.overall.falseAutoApplyCount,
+    0,
+    `falseAutoApplyCount must be 0 across all golden cases; offenders: ${offenders.map((o) => o.id).join(', ')}`,
+  );
 });
