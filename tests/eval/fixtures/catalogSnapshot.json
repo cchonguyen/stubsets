@@ -1,5 +1,5 @@
 {
-  "exportedAt": "2026-12-25T15:25:56.786Z",
+  "exportedAt": "2026-12-25T15:53:50.294Z",
   "source": "supabase",
   "canonical_artists": [
     {
@@ -1003,6 +1003,10 @@
       "name": "Twisted Teens"
     },
     {
+      "key": "above and beyond",
+      "name": "Above & Beyond"
+    },
+    {
       "key": "vegas",
       "name": "VEGAS"
     },
@@ -1093,6 +1097,10 @@
       "artistKey": "dj snake"
     },
     {
+      "aliasNormalized": "above and beyond",
+      "artistKey": "above and beyond"
+    },
+    {
       "aliasNormalized": "ace ventura",
       "artistKey": "ace ventura"
     },
@@ -1141,6 +1149,10 @@
       "artistKey": "sabai"
     },
     {
+      "aliasNormalized": "above and beyond sunrise set",
+      "artistKey": "above and beyond"
+    },
+    {
       "aliasNormalized": "argy",
       "artistKey": "argy"
     },
@@ -1153,12 +1165,20 @@
       "artistKey": "flowerovlove"
     },
     {
+      "aliasNormalized": "seven lions",
+      "artistKey": "seven lions"
+    },
+    {
       "aliasNormalized": "zulan",
       "artistKey": "zulan"
     },
     {
       "aliasNormalized": "vtss",
       "artistKey": "vtss"
+    },
+    {
+      "aliasNormalized": "seven lion",
+      "artistKey": "seven lions"
     },
     {
       "aliasNormalized": "madeon",
@@ -1187,6 +1207,10 @@
     {
       "aliasNormalized": "uicideboy",
       "artistKey": "uicideboy"
+    },
+    {
+      "aliasNormalized": "odesza",
+      "artistKey": "odesza"
     },
     {
       "aliasNormalized": "victor ruiz",
@@ -1245,6 +1269,10 @@
       "artistKey": "underscores"
     },
     {
+      "aliasNormalized": "above and beyond anjunabeats classics",
+      "artistKey": "above and beyond"
+    },
+    {
       "aliasNormalized": "john o callaghan pres key4050",
       "artistKey": "john o callaghan"
     },
@@ -1275,6 +1303,10 @@
     {
       "aliasNormalized": "fcukers dj set",
       "artistKey": "fcukers"
+    },
+    {
+      "aliasNormalized": "forester dj set",
+      "artistKey": "forester"
     },
     {
       "aliasNormalized": "gareth emery presents decades",
@@ -1323,6 +1355,22 @@
     {
       "aliasNormalized": "nimino",
       "artistKey": "nimino"
+    },
+    {
+      "aliasNormalized": "san holo dj set",
+      "artistKey": "san holo"
+    },
+    {
+      "aliasNormalized": "san holo wholesome riddim set",
+      "artistKey": "san holo"
+    },
+    {
+      "aliasNormalized": "san holo",
+      "artistKey": "san holo"
+    },
+    {
+      "aliasNormalized": "sg lewis live",
+      "artistKey": "sg lewis"
     },
     {
       "aliasNormalized": "porter robinson dj set",

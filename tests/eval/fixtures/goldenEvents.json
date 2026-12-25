@@ -13,15 +13,44 @@
       "editionId": "ed-001"
     },
     "expected": {
-      "artistName": null,
+      "artistName": "Oliver Smith",
       "startDate": "2025-05-23",
       "endDate": null,
       "venue": "Substation",
       "city": "Seattle",
       "region": "WA",
-      "format": null,
+      "format": "afterparty",
       "seriesName": "Oliver Smith: Footprints Album Tour",
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://shotgun.live/en/events/oliver-smith-footprints-afterparty-seattle",
+          "title": "Oliver Smith 'footprints' Afterparty, Seattle · Shotgun Tickets",
+          "description": "Tickets for <strong>Oliver Smith &#x27;footprints&#x27; Afterparty in Seattle, United States – May 23, 2025</strong>"
+        },
+        {
+          "url": "https://shotgun.live/en/events/oliver-smith-footsteps-album-tour-seattle",
+          "title": "Oliver Smith 'footprints' Album Tour, Seattle · Shotgun Tickets",
+          "description": "Tickets for <strong>Oliver Smith &#x27;footprints&#x27; Album Tour in Seattle, United States – May 23, 2025</strong>"
+        },
+        {
+          "url": "https://onthehiyu.com/event/vivid-presents-oliver-smith-footsteps-album-tour/",
+          "title": "ViViD Presents | Oliver Smith 'footsteps' Album Tour - On the Hiyu",
+          "description": "On The HIYU Boarding at Lake Union Park 860 Terry Ave N <strong>Seattle</strong>, WA 98109"
+        },
+        {
+          "url": "https://edmtrain.com/tours/oliver-smith-1736/seattle-389762",
+          "title": "Oliver Smith – Seattle – May 23 | Edmtrain",
+          "description": "Get tickets for <strong>Oliver Smith in Seattle, WA at Lake Union Park on May 23, 2025</strong>."
+        },
+        {
+          "url": "https://event.marriott.com/seaox-moxy-seattle-downtown/events/king-county/oliver-smith-in-seattle-9763995",
+          "title": "Oliver Smith in Seattle",
+          "description": "<strong>May 23, 2025</strong> to May 23, 2025 map-Moxy <strong>Seattle Downtown Museum of History &amp; Industry (MOHAI), 860 Terry Avenue North,, King County, Washington, United States, 98109</strong>"
+        }
+      ]
     }
   },
   {
@@ -38,7 +67,7 @@
       "editionId": "ed-002"
     },
     "expected": {
-      "artistName": null,
+      "artistName": "Seven Lions",
       "startDate": "2023-04-01",
       "endDate": null,
       "venue": "Tacoma Dome",
@@ -47,6 +76,35 @@
       "format": null,
       "seriesName": "Seven Lions: Beyond the Veil – The Journey III Tour",
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://www.tacomadome.org/events/detail/seven-lions-2023",
+          "title": "Seven Lions | Tacoma Dome",
+          "description": "DJ, record producer, and <strong>instrumentalist Seven Lions announces Beyond the Veil - The Journey III Tour</strong> in support of his first studio album, Beyond the…"
+        },
+        {
+          "url": "https://www.tacomatheater.com/shows/tacoma-dome/seven-lions",
+          "title": "Seven Lions · Tacoma Dome Tacoma, WA · Finished Apr 1, 2023 · Tickets, information, reviews",
+          "description": "The electronica producer hits the road on his brand new tour! <strong>Seven Lions at the Tacoma Dome Tacoma, WA</strong>. <strong>Finished Apr 1, 2023</strong>."
+        },
+        {
+          "url": "https://theticket.seattletimes.com/top-picks/seven-lions-tacoma-dome/",
+          "title": "Seven Lions @ Tacoma Dome - The Ticket",
+          "description": "<strong>Saturday, April 1st</strong> • 8 pm · The king of melodic dubstep is back and ready to take the stage as he kicks off his Beyond the Veil tour at…"
+        },
+        {
+          "url": "https://www.shazam.com/en-us/event/c5a269af-c272-41ae-a99f-a95e5d1c745c",
+          "title": "Seven Lions concert - Tacoma, Tacoma Dome, Apr 01, 2023, 8:00 PM 🎤",
+          "description": "<strong>Seven Lions is playing in Tacoma on Apr 01, 2023, 8:00 PM at Tacoma Dome</strong>. Buy tickets, find concert information, and get ready for Seven Lions&#x27;s show!"
+        },
+        {
+          "url": "https://everout.com/seattle/events/seven-lions/e134952/",
+          "title": "Seven Lions at Tacoma Dome in Tacoma, WA - Saturday, April 1, 2023 - EverOut Seattle",
+          "description": "Big-time dubstep DJ <strong>Seven Lions</strong> will embark on an epic 38-date tour in support of his latest output, Beyond the Veil."
+        }
+      ]
     }
   },
   {
@@ -63,15 +121,44 @@
       "editionId": "ed-003"
     },
     "expected": {
-      "artistName": null,
+      "artistName": "Above & Beyond",
       "startDate": "2022-07-22",
       "endDate": "2022-07-24",
       "venue": "The Gorge",
       "city": "George",
       "region": "WA",
-      "format": null,
+      "format": "festival",
       "seriesName": "Above & Beyond Group Therapy Weekender",
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://www.emeraldcityedm.com/events/abgtw-2022/",
+          "title": "Above & Beyond: Group Therapy Weekender - EmeraldCityEDM",
+          "description": "Location: The Gorge · <strong>754 Silica Rd NW, George, WA 98848</strong> · Set Times: Above &amp; Beyond present the 3rd annual Group Therapy Weekender at…"
+        },
+        {
+          "url": "https://www.emeraldcityedm.com/agbt-weekender-2022/",
+          "title": "Above & Beyond: Group Therapy Weekender 2022 - EmeraldCityEDM",
+          "description": "<strong>Above &amp; Beyond return to The Gorge Amphitheatre for their second Group Therapy Weekender</strong>, a two-day camping celebration of their global…"
+        },
+        {
+          "url": "https://www.dancemusicnw.com/above-beyond-group-therapy-weekender-lineup-schedule-gorge/",
+          "title": "Above & Beyond announces lineup for Group Therapy Weekender 2022 at The Gorge",
+          "description": "The renowned trance trio returns to Washington with their <strong>2022 installment of Above &amp; Beyond Group Therapy Weekender at the legendary PNW</strong>…"
+        },
+        {
+          "url": "https://www.jambase.com/festival/group-therapy-weekender-2022",
+          "title": "Group Therapy Weekender 2022 Lineup - Jul 22 - 24, 2022",
+          "description": "Website: www.aboveandbeyond.nu/gtw · Links: Facebook · Venue: <strong>The Gorge 754 Silica Road NW George, WA 98824 United States</strong> Map &amp; Directions"
+        },
+        {
+          "url": "https://www.georgeamphitheatre.com/events/above-beyond-group-therapy-weekender-2-day-pass/",
+          "title": "Above & Beyond: Group Therapy Weekender – 2 Day Pass Tickets | 23 July 2022 | Gorge Amphitheatre",
+          "description": "Above &amp; Beyond: Group Therapy <strong>Weekender</strong> - 2 Day Pass at Gorge Amphitheatre · The Anjunafamily returns to The Gorge this summer, this is Group Therapy…"
+        }
+      ]
     }
   },
   {
@@ -96,6 +183,35 @@
       "format": null,
       "seriesName": "Ninajirachi: I Love My Computer and It Loves Me",
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://www.songkick.com/artists/9440104-ninajirachi/calendar",
+          "title": "Ninajirachi Full Tour Schedule 2026 & 2027, Tour Dates & Concerts – Songkick",
+          "description": "Ninajirachi Concert Tickets - 2026 Tour Dates <strong>Tue 12 Jan 2027 Newport, KY, US MegaCorp Pavilion</strong> 22 RSVPs"
+        },
+        {
+          "url": "https://www.ticketmaster.com/ninajirachi-tickets/artist/3032539",
+          "title": "Ninajirachi Tickets, 2026-2027 Concert Tour Dates | Ticketmaster",
+          "description": "November 22, <strong>2026</strong> Nov 22 Sunday 02:00 PM Sun 2:00 PM México, CDMX, Mexico Autodromo Hnos."
+        },
+        {
+          "url": "https://www.musicfestivalwizard.com/artist/ninajirachi/",
+          "title": "Ninajirachi Tour Dates 2026-2027 | Music Festival Wizard",
+          "description": "<strong>Columbia, MD September 25- 27, 2026</strong> Snow Machine 2026 · Lollapalooza Chicago 2026: <strong>Chicago, IL July 30- August 2, 2026</strong> · Primavera Sound Porto 2026 · Porto, Portugal June 11- 13, 2026"
+        },
+        {
+          "url": "https://www.livenation.com/artist/K8vZ917hOe7/ninajirachi-events",
+          "title": "Ninajirachi - 2026 Tour Dates & Concert Schedule - Live Nation",
+          "description": "Note: <strong>First time in Mexico</strong>. Ninajirachi · Jan 9, 2027 · Buy Tickets · Ninajirachi&#x27;s I Love My Computer and It Loves Me Tour · Jan 15, 2027 · Buy Tickets · Ninajirachi&#x27;s I Love My…"
+        },
+        {
+          "url": "https://ninajirachitour.com/",
+          "title": "Ninajirachi 2026–2027 Concert Tour Website — Tickets, Dates & Events",
+          "description": "<strong>Ninajirachi concert calendar 2026–2027: 18 dates in 14 cities</strong>. Tickets, set times, venues and events."
+        }
+      ]
     }
   },
   {
@@ -112,7 +228,7 @@
       "editionId": "ed-005"
     },
     "expected": {
-      "artistName": null,
+      "artistName": "San Holo",
       "startDate": "2021-11-26",
       "endDate": null,
       "venue": "Showbox SoDo",
@@ -121,6 +237,35 @@
       "format": null,
       "seriesName": "San Holo: bb u ok? North American Tour",
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://seatgeek.com/san-holo-18-tickets/seattle-washington-showbox-sodo-2021-11-26-9-30-pm/concert/5413562",
+          "title": "San Holo - Seattle, November 11/26/2021 at Showbox SoDo Tickets | SeatGeek",
+          "description": "<strong>San Holo (18+) at Showbox SoDo on November 26, 2021</strong> · A San Holo live event"
+        },
+        {
+          "url": "https://do206.com/events/2021/11/27/san-holo-tickets",
+          "title": "San Holo in Seattle at Showbox SoDo",
+          "description": "<strong>San Holo played Showbox SoDo in Seattle on Nov 27, 2021</strong>. Photos, lineup and upcoming Seattle shows on Do206."
+        },
+        {
+          "url": "https://do206.com/events/2021/11/26/san-holo-tickets",
+          "title": "San Holo in Seattle at Showbox SoDo",
+          "description": "Check out <strong>San Holo at Showbox SoDo in Seattle on November 26, 2021</strong> and get detailed info for the event - tickets, photos, video and reviews."
+        },
+        {
+          "url": "https://app.discotech.me/events/37022860-san-holo-at-the-showbox-sodo",
+          "title": "San Holo at The Showbox SoDo - Saturday, Nov 27 2021 | Discotech",
+          "description": "Buy tickets, bottle service &amp; guest list for <strong>San Holo at The Showbox SoDo in Seattle</strong>"
+        },
+        {
+          "url": "https://www.ticketcity.com/seattle-tickets/showbox-sodo-tickets/san-holo-(18-event)-nov-27-2021-3626822.html",
+          "title": "San Holo Seattle Tickets | Sat Nov 27, 2021 | Showbox SODO",
+          "description": "Buy <strong>San Holo tickets on November 27, 2021 at Showbox SODO</strong>. TicketCity offers our guarantee, competitive prices and a huge selection of tickets."
+        }
+      ]
     }
   },
   {
@@ -143,7 +288,7 @@
       "venue": "West Hollywood Park",
       "city": "West Hollywood",
       "region": "CA",
-      "format": null,
+      "format": "Festival",
       "seriesName": "OUTLOUD Music Festival West Hollywood",
       "allowAutoApply": true
     }
@@ -162,7 +307,7 @@
       "editionId": "ed-007"
     },
     "expected": {
-      "artistName": null,
+      "artistName": "Fred Again..",
       "startDate": "2024-09-19",
       "endDate": null,
       "venue": "Climate Pledge Arena",
@@ -187,7 +332,7 @@
       "editionId": "ed-008"
     },
     "expected": {
-      "artistName": null,
+      "artistName": "ODESZA",
       "startDate": "2022-07-29",
       "endDate": null,
       "venue": "Climate Pledge Arena",
@@ -221,6 +366,35 @@
       "format": null,
       "seriesName": null,
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://www.eventbrite.com/e/4th-of-july-afterhours-tickets-1428657776869",
+          "title": "4TH OF JULY AFTERHOURS Tickets, Sat, Jul 5, 2025 at 1:00 AM | Eventbrite",
+          "description": "Eventbrite - LAY Events presents <strong>4TH OF JULY AFTERHOURS - Saturday, July 5, 2025 at 1240 Main St, Los Angeles, CA</strong>."
+        },
+        {
+          "url": "https://ra.co/events/2217085",
+          "title": "The Kick Back Afterhours at Myers Warehouse, Los Angeles (2025) ⟋ RA",
+          "description": "<strong>Fri, 8 Aug 2025</strong>. Line-Up: Cherry Lee, Heart of Gold. Get Your Tickets On RA."
+        },
+        {
+          "url": "https://www.reloadentertainmentinc.com/event-details/hooker-new-years-eve-afterhours-2025",
+          "title": "HOOKER NEW YEARS EVE AFTERHOURS 2025 | RELOAD ENTERTAINMENT",
+          "description": "Jan 01, <strong>2025</strong>, 3:00 AM – 10:00 AM Jungle, 1640 N Cahuenga Blvd, Los <strong>Angeles</strong>, CA 90028, USA"
+        },
+        {
+          "url": "https://www.eventbrite.com/e/after-hours-hollywood-adult-club-1-am-5-am-tickets-1250924592129",
+          "title": "AFTER HOURS HOLLYWOOD ADULT CLUB 1 AM- 5 AM Tickets, Multiple Dates | Eventbrite",
+          "description": "Eventbrite - Nightlife Empire Los Angeles presents AFTER HOURS HOLLYWOOD ADULT CLUB 1 AM- 5 AM - <strong>Friday, February 21, 2025</strong> | Sunday, June 28, 2026 at…"
+        },
+        {
+          "url": "https://masterbeat.com/event-2025-dark-web-afterhours/",
+          "title": "2025: DARK WEB AFTERHOURS - Masterbeat",
+          "description": "Masterbeat Presents Wednesday <strong>January 1, 2025 LOS GLOBOS Wednesday January 1st 2025 4 am - 10 am Los Globos 3040 Sunset Blvd, Los Angeles 90026</strong> Your journey into the next…"
+        }
+      ]
     }
   },
   {
@@ -237,7 +411,7 @@
       "editionId": "ed-010"
     },
     "expected": {
-      "artistName": null,
+      "artistName": "Agents of Time",
       "startDate": "2026-07-03",
       "endDate": null,
       "venue": "Avalon Hollywood",
@@ -246,6 +420,35 @@
       "format": "club_night",
       "seriesName": null,
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://ma.to/event/agents-of-time-henri-bergman-avalon-hollywood-03-jul-2026",
+          "title": "Agents of Time & Henri Bergmann, Los Angeles | Avalon Hollywood at Mato events",
+          "description": "Fri, Jul 3 22:00 Italian melodic techno duo <strong>Agents of Time headline the historic Avalon stage</strong> for Fourth of July weekend."
+        },
+        {
+          "url": "https://ra.co/events/2409770",
+          "title": "Agents Of Time, Henri Bergmann at Avalon Hollywood, Los Angeles ⟋ RA",
+          "description": "<strong>Fri, 3 Jul 2026</strong>. Line-Up: <strong>Agents Of Time, Henri Bergmann</strong>. One of Los Angeles&#x27; largest clubs, Avalon has been open as a venue for decades (even…"
+        },
+        {
+          "url": "https://avalonhollywood.com/event/agents-of-time-henri-bergmann-nightclub-near-me-discover-avalon-hollywood-2026-july-20-best-night-club-near-me-los-angeles/",
+          "title": "Agents of Time | Henri Bergmann | Nightclub Near Me | Discover EDM in LA | Avalon Hollywood",
+          "description": "Official show tickets &amp; tables for <strong>Agents of Time &amp; Henri Bergmann on July 3 at Avalon Hollywood</strong>, for the hottest club events in LA."
+        },
+        {
+          "url": "https://edmtrain.com/tours/agents-of-time-17684/los-angeles-492517",
+          "title": "Agents Of Time, Henri Bergmann – Los Angeles – Jul 3 | Edmtrain",
+          "description": "Get tickets for <strong>Agents Of Time and Henri Bergmann in Los Angeles, CA at Avalon Hollywood on July 3, 2026</strong>."
+        },
+        {
+          "url": "https://www.livenation.com/event/rZ7HnEZ1AfOt0S/agents-of-time-henri-bergmann",
+          "title": "Agents of Time, Henri Bergmann at Avalon Hollywood on Fri, Jul 3, 2026, 10:00 PM - Live Nation",
+          "description": "<strong>Los Angeles, CA</strong> · Get tickets for Agents of Time, Henri Bergmann at Avalon Hollywood on <strong>Friday, July 3, 2026 at 10:00 PM</strong>."
+        }
+      ]
     }
   },
   {
@@ -268,9 +471,38 @@
       "venue": "Hollywood Palladium",
       "city": "Los Angeles",
       "region": "CA",
-      "format": null,
+      "format": "concert",
       "seriesName": null,
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://events.extrachill.com/events/laszewo-7",
+          "title": "Laszewo at Hollywood Palladium, Hollywood, (Jan 30, 2027) – Extra Chill Events",
+          "description": "<strong>January 30, 2027 8:00 pm</strong> <strong>Hollywood Palladium 6215 Sunset Blvd, Hollywood, CA, 90028</strong> Venue Website"
+        },
+        {
+          "url": "https://www.ticketmaster.com/laszewo-tickets/artist/2834048",
+          "title": "Laszewo Tickets, 2026-2027 Concert Tour Dates | Ticketmaster",
+          "description": "…PMOpen additional information for Hollywood, CA, Hollywood Palladium, <strong>Laszewo1/29/27, 8:00 PMHollywood</strong>, CAHollywood PalladiumLaszewo"
+        },
+        {
+          "url": "https://www.axs.com/sg/events/1664163/laszewo-tickets",
+          "title": "Laszewo - Los Angeles - Hollywood Palladium - Sat, 30 Jan 2027, 08:00 pm - AXS SG",
+          "description": "Get tickets for <strong>Laszewo at Hollywood Palladium in Los Angeles on Sat, 30 January 2027 - 8:00 PM</strong> at AXS.com"
+        },
+        {
+          "url": "https://losangeles.ohmyrockness.com/shows/481266-laszewo-hollywood-palladium",
+          "title": "Laszewo @ Hollywood Palladium in Hollywood on 01/30/2027 - Oh My Rockness",
+          "description": "Go see <strong>Laszewo @ Hollywood Palladium in Hollywood on 01/30/2027</strong>. Get venue directions, ticket info and more."
+        },
+        {
+          "url": "https://events.extrachill.com/events/laszewo-8",
+          "title": "Laszewo at Hollywood Palladium, Hollywood, (Jan 29, 2027) – Extra Chill Events",
+          "description": "<strong>January 29, 2027 8:00 pm</strong> <strong>Hollywood Palladium 6215 Sunset Blvd, Hollywood, CA, 90028</strong> Venue Website"
+        }
+      ]
     }
   },
   {
@@ -296,6 +528,35 @@
       "format": "club_night",
       "seriesName": null,
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://www.ticketclub.com/blog/guide-2018-las-vegas-residency/",
+          "title": "Complete Guide to all 2018 Las Vegas Residency Shows",
+          "description": "…ongoing residency Classic Cher. <strong>She kicks off 2018 in Vegas at the Park Theater at the Monte Carlo Resort and Casino</strong>, performing nearly…"
+        },
+        {
+          "url": "https://investor.caesars.com/news-releases/news-release-details/gwen-stefani-announces-headlining-las-vegas-residency-gwen",
+          "title": "Gwen Stefani Announces Headlining Las Vegas Residency \"Gwen Stefani - Just A Girl\" At Planet Hollywood Resort & Casino | Caesars Entertainme",
+          "description": "…Strip with her exclusive headlining residency <strong>show, &quot;Gwen Stefani – Just a Girl,&quot; inside Zappos Theater at Planet Hollywood Resort &amp; Casino beginning Wednesday, June 27, 2018</strong>."
+        },
+        {
+          "url": "https://www.grammy.com/news/mariah-carey-announces-new-2018-las-vegas-residency/",
+          "title": "Mariah Carey Announces New 2018 Las Vegas Residency | Grammy",
+          "description": "Diva extraordinaire Mariah Carey will be <strong>fluttering back to Las Vegas this summer for her fourth residency in the City of Sin, titled The</strong>…"
+        },
+        {
+          "url": "https://hauteliving.com/2018/07/residencies-lv-20918/658552/",
+          "title": "9 Must-See Las Vegas Residencies Of 2018",
+          "description": "Between The <strong>Colosseum at Caesars Palace, Zappos</strong> Theater at <strong>Planet Hollywood</strong> and Park Theater at The Park Las Vegas, the city is brimming…"
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/The_Butterfly_Returns",
+          "title": "The Butterfly Returns - Wikipedia",
+          "description": "The Butterfly Returns was a concert residency by American singer-songwriter Mariah <strong>Carey at Caesars Palace on the Las Vegas Strip</strong> in…"
+        }
+      ]
     }
   },
   {
@@ -312,7 +573,7 @@
       "editionId": "ed-013"
     },
     "expected": {
-      "artistName": null,
+      "artistName": "EMBRZ",
       "startDate": "2026-08-08",
       "endDate": null,
       "venue": "Harbor House Rooftop DTLA",
@@ -321,6 +582,35 @@
       "format": "rooftop",
       "seriesName": null,
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://concerts.consequence.net/venues/harbor-house-rooftop-dtla-tickets",
+          "title": "Harbor House Rooftop DTLA in the city of Los Angeles, CA, US | Consequence Live",
+          "description": "Los <strong>Angeles</strong>, CA, US · <strong>Harbor House Rooftop</strong> DTLA · Oct 09, 2026 · 05:00 PM · Use COS20 for $20 OFF First-time Vivid Seats customers can…"
+        },
+        {
+          "url": "https://ra.co/events/2410366",
+          "title": "EMBRZ at Harbor House Rooftop at Harbor House DTLA, Los Angeles ⟋ RA Tickets",
+          "description": "<strong>Sat, 8 Aug 2026</strong>. Line-Up: EMBRZ (IE). Get Your Tickets On RA. EMBRZ is back.. He&#x27;s headlining the Harbor House Rooftop in Downtown Los Angeles on…"
+        },
+        {
+          "url": "https://concerts50.com/venues/usa/los-angeles-ca/harbor-house-rooftop-dtla",
+          "title": "Harbor House Rooftop DTLA Concert Schedule 2026 - Los Angeles, CA - Events & Tickets",
+          "description": "<strong>Fri, 5:00 PM Oct 9 2026</strong> dublon · Dublon Harbor House Rooftop DTLA - Los Angeles, CA · tickets"
+        },
+        {
+          "url": "https://findmuse.app/concerts/los-angeles/dublon-rooftop-party-harbor-house-dtla-2026-10-10",
+          "title": "Dublon [rooftop party], Los Angeles | Muse",
+          "description": "<strong>Friday, October 9, 2026 Harbor House Rooftop, DTLA</strong> Doors: 5pm // 21+ For more information, email orlove@weareorlove.com."
+        },
+        {
+          "url": "https://www.harborhousela.com/",
+          "title": "Harbor House",
+          "description": "Sitting at the heart of Downtown Los <strong>Angeles, Harbor House</strong> is a vibrant place made up of two spaces - a cozy indoor cafe and an inviting outdoor bar…"
+        }
+      ]
     }
   },
   {
@@ -337,7 +627,7 @@
       "editionId": "ed-014"
     },
     "expected": {
-      "artistName": null,
+      "artistName": "Forester",
       "startDate": "2025-03-14",
       "endDate": null,
       "venue": "Academy LA",
@@ -417,6 +707,35 @@
       "format": "afterparty",
       "seriesName": "Zedd in the Park Los Angeles",
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://www.eventbrite.com/e/el-after-party-del-concierto-los-angeles-tickets-1072800989639",
+          "title": "El After Party del Concierto LOS ANGELES Tickets, Sun, Nov 3, 2024 at 10:00 PM | Eventbrite",
+          "description": "Eventbrite - Official After Party presents El After Party del Concierto LOS ANGELES - <strong>Sunday, November 3, 2024 | Monday, November 4, 2024 at Jungle</strong>…"
+        },
+        {
+          "url": "https://www.wearekonnectd.com/events/los-angeles-unofficial-after-party",
+          "title": "Los Angeles | Unofficial After Party | Konnect'd Events",
+          "description": "Step into the night of your dreams with the &quot;<strong>After the After Party&quot; After Parties</strong>!"
+        },
+        {
+          "url": "https://www.billboard.com/photos/grammys-after-parties-photos-1235599138/",
+          "title": "2024 Grammy Afterparties: Stars Celebrate Post Show",
+          "description": "…attend Universal Music Group&#x27;s <strong>2024 After Party</strong> presented by Coke Studios and Merz Aesthetics&#x27; #SmartTox at Nya Studios on Feb. 04…"
+        },
+        {
+          "url": "https://ra.co/events/1968996",
+          "title": "Dimension: HARD Summer Afterparty at Academy LA, Los Angeles (2024) ⟋ RA",
+          "description": "<strong>Sat, 3 Aug 2024</strong>. Line-Up: Dimension. Academy LA is Hollywood&#x27;s premier entertainment destination, featuring an expansive yet intimate space, with…"
+        },
+        {
+          "url": "https://www.wearekonnectd.com/events/los-angeles-after-the-after-party-bm-1st-solo-us-tour",
+          "title": "Los Angeles | After The After Party BM 1st Solo US Tour | Konnect'd Events",
+          "description": "Registration is closedSee other events · <strong>May 14, 2024, 7:00 PM PDT · The Avalon, 1735 Vine St, Los Angeles, CA 90028, USA</strong> · Get ready to turn up the…"
+        }
+      ]
     }
   },
   {
@@ -433,7 +752,7 @@
       "editionId": "ed-016"
     },
     "expected": {
-      "artistName": null,
+      "artistName": "Audien",
       "startDate": "2024-07-13",
       "endDate": null,
       "venue": "Avalon Hollywood",
@@ -442,6 +761,35 @@
       "format": "afterparty",
       "seriesName": "Lost In Dreams Los Angeles",
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://ra.co/events/1948262",
+          "title": "Lost in Dreams: Seven Lions at Exchange LA, Los Angeles (2024) ⟋ RA",
+          "description": "Melodic bass royalty Seven Lions makes his way to <strong>Exchange LA on Saturday, 7/13 for the Official Lost in Dreams Afterparty</strong> alongside dubstep trailblazer…"
+        },
+        {
+          "url": "https://edmidentity.com/2024/07/09/lost-in-dreams-2024-set-times/",
+          "title": "Lost In Dreams 2024 Set Times And Essential Info | EDM Identity",
+          "description": "The festival is set to <strong>debut in Los Angeles on July 12-13</strong> after hosting multiple editions in Las Vegas in recent years, and they’re doing…"
+        },
+        {
+          "url": "https://edmtrain.com/los-angeles-ca/lost-in-dreams-after-party-seven-lions-340576",
+          "title": "Los Angeles EDM Concerts | Edmtrain",
+          "description": "Upcoming concerts, festivals, and raves in Los <strong>Angeles</strong>, CA! See your favorite artists live, and discover new music."
+        },
+        {
+          "url": "https://www.reddit.com/r/avesLA/comments/1dizxa0/lost_in_dreams_presents_seven_lions_afterparty_at/",
+          "title": "r/avesLA on Reddit: Lost in Dreams presents SEVEN LIONS afterparty at Exchange - Sat July 13",
+          "description": "Tix: https://exchangela.com/event/seven-lions-edm-dj-music-concert-show-tonight-tomorrow-<strong>2024</strong>-jul-13-best-night-club-near-me-los-<strong>angeles</strong>/"
+        },
+        {
+          "url": "https://iedm.com/blogs/onblast-edm-blog/the-ultimate-guide-to-insomniacs-lost-in-dreams-festival-2024",
+          "title": "The Ultimate Guide to Insomniac's Lost in Dreams Festival 2024",
+          "description": "For the first time ever, <strong>Insomniac’s Lost In Dreams Festival is taking over LA Historic Park</strong>, and it’s a paradise for future bass &amp;…"
+        }
+      ]
     }
   },
   {
@@ -457,15 +805,44 @@
       "editionId": "ed-017"
     },
     "expected": {
-      "artistName": null,
+      "artistName": "seven lions",
       "startDate": "2024-09-27",
       "endDate": null,
       "venue": "Gothic Theatre",
       "city": "Englewood",
       "region": null,
-      "format": null,
+      "format": "afterparty",
       "seriesName": "Seven Lions red rocks after party",
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://www.redrocksonline.com/events/seven-lions-511941/",
+          "title": "Seven Lions Red Rocks Amphitheatre",
+          "description": "Global Dance Presents is thrilled to announce <strong>SEVEN LIONS live at Red Rocks Amphitheatre Friday, September 27th, 2024</strong>."
+        },
+        {
+          "url": "https://www.reddit.com/r/SevenLions/comments/1fr811h/red_rocks_set/",
+          "title": "r/SevenLions on Reddit: Red rocks set",
+          "description": "7L was good as well, but didn’t play a red rocks worthy set. I couldn’t help but think he was <strong>saving the best for the after party set</strong>."
+        },
+        {
+          "url": "https://visitdenver.com/event/seven-lions-after-party/139808/",
+          "title": "Seven Lions After Party",
+          "description": "<strong>Seven Lions - OFFICIAL RED ROCKS AFTER PARTY with MUST DIE!, Quackson Gothic Theatre, Englewood, CO, United States</strong> | Ages: 18 &amp; Over"
+        },
+        {
+          "url": "https://www.reddit.com/r/SevenLions/comments/1f8vx8q/how_long_is_the_show_at_red_rocks_2024/",
+          "title": "r/SevenLions on Reddit: How long is the show at Red Rocks 2024",
+          "description": "…on artist or lineup. Weekend EDM shows typically end around 11:30, 12:00 at the latest. I believe the <strong>after party doors are at 11:45pm</strong>."
+        },
+        {
+          "url": "https://www.reddit.com/r/SevenLions/comments/1eguz26/red_rocks_tb_afters/",
+          "title": "r/SevenLions on Reddit: Red Rocks TB Afters",
+          "description": "Posted by u/[Deleted Account] - 40 votes and 21 comments · Thank you! Was just coming back to comment that I found it."
+        }
+      ]
     }
   },
   {
@@ -482,7 +859,7 @@
       "editionId": "ed-018"
     },
     "expected": {
-      "artistName": null,
+      "artistName": "Morten",
       "startDate": "2025-09-27",
       "endDate": null,
       "venue": "Exchange LA",
@@ -491,6 +868,35 @@
       "format": "afterparty",
       "seriesName": null,
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://www.los-angeles-theatre.com/shows/exchange/grand-park-afterparty-morten-21-event/tickets/calendar",
+          "title": "Grand Park Afterparty - MORTEN (21+ Event) Tickets - 10:00pm Sat, 27th Sep 2025 - Exchange Los Angeles",
+          "description": "Grand Park Afterparty - MORTEN (21+ Event) Tickets on <strong>10:00pm Sat, 27th Sep 2025 live at Exchange, Los Angeles, CA</strong> from Los Angeles Theater."
+        },
+        {
+          "url": "https://www.livenation.com/event/rZ7HnEZ1Af4KGK/grand-park-afterparty-morten",
+          "title": "Grand Park Afterparty: MORTEN at Exchange LA on SAT Sep 27, 2025 at 10:00 PM - Live Nation",
+          "description": "Get tickets for <strong>Grand Park Afterparty: MORTEN at Exchange LA on SAT Sep 27, 2025 at 10:00 PM</strong>"
+        },
+        {
+          "url": "https://ra.co/events/2132922",
+          "title": "Armin Van Buuren Grand Park Afterparty at Exchange LA, Los Angeles (2025) ⟋ RA",
+          "description": "Trance family! The legend Armin Van Buuren takes over ExchangeLA for an unforgettable <strong>Grand Park Afterparty on Friday, 4/4</strong>."
+        },
+        {
+          "url": "https://www.ticketweb.com/event/deorro-grand-park-afterparty-w-academy-la-tickets/15083913",
+          "title": "Tickets for Deorro Grand Park Afterparty w/ Surprise Guests All Night Long | TicketWeb - Academy LA in Los Angeles, US",
+          "description": "Sat, 5 Dec, 10:00 PM PST Academy LA · <strong>6021 Hollywood Blvd., Los Angeles, CA 90028</strong>"
+        },
+        {
+          "url": "https://grandparkla.org/newsroom/gloria-molina-grand-parks-nyela-rings-in-2025/",
+          "title": "GLORIA MOLINA GRAND PARK’S NYELA RINGS IN 2025 - Gloria Molina Grand Park",
+          "description": "WHEN: <strong>Tuesday, December 31, 2024 – Wednesday, January 1, 2025</strong> 8:00 p.m. – 12:30 a.m. WHERE: Gloria Molina Grand Park 200 N. Grand Ave."
+        }
+      ]
     }
   },
   {
@@ -515,6 +921,35 @@
       "format": null,
       "seriesName": null,
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://dreamstate.frontgatetickets.com/event/dbqkz2bck835t8ww",
+          "title": "2023 Dreamstate SoCal - Afterparties @ On Board Queen Mary - Nov 17 - Nov 18",
+          "description": "at On Board Queen Mary <strong>1126 Queens Highway, Long Beach, CA 90802</strong> · <strong>Friday, November 17, 2023</strong> - Saturday, November 18, 2023"
+        },
+        {
+          "url": "https://edmmaniac.com/dreamstate-socal-afterparty-2023/",
+          "title": "Dreamstate SoCal Unveils Massive Lineup For Afterparties On Board The Queen Mary - EDM Maniac",
+          "description": "<strong>Dreamstate SoCal 2023 will be the festival’s first edition at Long Beach, California’s Queen Mary Waterfront</strong>, following a move away from…"
+        },
+        {
+          "url": "https://edmidentity.com/2023/11/27/dreamstate-socal-2023-review/",
+          "title": "Dreamstate SoCal Saw Success At New Home In Long Beach | EDM Identity",
+          "description": "Instead of their usual experience at the NOS Events Center, the festival would move to the <strong>Queen Mary Waterfront in Long Beach</strong> for its…"
+        },
+        {
+          "url": "https://socal.dreamstateusa.com/afterparty/",
+          "title": "Afterparty – Dreamstate SoCal 2027",
+          "description": "The Official <strong>Dreamstate SoCal Afterparty</strong> is upon us! NOTE: Totems WILL NOT be allowed aboard the Queen Mary for the Afterparty."
+        },
+        {
+          "url": "https://www.electricfeels.com/2023/12/02/dreamstate-socal-2023-review/",
+          "title": "Dreamstate SoCal 2023 Review - Electric Feels",
+          "description": "…skyline on the water, as well as the charming view of The Queen Mary, a large steamboat that <strong>hosted the after-party</strong> and hotel rooms."
+        }
+      ]
     }
   },
   {
@@ -603,7 +1038,7 @@
       "editionId": "ed-019"
     },
     "expected": {
-      "artistName": null,
+      "artistName": "Jeff Mills",
       "startDate": "2026-03-08",
       "endDate": null,
       "venue": "Warehouse (6AM)",
@@ -612,6 +1047,35 @@
       "format": null,
       "seriesName": null,
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://www.electronicalive.com/events/us/los-angeles/work-presents-jeff-mills-30-year-anniversary-liquid-room-mix-2026-03-07",
+          "title": "Jeff Mills 30 Year Anniversary Festival | LA Mar 8",
+          "description": "WORK presents: Jeff Mills 30 Year Anniversary Liquid Room Mix runs from <strong>Saturday, 7 March 2026 to Sunday, 8 March 2026 in Los Angeles, United States of America</strong>."
+        },
+        {
+          "url": "https://edmtrain.com/tours/jeff-mills-3372/los-angeles-464610",
+          "title": "WORK presents, Jeff Mills – Los Angeles – Mar 8 | Edmtrain",
+          "description": "Get tickets for WORK presents with <strong>Jeff Mills in Los Angeles, CA at Los Angeles on March 8, 2026</strong>."
+        },
+        {
+          "url": "https://ra.co/events/2341604",
+          "title": "WORK presents: Jeff Mills 30 Year Anniversary Liquid Room Mix at TBA - Los Angeles, Los Angeles ⟋ RA",
+          "description": "<strong>Sun, 8 Mar 2026</strong>. <strong>Line-Up: Jeff Mills</strong>, Developer. Get Your Tickets On RA. Armed with just two turntables and two reel-to-reel tape machines, Mills…"
+        },
+        {
+          "url": "https://www.billboard.com/music/music-news/jeff-mills-live-at-liquid-room-anniversary-tour-interview-1236202780/",
+          "title": "Jeff Mills 20 Questions: Live at the Liquid Room, DJ Culture & Prince",
+          "description": "<strong>I’m in Los Angeles, California</strong>, and the weather is, from what I can see, perfect."
+        },
+        {
+          "url": "https://www.quartierdesspectacles.com/en/activities-and-events/jeff-mills-live-at-the-liquid-room-30th-anniversary-tour",
+          "title": "Jeff Mills Live At The Liquid Room 30th Anniversary Tour | PQDS",
+          "description": "Dates and times: <strong>March 15th, 2026</strong> · Society for Arts and Technology [SAT] · Jeff Mills will stop by the SAT as part of his world tour celebrating the…"
+        }
+      ]
     }
   },
   {
@@ -637,6 +1101,35 @@
       "format": null,
       "seriesName": null,
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://www.shazam.com/event/1eef32af-92ae-4af9-b797-915e2679bf06",
+          "title": "Max Styler concert - Los Angeles, Sound, Jun 27, 2025, 10:00 PM 🎤",
+          "description": "<strong>Max Styler is playing in Los Angeles on Jun 27, 2025, 10:00 PM at Sound</strong>. Buy tickets, find concert information, and get ready for Max Styler&#x27;s show!"
+        },
+        {
+          "url": "https://www.jambase.com/show/max-styler-sound-nightclub-20250627",
+          "title": "Max Styler, Sound Nightclub, Jun 27, 2025, Los Angeles, CA",
+          "description": "Max <strong>Styler</strong> with Linska at Sound Nightclub in Los <strong>Angeles</strong>, California on Jun 27, 2025."
+        },
+        {
+          "url": "https://www.soundnightclub.com/events/max-styler/",
+          "title": "Max Styler | Sound",
+          "description": "about · contact · table reservations · spotify · soundcloud · dress code · sound insider · close · About · Contact"
+        },
+        {
+          "url": "https://dolosangeles.com/events/2025/11/29/solomun-max-styler-tickets",
+          "title": "Solomun & Max Styler in Los Angeles at Reframe Studios Outdoors",
+          "description": "<strong>Solomun &amp; Max Styler played Reframe Studios Outdoors in Los Angeles on Nov 29, 2025</strong>. Photos, lineup and upcoming Los Angeles shows on DoLA."
+        },
+        {
+          "url": "https://x.com/maxstylermusic/status/1927773953684062268",
+          "title": "Max Styler on X: \"https://t.co/WAHVqU0FNl\" / X",
+          "description": "Max <strong>Styler</strong> Tickets | From Free | 27 Jun <strong>2025</strong> @ Sound Nightclub, Los Angeles | DICE · For table reservations please contact: [email…"
+        }
+      ]
     }
   },
   {
@@ -662,6 +1155,35 @@
       "format": "Indoor",
       "seriesName": null,
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://www.axs.com/events/1376580/max-styler-tickets",
+          "title": "Max Styler - Los Angeles - Shrine Expo Hall - Sat, Oct 3, 2026, 09:00 PM - AXS US",
+          "description": "Get tickets for Max Styler promoted by Goldenvoice &amp; Framework Present at <strong>Shrine Expo Hall in Los Angeles on Sat, 03 October 2026 - 09:00 PM</strong> at AXS.com"
+        },
+        {
+          "url": "https://event.marriott.com/laxox-moxy-downtown-los-angeles/events/los-angeles/max-styler-18-12258749",
+          "title": "Max Styler (18+)",
+          "description": "<strong>October 04, 2026</strong> to October 04, 2026 · Max Styler (18+) performs a live electronic-music set at Shrine Expo Hall in Los Angeles, delivering a high-energy show at a historic West Coast…"
+        },
+        {
+          "url": "https://www.shazam.com/en-us/event/44edb484-7a3e-4e71-a083-3017d9873ff1",
+          "title": "Max Styler concert - Los Angeles, Shrine Auditorium & Expo Hall, Oct 03, 2026, 9:00 PM 🎤",
+          "description": "Max <strong>Styler</strong> is playing in Los <strong>Angeles</strong> on Oct 03, 2026, 9:00 PM at Shrine Auditorium &amp; Expo Hall."
+        },
+        {
+          "url": "https://dolosangeles.com/events/2026/10/3/max-styler-tickets",
+          "title": "Max Styler in Los Angeles at Shrine Auditorium & Expo Hall",
+          "description": "Check out <strong>Max Styler at Shrine Auditorium &amp; Expo Hall in Los Angeles on October 03, 2026</strong> and get detailed info for the event - tickets…"
+        },
+        {
+          "url": "https://www.songkick.com/concerts/43182829-max-styler-at-shrine-expo-hall",
+          "title": "Max Styler Los Angeles (LA) Tickets, Shrine Expo Hall, 03 Oct 2026 – Songkick",
+          "description": "Buy tickets, find event, venue and support act information and reviews for <strong>Max Styler’s upcoming concert at Shrine Expo Hall in Los Angeles (LA) on 03</strong>…"
+        }
+      ]
     }
   },
   {
@@ -678,15 +1200,44 @@
       "editionId": "ed-022"
     },
     "expected": {
-      "artistName": null,
+      "artistName": "MADEON",
       "startDate": "2026-10-24",
       "endDate": null,
       "venue": "Shrine Expo Hall",
       "city": "Los Angeles",
       "region": "CA",
-      "format": null,
+      "format": "convention",
       "seriesName": "MADEON: Victory Live",
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://www.axs.com/events/1432437/madeon-presents-victory-live-tickets",
+          "title": "Madeon presents Victory Live - Los Angeles - Shrine Expo Hall - Sat, Oct 24, 2026, 09:45 PM - AXS US",
+          "description": "Buy tickets for <strong>Madeon presents Victory Live at Shrine Expo Hall in Los Angeles on Sat, 24 October 2026 - 09:45 PM</strong> with AXS."
+        },
+        {
+          "url": "https://dolosangeles.com/events/2026/10/24/madeon-tickets",
+          "title": "Madeon presents Victory Live in Los Angeles at Shrine Auditorium",
+          "description": "Check out <strong>Madeon presents Victory Live at Shrine Auditorium &amp; Expo Hall in Los Angeles on October 24, 2026</strong> and get detailed info for the event -…"
+        },
+        {
+          "url": "https://edmrealm.com/los-angeles/madeon-victory-live-2026-10-24-los-angeles",
+          "title": "Madeon — Victory Live | Los Angeles, CA | Oct 24, 2026",
+          "description": "<strong>Madeon — Victory Live at Shrine Expo Hall, Los Angeles, CA on Oct 24, 2026</strong>. Get ticket links, lineup details, set times, and venue information, plus..."
+        },
+        {
+          "url": "https://ma.to/event/madeon-victory-live-24-oct-2026",
+          "title": "Madeon: Victory Live at Shrine Expo Hall in Los Angeles | Mato",
+          "description": "Oct 25 · Shrine Expo Hall, Los <strong>Angeles</strong>. Madeon is bringing <strong>Victory Live</strong> to the Shrine Expo Hall this October."
+        },
+        {
+          "url": "https://findmuse.app/concerts/los-angeles/madeon-presents-victory-live-shrine-auditorium-and-expo-hall-2026-10-25",
+          "title": "Madeon presents Victory Live, Los Angeles | Muse",
+          "description": "<strong>Madeon presents Victory Live at Shrine Auditorium and Expo Hall in Los Angeles</strong>. See who&#x27;s going, who&#x27;s going solo, and find someone to go with on Muse."
+        }
+      ]
     }
   },
   {
@@ -703,15 +1254,44 @@
       "editionId": "ed-023"
     },
     "expected": {
-      "artistName": null,
+      "artistName": "horsegiirL",
       "startDate": "2025-10-04",
       "endDate": null,
       "venue": "Shrine Expo Hall",
       "city": "Los Angeles",
       "region": "CA",
-      "format": null,
+      "format": "convention",
       "seriesName": "horsegiirL: Nature Is Healing Tour",
       "allowAutoApply": true
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://www.shazam.com/event/72396dcb-8e10-46d3-97ad-2460f55144b1",
+          "title": "horsegiirL concert - Los Angeles, Shrine Auditorium & Expo Hall, Oct 04, 2025, 9:00 PM 🎤",
+          "description": "Listen to <strong>NATURE IS HEALING by horsegiirL</strong>"
+        },
+        {
+          "url": "https://pitchfork.com/news/horsegiirl-is-going-on-tour-this-fall/",
+          "title": "horsegiirL Is Going on Tour This Fall | Pitchfork",
+          "description": "She’ll start the trek in North America, <strong>stopping in Denver, New York, Los Angeles</strong>, Atlanta, and more along the way."
+        },
+        {
+          "url": "https://www.sonymusic.ca/press_release/press-release-horsegiirl-releases-nature-is-healing",
+          "title": "HORSEGIIRL RELEASES NATURE IS HEALING – Sony Music Canada",
+          "description": "…Denver, Philadelphia, and Atlanta — alongside major headline <strong>returns to New York, Toronto, and Los Angeles</strong>, where she will also support Robyn at her sold-out Kia Forum date."
+        },
+        {
+          "url": "https://www.horsegiirl.com/tour/",
+          "title": "horsegiirL - Official Website",
+          "description": "Your journey begins here"
+        },
+        {
+          "url": "https://readdork.com/news/horsegiirl-nature-is-healing-tour-album-announcement",
+          "title": "horsegiirL has announced the Nature Is Healing World Tour with a Brixton headline show and a date with Robyn | Dork",
+          "description": "As part of the tour, she&#x27;ll headline London&#x27;s O2 Academy Brixton and <strong>open for Robyn at the sold-out Kia Forum date in Los Angeles</strong>."
+        }
+      ]
     }
   },
   {
@@ -728,13 +1308,13 @@
       "editionId": "ed-024"
     },
     "expected": {
-      "artistName": null,
+      "artistName": "Gareth Emery",
       "startDate": "2024-12-27",
       "endDate": "2025-01-01",
       "venue": "Paragon Hall",
       "city": "Bangkok",
       "region": null,
-      "format": null,
+      "format": "Festival",
       "seriesName": "White Party Bangkok",
       "allowAutoApply": true
     }
@@ -778,13 +1358,13 @@
       "editionId": "ed-026"
     },
     "expected": {
-      "artistName": null,
+      "artistName": "SG Lewis",
       "startDate": "2025-10-10",
       "endDate": null,
       "venue": "Shrine Expo Hall",
       "city": "Los Angeles",
       "region": "CA",
-      "format": null,
+      "format": "convention",
       "seriesName": "SG Lewis: Anemoia Live Tour",
       "allowAutoApply": true
     }
@@ -800,6 +1380,35 @@
     "expected": {
       "artistName": "Seven Lions",
       "allowAutoApply": false
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://www.redrocksonline.com/events/seven-lions-511941/",
+          "title": "Seven Lions Red Rocks Amphitheatre",
+          "description": "Global Dance Presents is thrilled to announce <strong>SEVEN LIONS live at Red Rocks Amphitheatre Friday, September 27th, 2024</strong>."
+        },
+        {
+          "url": "https://www.coloradoamphitheater.com/events/seven-lions-27-september-2024/",
+          "title": "Seven Lions Tickets | 27 September 2024 | Red Rocks Amphitheatre",
+          "description": "Key Details: <strong>Event Name: Seven Lions</strong> · <strong>Date: 27th September 2024</strong> · Ticket Type: Resale Available"
+        },
+        {
+          "url": "https://www.jambase.com/band/seven-lions/setlists/2024",
+          "title": "Seven Lions Setlists 2024",
+          "description": "<strong>Houston, TX</strong> Event Recap 2024 top · <strong>Aug 10 2024 Sat Echostage Andrew Bayer Gem &amp; Tauri</strong> · Washington, DC · Magna, UT"
+        },
+        {
+          "url": "https://wetnwildhawaii.com/event/seven-lions-concert/",
+          "title": "Seven Lions Concert | Wet'n'Wild Hawaii",
+          "description": "<strong>November 16, 2024</strong> @ 6:00 pm - 11:00 pm · Producer Seven Lions has been bending rules and blowing minds since day one."
+        },
+        {
+          "url": "https://www.los-angeles-theatre.com/shows/exchange/seven-lions",
+          "title": "Seven Lions · Exchange Los Angeles, CA · Finished Jul 13, 2024 · Tickets, information, reviews",
+          "description": "The electronica producer hits the road on his brand new tour! <strong>Seven Lions at the Exchange Los Angeles, CA</strong>. <strong>Finished Jul 13, 2024</strong>."
+        }
+      ]
     }
   },
   {
@@ -815,6 +1424,35 @@
       "artistName": "Porter Robinson",
       "city": "Los Angeles",
       "allowAutoApply": false
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://www.hollywoodbowl.com/events/performances/3504/2024-10-11/porter-robinson",
+          "title": "Porter Robinson | Hollywood Bowl",
+          "description": "<strong>Fri / Oct 11, 2024</strong> - 7:30PM · Special House Rules Apply · No Glass/Cans/Alcohol or controlled substances allowed on entry"
+        },
+        {
+          "url": "https://www.los-angeles-theatre.com/shows/hollywood-bowl/porter-robinson",
+          "title": "Porter Robinson · Hollywood Bowl Los Angeles, CA · Finished Oct 11, 2024 · Tickets, information, reviews",
+          "description": "Heading out on tour supporting brand new album SMILE! <strong>Porter Robinson at the Hollywood Bowl Los Angeles, CA</strong>. <strong>Finished Oct 11, 2024</strong>."
+        },
+        {
+          "url": "https://www.shazam.com/en-us/event/ef3a1114-35d5-4404-9c71-0e1c4d02e360",
+          "title": "Porter Robinson concert - Los Angeles, Hollywood Bowl, Oct 11, 2024, 7:30 PM 🎤",
+          "description": "<strong>Porter Robinson</strong> is playing in Los <strong>Angeles</strong> on Oct 11, 2024, 7:30 PM at Hollywood Bowl."
+        },
+        {
+          "url": "https://www.hollywoodamphitheater.com/events/porter-robinson-11-october-2024/",
+          "title": "Porter Robinson Tickets | 11 October 2024 | Hollywood Bowl",
+          "description": "<strong>Date: 11th October 2024</strong> · Time: 12:00 AM · Venue: Hollywood Bowl · <strong>Location: Los Angeles, California</strong> · Ticket Type: Resale Available"
+        },
+        {
+          "url": "https://edmrealm.com/los-angeles/porter-robinson-smile-d-world-tour-2024-10-11",
+          "title": "Porter Robinson | Los Angeles | Oct 11, 2024",
+          "description": "Porter Robinson — SMILE! :D <strong>World Tour at Hollywood Bowl, Los Angeles, CA on Oct 11, 2024</strong>."
+        }
+      ]
     }
   },
   {
@@ -830,6 +1468,35 @@
       "artistName": "Zedd",
       "city": "Las Vegas",
       "allowAutoApply": false
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://taogroup.com/zedd-teams-with-tao-group-hospitality-for-2024-las-vegas-residency/",
+          "title": "Zedd Teams with Tao Group Hospitality for 2024 Las Vegas Residency - Tao Group Hospitality",
+          "description": "GRAMMY® Award-winning global superstar, <strong>Zedd, will headline Tao Group Hospitality venues across Las Vegas in 2024</strong>."
+        },
+        {
+          "url": "https://electronic.vegas/news/zedd-returns-to-omnia-wet-republic-tao-beach-for-2024-residency/",
+          "title": "Zedd returns to Omnia, Wet Republic, Tao Beach for 2024 residency – Electronic Vegas",
+          "description": "<strong>Zedd</strong> will return to Tao Group venues Omnia Nightclub, Wet Republic, and Tao Beach for his <strong>2024 Las Vegas</strong> residency."
+        },
+        {
+          "url": "https://www.shazam.com/en-us/event/5876e74a-6df9-4965-ba83-f117ae217e03",
+          "title": "Zedd concert - Las Vegas, Wet Republic, May 04, 2024, 11:00 AM 🎤",
+          "description": "<strong>Zedd is playing in Las Vegas on May 04, 2024, 11:00 AM at Wet Republic</strong>. Buy tickets, find concert information, and get ready for Zedd&#x27;s show!"
+        },
+        {
+          "url": "https://omnia.uvtix.com/event/ev1242192dt241018/zedd/",
+          "title": "Zedd - OMNIA",
+          "description": "<strong>Friday, October 18, 2024</strong> @ 10:30PM - Doors open at: 10:30PM · In 2012, he performed at Coachella ... York. Zedd was also chosen to be the only opening…"
+        },
+        {
+          "url": "https://www.livetracklist.com/tracklist/79466/zedd-edc-las-vegas-2024",
+          "title": "Zedd @ EDC Las Vegas 2024 Tracklist",
+          "description": "<strong>Zedd tracklist at EDC Las Vegas on kineticFIELD on May 18, 2024 in Las Vegas, United States</strong>. Find the complete DJ setlist."
+        }
+      ]
     }
   },
   {
@@ -843,6 +1510,35 @@
     "expected": {
       "artistName": "Illenium",
       "allowAutoApply": false
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://www.illenium.com/",
+          "title": "Illenium | The Official Website of Illenium",
+          "description": "<strong>Illenium</strong> Tour Dates, Official Merchandise, Photo Galleries, Videos and more! Find out all you want to know about Illenium inside."
+        },
+        {
+          "url": "https://www.greeleytribune.com/2024/03/20/illenium-red-rocks-amphitheatre-concert-tickets/",
+          "title": "Illenium, Colorado’s record-smashing EDM icon, is headlining Red Rocks – Greeley Tribune",
+          "description": "Denver-based DJ and producer Illenium will <strong>headline Red Rocks Amphitheatre on May 14, following a 2023 gig at Empower Field at Mile High</strong>…"
+        },
+        {
+          "url": "https://www.followingbackstage.com/illenium/",
+          "title": "Illenium returns to Red Rocks for the first time since 2021",
+          "description": "As Illenium has done countless times in the past, he surprised his fans by <strong>returning to Red Rocks three years after his last show back in</strong>…"
+        },
+        {
+          "url": "https://www.youtube.com/shorts/yt9-YzzJFlI",
+          "title": "ILLENIUM threw down an incredible show at Red Rocks last night - YouTube",
+          "description": "Good Things Fall Apart | <strong>ILLENIUM</strong> | Jon Bellion"
+        },
+        {
+          "url": "https://www.party-guru.com/an-unforgettable-experience-illenium-live-at-red-rocks/",
+          "title": "An Unforgettable Experience: Illenium Live at Red Rocks - Party Guru Productions",
+          "description": "While he’s widely celebrated as a melodic bass artist, this <strong>Red Rocks performance highlighted his full creative versatility</strong>, truly…"
+        }
+      ]
     }
   },
   {
@@ -855,6 +1551,35 @@
     },
     "expected": {
       "allowAutoApply": false
+    },
+    "mockUpstream": {
+      "brave": [
+        {
+          "url": "https://abcnews.com/US/los-angeles-new-years-party-shooting/story?id=106034448",
+          "title": "10 shot, 2 fatally, at Los Angeles New Year's warehouse party: Police - ABC News",
+          "description": "<strong>Ten people were shot, two fatally, during a New Year&#x27;s party in downtown Los Angeles</strong>, police said."
+        },
+        {
+          "url": "https://ktla.com/news/local-news/witness-to-deadly-downtown-shootout-says-party-was-a-powder-keg/",
+          "title": "Witness to deadly downtown shootout says party was a 'powder keg'",
+          "description": "Gunfire erupted in what witnesses called an <strong>underground, illegal New Year’s Eve party at a warehouse in downtown Los Angeles</strong> early Monday…"
+        },
+        {
+          "url": "https://www.yelp.com/search?find_desc=Warehouse+Party&find_loc=Downtown%2C+Los+Angeles%2C+CA",
+          "title": "TOP 10 BEST Warehouse Party near Downtown, Los Angeles, CA - Updated 2026 - Quality & Affordability - Yelp",
+          "description": "Luxury photo booth experiences for weddings, <strong>parties</strong>, and corporate events. Custom-designed details, seamless setup, unforgettable moments. more ..."
+        },
+        {
+          "url": "https://hoodline.com/2024/05/minneapolis-transforms-downtown-into-pedestrian-party-hub-for-warehouse-district-live/",
+          "title": "Minneapolis Transforms Downtown into Pedestrian Party Hub for Warehouse District Live",
+          "description": "<strong>Minneapolis&#x27; Warehouse District goes car-free on weekends for a pedestrian party zone</strong> with food and entertainment through October."
+        },
+        {
+          "url": "https://bringmethenews.com/minnesota-lifestyle/minneapolis-to-spend-750k-to-bring-warehouse-district-live-back-to-downtown-in-2024",
+          "title": "Minneapolis to spend $750K to bring 'Warehouse District Live' back to downtown in 2024 - Bring Me The News",
+          "description": "Minneapolis officials plan to <strong>spend $750,000 to bring back the &quot;Warehouse District Live&quot; series to downtown Minneapolis this summer</strong>."
+        }
+      ]
     }
   },
   {

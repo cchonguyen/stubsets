@@ -109,9 +109,9 @@ async function main() {
       .limit(400),
     db
       .from('event_editions')
-      .select('id, name, year, start_date, end_date, venue, venue_id, city, region, series_slug, status')
+      .select('id, name, year, start_date, end_date, venue, venue_id, city, region, series_slug, format, status')
       .limit(600),
-    db.from('event_series').select('slug, name, kind, city, region').limit(300),
+    db.from('event_series').select('slug, name, kind, city, region, artist_keys').limit(300),
     db.from('canonical_artists').select('key, name').limit(1500),
     db.from('artist_aliases').select('alias_normalized, canonical_name').limit(2000),
     db.from('canonical_venues').select('id, name, city, region, country, default_format').limit(1000),
@@ -140,6 +140,8 @@ async function main() {
 
   const seriesBySlug = new Map(rawSeries.map((s) => [s.slug as string, s]));
   const editionByRealId = new Map(rawEditions.map((ed) => [ed.id as string, ed]));
+  const venueByRealId = new Map(rawVenues.map((v) => [v.id as string, v]));
+  const artistByKey = new Map(rawArtists.map((a) => [String(a.key), String(a.name ?? a.key)]));
 
   // Anonymize all event, edition, and venue IDs consistently across both JSON files.
   const eventIdMap = new Map<string, string>();
@@ -208,6 +210,44 @@ async function main() {
   const includedRealEventIds = new Set<string>();
   const includedRealEditionIds = new Set<string>();
 
+  // Fetch allowlisted performances (edition billing) & logged_event_sets (event billing) for selected cases only.
+  const selectedRealEventIds: string[] = [];
+  const selectedRealEditionIds: string[] = [];
+  for (const bucket of ['series_shorthand', 'tour_venue', 'afterparty_sibling', 'club_underground'] as const) {
+    for (const item of pickedByBucket.get(bucket) ?? []) {
+      selectedRealEventIds.push(item.ev.id);
+      if (item.ed?.id) selectedRealEditionIds.push(item.ed.id);
+    }
+  }
+  const perfsByEdition = new Map<string, Array<{ artist_key: string; name: string; billing?: string | null }>>();
+  if (selectedRealEditionIds.length > 0) {
+    const perfRes = await db
+      .from('performances')
+      .select('edition_id, artist_key, name, billing')
+      .in('edition_id', [...new Set(selectedRealEditionIds)])
+      .limit(1500);
+    if (perfRes.error) throw new Error(`Supabase read failed on performances: ${perfRes.error.message}`);
+    for (const p of (perfRes.data ?? []) as any[]) {
+      const list = perfsByEdition.get(p.edition_id) ?? [];
+      list.push({ artist_key: String(p.artist_key ?? ''), name: String(p.name ?? ''), billing: p.billing ?? null });
+      perfsByEdition.set(p.edition_id, list);
+    }
+  }
+  const setsByEvent = new Map<string, Array<{ artist_key: string; role?: string | null }>>();
+  if (selectedRealEventIds.length > 0) {
+    const setsRes = await db
+      .from('logged_event_sets')
+      .select('logged_event_id, artist_key, role')
+      .in('logged_event_id', [...new Set(selectedRealEventIds)])
+      .limit(1000);
+    if (setsRes.error) throw new Error(`Supabase read failed on logged_event_sets: ${setsRes.error.message}`);
+    for (const s of (setsRes.data ?? []) as any[]) {
+      const list = setsByEvent.get(s.logged_event_id) ?? [];
+      list.push({ artist_key: String(s.artist_key ?? ''), role: s.role ?? null });
+      setsByEvent.set(s.logged_event_id, list);
+    }
+  }
+
   for (const bucket of ['series_shorthand', 'tour_venue', 'afterparty_sibling', 'club_underground'] as const) {
     const list = pickedByBucket.get(bucket) ?? [];
     for (const item of list) {
@@ -216,18 +256,79 @@ async function main() {
       if (ed?.id) includedRealEditionIds.add(ed.id);
       if (ed?.venue_id) referencedVenueIds.add(ed.venue_id);
       const series = ed?.series_slug ? seriesBySlug.get(ed.series_slug) : undefined;
-
-      // Match leading canonical artist prefix if present for expected.artistName.
+      const venueRow = ed?.venue_id ? venueByRealId.get(ed.venue_id) : undefined;
       const blurbNorm = normalizeName(rawBlurb);
-      const matchedArtist = rawArtists.find((a) => {
-        const ak = normalizeName(a.name ?? a.key ?? '');
-        return ak.length >= 3 && (blurbNorm === ak || blurbNorm.startsWith(`${ak} `));
-      });
-      if (matchedArtist) referencedArtistKeys.add(matchedArtist.key);
+      const isFestival = series?.kind === 'festival';
+
+      // Canonical artist ground truth precedence:
+      // 1. Edition performances (headliner matching blurb -> non-festival headliner / sole act)
+      // 2. Series artist_keys[0]
+      // 3. Event sets (headliner matching blurb -> non-festival headliner -> act matching blurb)
+      // 4. Leading canonical_artists prefix in rawBlurb
+      let resolvedArtistKey: string | null = null;
+      let resolvedArtistName: string | null = null;
+      const edPerfs = ed?.id ? perfsByEdition.get(ed.id) ?? [] : [];
+      if (edPerfs.length > 0) {
+        const headliners = edPerfs.filter((p) => p.billing === 'headliner');
+        const hitInBlurb = (p: { name: string; artist_key: string }) => {
+          const pn = normalizeName(p.name || p.artist_key);
+          return pn.length >= 2 && (` ${blurbNorm} `.includes(` ${pn} `) || blurbNorm.startsWith(`${pn} `));
+        };
+        const chosen =
+          headliners.find(hitInBlurb) ??
+          (!isFestival ? headliners[0] : undefined) ??
+          (edPerfs.length === 1 ? edPerfs[0] : undefined) ??
+          edPerfs.find(hitInBlurb);
+        if (chosen) {
+          resolvedArtistKey = chosen.artist_key || null;
+          resolvedArtistName = chosen.name || (resolvedArtistKey ? artistByKey.get(resolvedArtistKey) ?? null : null);
+        }
+      }
+      if (!resolvedArtistName && Array.isArray(series?.artist_keys) && series.artist_keys.length > 0) {
+        const sk = String(series.artist_keys[0]);
+        resolvedArtistKey = sk;
+        resolvedArtistName = artistByKey.get(sk) ?? sk;
+      }
+      if (!resolvedArtistName) {
+        const evSets = setsByEvent.get(ev.id) ?? [];
+        const hitInBlurb = (s: { artist_key: string }) => {
+          const name = artistByKey.get(s.artist_key) ?? s.artist_key;
+          const sn = normalizeName(name);
+          return sn.length >= 2 && (` ${blurbNorm} `.includes(` ${sn} `) || blurbNorm.startsWith(`${sn} `));
+        };
+        const headliners = evSets.filter((s) => s.role === 'headliner');
+        const chosenSet =
+          headliners.find(hitInBlurb) ??
+          (!isFestival ? headliners[0] : undefined) ??
+          (evSets.length === 1 ? evSets[0] : undefined) ??
+          evSets.find(hitInBlurb);
+        if (chosenSet?.artist_key) {
+          resolvedArtistKey = chosenSet.artist_key;
+          resolvedArtistName = artistByKey.get(chosenSet.artist_key) ?? chosenSet.artist_key;
+        }
+      }
+      if (!resolvedArtistName) {
+        const matchedArtist = rawArtists.find((a) => {
+          const ak = normalizeName(a.name ?? a.key ?? '');
+          return ak.length >= 3 && (blurbNorm === ak || blurbNorm.startsWith(`${ak} `));
+        });
+        if (matchedArtist) {
+          resolvedArtistKey = String(matchedArtist.key);
+          resolvedArtistName = String(matchedArtist.name ?? matchedArtist.key);
+        }
+      }
+      if (resolvedArtistKey) referencedArtistKeys.add(resolvedArtistKey);
 
       const resolvedVenue = ev.venue ?? ed?.venue ?? null;
       const resolvedCity = ev.city ?? ed?.city ?? null;
       const resolvedRegion = ev.region ?? ed?.region ?? null;
+      const resolvedFormat =
+        (typeof ev.format === 'string' && ev.format.trim() ? ev.format.trim() : null) ??
+        (typeof ed?.format === 'string' && ed.format.trim() ? ed.format.trim() : null) ??
+        (typeof venueRow?.default_format === 'string' && venueRow.default_format.trim()
+          ? venueRow.default_format.trim()
+          : null) ??
+        (isFestival ? 'Festival' : null);
       const resolvedYear = ev.year ?? ed?.year ?? (ev.start_date ? Number(String(ev.start_date).slice(0, 4)) : undefined);
       const hintCity = ev.captured?.city ? String(ev.captured.city).trim() : undefined;
 
@@ -249,13 +350,13 @@ async function main() {
           ...(ed?.id ? { editionId: anonEditionId(ed.id) } : {}),
         },
         expected: {
-          artistName: matchedArtist?.name ?? null,
+          artistName: resolvedArtistName,
           startDate: ev.start_date ?? ed?.start_date ?? null,
           endDate: ev.end_date ?? ed?.end_date ?? null,
           venue: resolvedVenue,
           city: resolvedCity,
           region: resolvedRegion,
-          format: ev.format ?? null,
+          format: resolvedFormat,
           seriesName: series?.name ?? ev.series ?? null,
           allowAutoApply: true,
         },
