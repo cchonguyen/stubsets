@@ -143,19 +143,12 @@ export const AgendaView: React.FC<TimelineViewProps> = ({ model, range, selected
   const blocks = useMemo(() => agendaBlocks(model, range, true, order), [model, range, order]);
   const groups = useMemo(() => groupByYear(blocks), [blocks]);
   const count = useMemo(() => agendaCount(blocks), [blocks]);
+  const hasToday = useMemo(() => blocks.some((b) => b.kind === 'month' && b.rows.some((r) => r.kind === 'today')), [blocks]);
   const todayRef = useRef<HTMLDivElement>(null);
-  const opened = useRef(false);
   const choose = (next: AgendaOrder) => {
     setOrder(next);
     writeOrder(next);
   };
-
-  // Open at the Today line, once.
-  useEffect(() => {
-    if (opened.current || !todayRef.current) return;
-    opened.current = true;
-    todayRef.current.scrollIntoView({ block: 'center' });
-  }, [blocks]);
 
   // A selected event (from the "to confirm" chip, or another view later) is scrolled to.
   useEffect(() => {
@@ -169,16 +162,27 @@ export const AgendaView: React.FC<TimelineViewProps> = ({ model, range, selected
         <span className="font-mono tabular-nums">
           {count} event{count === 1 ? '' : 's'}
         </span>
-        <Segmented
-          label="Order"
-          value={order}
-          onChange={choose}
-          compact
-          options={[
-            { value: 'newest', label: 'Newest first' },
-            { value: 'oldest', label: 'Oldest first' },
-          ]}
-        />
+        <div className="flex items-center gap-2">
+          {hasToday && (
+            <button
+              type="button"
+              onClick={() => todayRef.current?.scrollIntoView({ block: 'center', behavior: scrollBehavior() })}
+              className="inline-flex min-h-8 items-center rounded-control border border-line-strong bg-surface-1 px-2.5 text-xs font-medium text-text hover:border-accent-tint-line"
+            >
+              Today
+            </button>
+          )}
+          <Segmented
+            label="Order"
+            value={order}
+            onChange={choose}
+            compact
+            options={[
+              { value: 'newest', label: 'Newest first' },
+              { value: 'oldest', label: 'Oldest first' },
+            ]}
+          />
+        </div>
       </div>
       <Ledger>
         {groups.map((g, gi) => (

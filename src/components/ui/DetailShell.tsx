@@ -204,9 +204,12 @@ export function DetailShell({ title, rows, openId, closeDisabled = false, header
       {mode === 'split' ? (
         <nav aria-label="Events" className="flex w-[240px] shrink-0 flex-col border-r border-line-strong bg-surface-1 min-[1440px]:w-[280px]">
           <div className="flex items-center justify-between gap-1.5 border-b border-line px-3 py-2">
-            <p className="min-w-0 truncate font-mono text-[11px] font-medium tabular-nums text-text-muted">
+            <p
+              title={place >= 0 && rows.length > 1 ? `${place + 1} of ${rows.length} in your sort` : undefined}
+              className="min-w-0 truncate font-mono text-[11px] font-medium tabular-nums text-text-muted"
+            >
               {place >= 0 && rows.length > 1
-                ? `${place + 1} of ${rows.length} in your sort`
+                ? `${place + 1} of ${rows.length}`
                 : `${rows.length} ${rows.length === 1 ? 'event' : 'events'}`}
             </p>
             <div className="flex shrink-0 items-center gap-1">
