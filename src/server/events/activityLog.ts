@@ -38,14 +38,172 @@ export function describeEntry(entry: ActivityEntry, eventName: string): string {
 
 export type UndoCheck = { ok: true } | { ok: false; reason: 'vault-locked' | 'value-changed' | 'not-undoable' };
 
+// Compact symmetric delta for `field = 'seen'`:
+// `before` holds `{ _delta: 1, items: removed, patched: beforePatches }`
+// `after`  holds `{ _delta: 1, items: added,   patched: afterPatches }`
+// Each patch entry identifies the act by `match` (its stable `id`, or composite key)
+// and stores only the fields that changed (`fields`).
+export interface SeenDeltaPatch {
+  match: string;
+  fields: Record<string, unknown>;
+}
+
+export interface SeenDelta {
+  _delta: 1;
+  items: Record<string, unknown>[];
+  patched: SeenDeltaPatch[];
+}
+
+export function isSeenDelta(v: unknown): v is SeenDelta {
+  return Boolean(
+    v &&
+      typeof v === 'object' &&
+      !Array.isArray(v) &&
+      (v as Record<string, unknown>)._delta === 1 &&
+      Array.isArray((v as Record<string, unknown>).items) &&
+      Array.isArray((v as Record<string, unknown>).patched),
+  );
+}
+
+function seenMatchKey(item: Record<string, unknown>): string {
+  if (typeof item.id === 'string' && item.id) return `id:${item.id}`;
+  return `k:${String(item.key ?? '')}\u0000${String(item.slotId ?? '')}\u0000${String(item.set ?? '')}\u0000${String(item.name ?? '')}`;
+}
+
+function indexSeen(list: unknown[]): Map<string, Record<string, unknown>> {
+  const map = new Map<string, Record<string, unknown>>();
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'object') continue;
+    const obj = raw as Record<string, unknown>;
+    let key = seenMatchKey(obj);
+    if (map.has(key)) {
+      let n = 1;
+      while (map.has(`${key}#${n}`)) n += 1;
+      key = `${key}#${n}`;
+    }
+    map.set(key, obj);
+  }
+  return map;
+}
+
+function seenFieldMatches(item: Record<string, unknown>, fields: Record<string, unknown>): boolean {
+  for (const [k, expected] of Object.entries(fields)) {
+    if (!sameValue(item[k] ?? null, expected ?? null)) return false;
+  }
+  return true;
+}
+
+// Compute a compact symmetric delta between two `seen` arrays. Returns null when nothing changed.
+// Matches acts by `id` when present on both sides, falling back to composite key.
+export function diffSeen(beforeList: unknown[], afterList: unknown[]): { before: SeenDelta; after: SeenDelta } | null {
+  const beforeMap = indexSeen(beforeList);
+  const afterMap = indexSeen(afterList);
+  const removed: Record<string, unknown>[] = [];
+  const added: Record<string, unknown>[] = [];
+  const beforePatches: SeenDeltaPatch[] = [];
+  const afterPatches: SeenDeltaPatch[] = [];
+
+  for (const [mk, bObj] of beforeMap) {
+    const aObj = afterMap.get(mk);
+    if (!aObj) {
+      removed.push(bObj);
+      continue;
+    }
+    const keys = new Set([...Object.keys(bObj), ...Object.keys(aObj)]);
+    const bFields: Record<string, unknown> = {};
+    const aFields: Record<string, unknown> = {};
+    let changed = false;
+    for (const k of [...keys].sort()) {
+      const bv = bObj[k] === undefined ? null : bObj[k];
+      const av = aObj[k] === undefined ? null : aObj[k];
+      if (!sameValue(bv, av)) {
+        bFields[k] = bv;
+        aFields[k] = av;
+        changed = true;
+      }
+    }
+    if (changed) {
+      beforePatches.push({ match: mk, fields: bFields });
+      afterPatches.push({ match: mk, fields: aFields });
+    }
+  }
+  for (const [mk, aObj] of afterMap) {
+    if (!beforeMap.has(mk)) added.push(aObj);
+  }
+  if (!removed.length && !added.length && !beforePatches.length) return null;
+  return {
+    before: { _delta: 1, items: removed, patched: beforePatches },
+    after: { _delta: 1, items: added, patched: afterPatches },
+  };
+}
+
+// Verify that a `_delta: 1` `seen` entry can be cleanly undone against the current `seen` array.
+// Untouched acts may have changed concurrently without blocking undo of this delta.
+export function checkSeenDeltaUndo(current: unknown, beforeDelta: SeenDelta, afterDelta: SeenDelta): UndoCheck {
+  if (!Array.isArray(current)) return { ok: false, reason: 'value-changed' };
+  const currentMap = indexSeen(current);
+  // Every item added by this change must still exist and match what was added.
+  for (const raw of afterDelta.items) {
+    const mk = seenMatchKey(raw);
+    const cur = currentMap.get(mk);
+    if (!cur || !sameValue(cur, raw)) return { ok: false, reason: 'value-changed' };
+  }
+  // Every item removed by this change must still be absent.
+  for (const raw of beforeDelta.items) {
+    const mk = seenMatchKey(raw);
+    if (currentMap.has(mk)) return { ok: false, reason: 'value-changed' };
+  }
+  // Every patched act must still hold the logged `after` values for the changed fields.
+  for (const p of afterDelta.patched) {
+    const cur = currentMap.get(p.match);
+    if (!cur || !seenFieldMatches(cur, p.fields)) return { ok: false, reason: 'value-changed' };
+  }
+  return { ok: true };
+}
+
+// Apply the inverse of a `_delta: 1` `seen` entry to the current `seen` array.
+export function applySeenDeltaUndo<T>(current: T[], beforeDelta: SeenDelta, afterDelta: SeenDelta): T[] {
+  const dropKeys = new Set(afterDelta.items.map((item) => seenMatchKey(item)));
+  const patchByKey = new Map(beforeDelta.patched.map((p) => [p.match, p.fields]));
+  const next: Record<string, unknown>[] = [];
+  for (const raw of current) {
+    if (!raw || typeof raw !== 'object') continue;
+    const obj = raw as Record<string, unknown>;
+    const mk = seenMatchKey(obj);
+    if (dropKeys.has(mk)) {
+      dropKeys.delete(mk);
+      continue;
+    }
+    const restoreFields = patchByKey.get(mk);
+    if (restoreFields) {
+      const updated: Record<string, unknown> = { ...obj };
+      for (const [k, v] of Object.entries(restoreFields)) {
+        if (v === null || v === undefined) delete updated[k];
+        else updated[k] = v;
+      }
+      next.push(updated);
+    } else {
+      next.push(obj);
+    }
+  }
+  for (const removed of beforeDelta.items) {
+    next.push(removed);
+  }
+  return next as T[];
+}
+
 // Decide whether an undo may write back. A sensitive field needs the vault unlocked, and a sensitive
 // row that stored no ciphertext (plaintext notes, or rows from before the vault) has nothing to write back.
 // A note whose earlier value is not stored is never written back as empty: that would erase it.
 // Any field changed since the logged write is left alone.
+// Both compact `_delta: 1` `seen` rows and legacy/SQL full-array `seen` rows are supported.
 export function checkUndo(entry: ActivityEntry, current: unknown, vaultLocked: boolean): UndoCheck {
   if (entry.sensitive && vaultLocked) return { ok: false, reason: 'vault-locked' };
   if (entry.sensitive && entry.before === null && entry.after === null) return { ok: false, reason: 'not-undoable' };
   if (entry.field === 'notes' && entry.before === null) return { ok: false, reason: 'not-undoable' };
+  if (entry.field === 'seen' && isSeenDelta(entry.before) && isSeenDelta(entry.after)) {
+    return checkSeenDeltaUndo(current, entry.before, entry.after);
+  }
   if (!sameValue(current, entry.after)) return { ok: false, reason: 'value-changed' };
   return { ok: true };
 }
@@ -75,8 +233,9 @@ export interface ActivityDraft {
   sensitive: boolean;
 }
 
-// Fields that are bookkeeping, not something you chose. They never make a log row.
-const IGNORED_FIELDS = new Set(['id', 'createdAt', 'updatedAt', 'deletedAt']);
+// Fields that are bookkeeping or derived/system state, not something you chose. They never make a log row.
+// `refs` is derived from venue/city/series/companions and previously leaked companionIds UUIDs with sensitive=false.
+const IGNORED_FIELDS = new Set(['id', 'createdAt', 'updatedAt', 'deletedAt', 'details', 'sources', 'refs', 'weather', 'lineupJobId']);
 
 // Work out what changed between the stored event and the one being saved.
 // A new event gives one 'create' row; an edit gives one 'update' row per changed field.
@@ -90,6 +249,13 @@ export function diffEvent(before: LoggedEvent | null, after: LoggedEvent, isCiph
     const b = (before as unknown as Record<string, unknown>)[key];
     const a = (after as unknown as Record<string, unknown>)[key];
     if (stableJson(b) === stableJson(a)) continue;
+    if (key === 'seen' && Array.isArray(b) && Array.isArray(a)) {
+      const delta = diffSeen(b, a);
+      if (delta) {
+        drafts.push({ eventId: after.id, action: 'update', field: key, before: delta.before, after: delta.after, sensitive: false });
+      }
+      continue;
+    }
     const sensitive = isSensitiveField(key);
     if (key === 'personIds') {
       drafts.push({ eventId: after.id, action: 'update', field: key, before: canonicalIds(b), after: canonicalIds(a), sensitive });
