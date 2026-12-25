@@ -24,7 +24,8 @@ import type { GuardedReader } from '../reader/guardedReader';
 import { currentBudget } from '../lineup/budget';
 import { startTrace, type Trace } from '../telemetry/trace';
 import { geminiReader } from './detailsGemini';
-import { DetailCandidate, DetailsStatus, EventDetails, EventField, EVENT_FIELDS, LoggedEvent } from './types';
+import { guessFormat } from './formatGuess';
+import { DetailCandidate, DetailsStatus, EventDetails, EventField, EventTypeHint, EVENT_FIELDS, LoggedEvent, StagedPerformer } from './types';
 import type { ResolutionOrigin } from './activityLog';
 
 export type { ResolutionOrigin };
@@ -228,23 +229,36 @@ export const ticketmasterFinder: DetailFinder = {
         : undefined;
       const startDate = runs[0]?.start;
       const lastEnd = runs[runs.length - 1]?.end;
-      const endDate = startDate && lastEnd && lastEnd !== startDate ? lastEnd : undefined;
+      const explicitEnd = events.map((e) => e.dates?.end?.localDate).filter((d): d is string => Boolean(d)).sort().pop();
+      const computedEnd = startDate && lastEnd && lastEnd !== startDate ? lastEnd : undefined;
+      const endDate = computedEnd ?? (startDate && explicitEnd && explicitEnd > startDate ? explicitEnd : undefined);
       const v = events[0]._embedded?.venues?.[0];
       const url = events[0].url ?? `https://www.ticketmaster.com/event/${events[0].id}`;
       const names = [...new Set<string>(events.flatMap((e) => (e._embedded?.attractions ?? []).map((a) => String(a.name ?? '').trim())))];
+      const classText = events
+        .flatMap((e) => e.classifications ?? [])
+        .flatMap((cl) => [cl.segment?.name, cl.genre?.name, cl.subGenre?.name, cl.type?.name, cl.subType?.name])
+        .filter(Boolean)
+        .join(' ');
+      const eventTypeHints: EventTypeHint[] = [];
+      if (/\bfestival\b/i.test(`${events[0].name} ${classText}`)) eventTypeHints.push('festival');
+      else if (/\bclub\b|\bnightclub\b/i.test(classText)) eventTypeHints.push('club_night');
+      const region = v?.state?.stateCode?.trim() || undefined;
       const c = candidate('ticketmaster', url, {
         name: events[0].name,
         startDate,
         endDate,
         venue: v?.name,
         city: cityLabel(v?.city?.name, v?.state?.stateCode, v?.country?.countryCode),
+        region,
         country: v?.country?.name,
       });
       const performers = names.filter(Boolean).map((name) => ({ name, sourceType: 'ticketmaster' as const, sourceUrl: url }));
       return {
         ...c,
         ...(weekends ? { weekends } : {}),
-        ...(performers.length ? { performers } : {}),
+        ...(performers.length ? { performers, billSize: performers.length } : {}),
+        ...(eventTypeHints.length ? { eventTypeHints } : {}),
       };
     });
   },
@@ -277,14 +291,23 @@ export const setlistfmFinder: DetailFinder = {
     const toCandidate = (s: any): DetailCandidate => {
       const [d, m, y] = String(s.eventDate ?? '').split('-');
       const url = s.url ?? 'https://www.setlist.fm';
+      const region = typeof s.venue?.city?.stateCode === 'string' && s.venue.city.stateCode.trim()
+        ? s.venue.city.stateCode.trim()
+        : undefined;
+      const eventTypeHints: EventTypeHint[] = /\bfestival\b/i.test(`${s.tour?.name ?? ''} ${s.info ?? ''}`) ? ['festival'] : [];
       const c = candidate('setlistfm', url, {
         name: s.artist?.name,
         startDate: y ? `${y}-${m}-${d}` : undefined,
         venue: s.venue?.name,
         city: cityLabel(s.venue?.city?.name, s.venue?.city?.stateCode, s.venue?.city?.country?.code),
+        region,
         country: s.venue?.city?.country?.name,
       });
-      return { ...c, performers: [{ name: String(s.artist.name), sourceType: 'setlistfm' as const, sourceUrl: url }] };
+      return {
+        ...c,
+        performers: [{ name: String(s.artist.name), sourceType: 'setlistfm' as const, sourceUrl: url }],
+        ...(eventTypeHints.length ? { eventTypeHints } : {}),
+      };
     };
     const page = async (p: number): Promise<any[]> => {
       const params: Record<string, string> = { artistName: q.name, p: String(p) };
@@ -326,8 +349,15 @@ export const clashfinderFinder: DetailFinder = {
     }
     const match = matchEdition(entries, q.name, q.year!, q.startDate);
     if (!match) return [];
+    const billSize = typeof match.numActs === 'number' && match.numActs > 0 ? match.numActs : undefined;
+    const eventTypeHints: EventTypeHint[] = billSize && billSize >= 8 ? ['festival', 'multi_stage'] : ['festival'];
     const c = candidate('clashfinder', `https://clashfinder.com/s/${match.slug}/`, { name: match.name, startDate: match.startDate });
-    return !q.month && !q.startDate ? [c] : inWindow(c.startDate, searchWindow(q)) ? [c] : [];
+    const enriched: DetailCandidate = {
+      ...c,
+      ...(billSize ? { billSize } : {}),
+      eventTypeHints,
+    };
+    return !q.month && !q.startDate ? [enriched] : inWindow(enriched.startDate, searchWindow(q)) ? [enriched] : [];
   },
 };
 
@@ -1283,12 +1313,86 @@ export async function researchEvent(
   }
 
   if (catalog) await persistOccurrence(event, found, catalog, notes);
-  const merged = rankCandidates(mergeCandidates(found), event.venue).map((c) => ({
+  const NOISE_PERFORMER_RE =
+    /^(?:doors?(?:\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?|tba|tbd|more tba|special guests?|local support|support tba|presents?|all ages|21\+|18\+|vip|ga|general admission)$|\bpresents?\b$/i;
+  const isNoisyPerformerName = (name: string): boolean => {
+    const t = name.trim();
+    if (t.length < 2) return true;
+    return NOISE_PERFORMER_RE.test(t);
+  };
+
+  let merged = rankCandidates(mergeCandidates(found), event.venue).map((c) => ({
     ...c,
     ...(!c.seriesSlug && blurb.seriesSlug ? { seriesSlug: blurb.seriesSlug } : {}),
     ...(!c.seriesName && blurb.seriesName ? { seriesName: blurb.seriesName } : {}),
-    ...(!c.inferredFormat && blurb.inferredFormat ? { inferredFormat: blurb.inferredFormat } : {}),
   }));
+
+  // Post-resolution venue defaultFormat lookup (at most 1 batched call for venues not already in blurb).
+  const resolvedVenueFormats = new Map<string, string>();
+  if (typeof activeStore?.listVenuesByAliases === 'function') {
+    const venueAliases = [...new Set(merged.slice(0, MAX_CANDIDATES).map((c) => (c.venue ? normalizeName(c.venue) : '')).filter(Boolean))];
+    if (venueAliases.length > 0) {
+      try {
+        const hits = await activeStore.listVenuesByAliases(venueAliases);
+        for (const [alias, list] of hits.entries()) {
+          const fmts = [...new Set(list.map((v) => v.defaultFormat?.trim()).filter((f): f is string => Boolean(f)))];
+          if (fmts.length === 1) resolvedVenueFormats.set(alias, fmts[0]);
+        }
+      } catch {
+        // Best-effort enrichment; never block research.
+      }
+    }
+  }
+
+  // Batched performer staging (at most 1 batched DB lookup; zero auto-creation of canonical_artists).
+  const allCleanPerformers = new Set<string>();
+  for (const c of merged.slice(0, MAX_CANDIDATES)) {
+    for (const p of c.performers ?? []) {
+      if (!isNoisyPerformerName(p.name)) {
+        const norm = normalizeName(p.name);
+        if (norm) allCleanPerformers.add(norm);
+      }
+    }
+  }
+  const artistKeyLookup = new Map<string, string>();
+  if (allCleanPerformers.size > 0 && typeof activeStore?.resolveArtistKeys === 'function') {
+    try {
+      const resolved = await activeStore.resolveArtistKeys([...allCleanPerformers]);
+      for (const [k, v] of resolved.entries()) artistKeyLookup.set(k, v);
+    } catch {
+      // Best-effort enrichment; never block research.
+    }
+  }
+
+  merged = merged.map((c) => {
+    const cleanPerfs: StagedPerformer[] = [];
+    const seenNorm = new Set<string>();
+    for (const p of c.performers ?? []) {
+      if (isNoisyPerformerName(p.name)) continue;
+      const norm = normalizeName(p.name);
+      if (!norm || seenNorm.has(norm)) continue;
+      seenNorm.add(norm);
+      cleanPerfs.push({ rawName: p.name.trim(), artistKey: artistKeyLookup.get(norm) ?? null, role: 'unknown' });
+    }
+    const venueFmt = c.venue ? resolvedVenueFormats.get(normalizeName(c.venue)) : undefined;
+    const guessed = guessFormat({
+      name: c.name ?? searchName,
+      festival: blurb.seriesKind === 'festival',
+      festivalReason: blurb.seriesName ? `Matched series: ${blurb.seriesName}` : undefined,
+      isAfterparty: blurb.isAfterparty,
+      startDate: c.startDate,
+      endDate: c.endDate,
+      stageCount: c.stageCount,
+      billSize: c.billSize ?? (cleanPerfs.length > 0 ? cleanPerfs.length : undefined),
+      eventTypeHints: c.eventTypeHints,
+      venueDefaultFormat: venueFmt ?? blurb.venueDefaultFormat,
+    });
+    return {
+      ...c,
+      ...(cleanPerfs.length > 0 ? { stagedPerformers: cleanPerfs } : {}),
+      ...(guessed ? { inferredFormat: { format: guessed.format, by: guessed.by, reason: guessed.reason } } : c.inferredFormat ? { inferredFormat: c.inferredFormat } : {}),
+    };
+  });
   if (!merged.length) {
     return year
       ? done({ status: 'none', candidates: [], notes })

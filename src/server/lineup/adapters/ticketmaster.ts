@@ -17,7 +17,14 @@ export interface TmEvent {
   id: string;
   name: string;
   url?: string;
-  dates?: { start?: { localDate?: string } };
+  dates?: { start?: { localDate?: string }; end?: { localDate?: string } };
+  classifications?: Array<{
+    segment?: { name?: string };
+    genre?: { name?: string };
+    subGenre?: { name?: string };
+    type?: { name?: string };
+    subType?: { name?: string };
+  }>;
   _embedded?: {
     venues?: Array<{ name?: string; city?: { name?: string }; state?: { stateCode?: string }; country?: { name?: string; countryCode?: string } }>;
     attractions?: Array<{ id: string; name: string }>;

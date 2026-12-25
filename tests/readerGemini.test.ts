@@ -65,7 +65,7 @@ test('bad JSON, wrong shape and MAX_TOKENS are invalid_json', async () => {
 });
 
 test('details: DETAILS_SYSTEM, only string fields and optional weekendQuotes string array', async () => {
-  assert.equal(DETAILS_PROMPT_VERSION, 'details@3');
+  assert.equal(DETAILS_PROMPT_VERSION, 'details@4');
   assert.ok('weekendQuotes' in DETAILS_SCHEMA.properties);
   const f = fake('m', { text: '{"venue":"Hall","city":"Oslo"}' });
   const reader = createGeminiReader(f.client);

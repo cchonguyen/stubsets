@@ -33,25 +33,31 @@ export interface GeminiClient {
 
 export interface ExtractedDetails {
   dateQuote?: string;
+  endDate?: string;
   weekendQuotes?: string[];
   venue?: string;
   city?: string;
   region?: string;
   country?: string;
   placeQuote?: string;
+  performers?: string[];
+  eventTypeHints?: string[];
   // Places the page does not state outright but that follow from its words. Checked in code (events/detailsGemini.ts).
   inferred?: Array<{ field: string; value: string; quote: string; reason: string }>;
 }
 
-export const DETAILS_PROMPT_VERSION = 'details@3';
+export const DETAILS_PROMPT_VERSION = 'details@4';
 
 export const DETAILS_SYSTEM = `You copy where and when one event took place out of a web page. Rules:
 - Use only the PAGE TEXT provided. Never use outside knowledge and never guess.
 - The event is named below. Ignore other events, dates, cities or editions the page lists.
 - "dateQuote": an exact substring of the page text (up to 120 characters) that states the event's date or dates, written as on the page. Leave it out if the page does not state a full date for this event.
+- "endDate": optional YYYY-MM-DD end date only when the page explicitly states a multi-day range for this event.
 - "weekendQuotes": when the page explicitly lists separate Weekend 1 / Weekend 2 (etc.) date ranges for this event, an array of exact substrings of the page text (each up to 120 characters), one per weekend. Omit when the event does not list separate weekends.
 - "venue", "city", "region" (state or province), "country": copied exactly as written on the page, each only if the page states it for this event.
 - "placeQuote": an exact substring of the page text (up to 200 characters) that contains every place value you gave.
+- "performers": optional array of up to 15 performing artist names copied exactly as written on the page for this event (exclude stage names, sponsors, doors/times, and "TBA").
+- "eventTypeHints": optional array drawn ONLY from ["afterparty", "pre_party", "festival", "multi_stage", "residency", "club_night"] when explicitly supported by the page text.
 - "inferred": a list, only for "venue", "city", "region" (state or province) or "country" of THIS event that the page does not state outright but that follows from words on the page (for example a street address line that names the city, or "Austin, TX" giving the region TX). Each item has "field", "value", "quote" (an exact substring of the page text, up to 200 characters, containing the words the inference rests on) and "reason" (one short sentence naming those words). Never infer a date. Never use outside knowledge about the venue or event. Leave a field out instead of guessing. Do not repeat a field you already gave as stated.
 - If the page is not about this event, return an empty object.`;
 
@@ -59,12 +65,21 @@ export const DETAILS_SCHEMA = {
   type: Type.OBJECT,
   properties: {
     dateQuote: { type: Type.STRING },
+    endDate: { type: Type.STRING },
     weekendQuotes: { type: Type.ARRAY, items: { type: Type.STRING } },
     venue: { type: Type.STRING },
     city: { type: Type.STRING },
     region: { type: Type.STRING },
     country: { type: Type.STRING },
     placeQuote: { type: Type.STRING },
+    performers: { type: Type.ARRAY, items: { type: Type.STRING } },
+    eventTypeHints: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.STRING,
+        enum: ['afterparty', 'pre_party', 'festival', 'multi_stage', 'residency', 'club_night'],
+      },
+    },
     inferred: {
       type: Type.ARRAY,
       items: {

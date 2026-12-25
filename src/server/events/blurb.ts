@@ -7,6 +7,7 @@ import type { LoggedEvent } from './types';
 // Every method is optional so tests and callers without a store degrade cleanly.
 export interface BlurbStore {
   resolveArtistKey?(normalized: string): Promise<string | null>;
+  resolveArtistKeys?(normalizedNames: string[]): Promise<Map<string, string>>;
   getArtist?(key: string): Promise<{ key: string; name: string } | null>;
   findVenuesByAliases?(
     aliasesNormalized: string[],
