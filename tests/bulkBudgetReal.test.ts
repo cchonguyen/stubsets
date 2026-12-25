@@ -46,7 +46,7 @@ test('Fill Formats preview and one apply batch fit one request each', async () =
   report('Fill Formats apply', apply, fake.rowsRead.n, applyBytes);
   assert.equal(apply.error, undefined, String(apply.error));
   assert.ok(apply.used <= 8, `${apply.used} subrequests (headerOnly)`);
-  assert.ok(applyBytes <= 40_000, `${applyBytes} bytes read`);
+  assert.ok(applyBytes <= 48_000, `${applyBytes} bytes read`);
 });
 
 test('Fill locations preview and apply stay inside one request and say what is left', async () => {

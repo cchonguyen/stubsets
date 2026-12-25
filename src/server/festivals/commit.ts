@@ -11,7 +11,7 @@ import type { BrandStore } from '../brands/store';
 import { normalizeName } from '../lineup/normalizeName';
 import { seriesSlugFor } from '../lineup/text';
 import { writeEdition } from '../canon/editions';
-import type { Entity, HistoryEntry } from '../entities/types';
+import type { Entity } from '../entities/types';
 import { runReserved } from '../lineup/budget';
 import { parseTourCsv, type TourRow } from '../tours/csv';
 import { actNamesOf, saveCatalogFor, type DryRunResult } from '../tours/dryRun';
@@ -163,37 +163,13 @@ export async function commitFestivalsChunk(input: FestivalCommitInput): Promise<
     const key = normalizeName(ref.name);
     const made = madeOrgs.get(key);
     if (made) return made;
-    // The owner's own record of this name, if any, gives the shared record its id, so both stay one organization.
-    const own = orgStore === store
-      ? undefined
-      : (await store.listEntities({ kind: 'organization' })).find((e) => e.kind === 'organization' && !e.mergedIntoId && e.nameNormalized === key);
-    let entity: Entity;
-    if (own) {
-      entity = own;
-      await orgStore.addEntities([own]);
-    } else {
-      // Written directly: the dry run already found no organizer of this name, and the Manage helper reads every
-      // record and event first, which a save request cannot afford (Worker subrequest limit).
-      entity = { id: randomUUID(), kind: 'organization', name: ref.name, nameNormalized: key, attrs: {}, createdAt: now, updatedAt: now };
-      await orgStore.addEntities([entity]);
-      const entry: HistoryEntry = {
-        id: randomUUID(),
-        operation: 'create',
-        summary: `Added organization "${ref.name}"`,
-        sourceEntityId: entity.id,
-        entities: { before: [], after: [entity] },
-        touched: [entity.id],
-        aliases: { before: [], after: [] },
-        links: { before: [], after: [] },
-        events: [],
-        createdAt: now,
-      };
-      await orgStore.putEntityHistory(entry);
-      if (orgStore !== store) await store.addEntities([entity]);
-    }
+    // Written directly into shared organizations: the dry run already found no organizer of this name,
+    // and the Manage helper reads every record and event first (Worker subrequest limit).
+    const entity: Entity = { id: randomUUID(), kind: 'organization', name: ref.name, nameNormalized: key, attrs: {}, createdAt: now, updatedAt: now };
+    await orgStore.addEntities([entity]);
     madeOrgs.set(key, entity.id);
     counts.organizationsCreated++;
-    changes.push({ tableName: 'entities', rowKey: { id: entity.id }, action: 'created', oldValue: null, newValue: { name: entity.name }, editionChangeId: null });
+    changes.push({ tableName: 'organizations', rowKey: { id: entity.id }, action: 'created', oldValue: null, newValue: { name: entity.name }, editionChangeId: null });
     return entity.id;
   };
 

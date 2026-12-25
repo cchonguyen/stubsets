@@ -4,7 +4,7 @@
 import { dbError } from '../lineup/budget';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export type ImportTable = 'event_series' | 'brands' | 'entities' | 'event_editions' | 'canonical_artists';
+export type ImportTable = 'event_series' | 'brands' | 'entities' | 'organizations' | 'event_editions' | 'canonical_artists';
 export type ImportAction = 'created' | 'filled' | 'ticked';
 
 export interface ImportBatch {

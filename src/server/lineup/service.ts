@@ -52,11 +52,11 @@ export async function createStore(opts: { requireSupabase?: boolean } = {}): Pro
     return withEntityLinks(fileStore());
   }
   const store = new SupabaseLineupStore(client);
-  // The entity tables (0014) are optional for now: without them events save
+  // The entity tables (0020 / 0090) are optional for now: without them events save
   // with their names only, as before.
-  const entities = await client.from('entities').select('id').limit(1);
+  const entities = await client.from('user_entities').select('id').limit(1);
   if (entities.error) {
-    console.warn(`Supabase table entities unavailable (${entities.error.message}). Apply supabase/migrations/0014_entities.sql; saving events without record IDs until then.`);
+    console.warn(`Supabase table user_entities unavailable (${entities.error.message}). Apply supabase/migrations/0020_per_member_entities.sql; saving events without record IDs until then.`);
     return store;
   }
   return withEntityLinks(store);

@@ -192,10 +192,12 @@ function stubClient(rows: unknown[]) {
       return builder;
     };
   }
+  builder.maybeSingle = () => Promise.resolve({ data: null, error: null });
   builder.then = (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
     Promise.resolve({ data: rows, error: null }).then(resolve, reject);
   const db = {
     from: (table: string) => {
+      if (table === 'members') return { select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: null, error: null }) }) }) };
       calls.push({ method: 'from', args: [table] });
       return builder;
     },
@@ -216,7 +218,7 @@ test('Supabase query filters on operation before the limit, ordered by created_a
   await new SupabaseLineupStore(db).listCanonicalHistoryPage({ limit: 10 });
 
   assert.deepEqual(calls.map((c) => c.method), ['from', 'select', 'in', 'order', 'order', 'limit']);
-  assert.deepEqual(calls[0].args, ['entity_history']);
+  assert.deepEqual(calls[0].args, ['user_entity_history']);
   assert.deepEqual(calls[1].args, ['id, operation, created_at, undone_at, manifest']);
   assert.deepEqual(calls[2].args, ['operation', [...CANONICAL_OPERATIONS]]);
   assert.deepEqual(calls[3].args, ['created_at', { ascending: false }]);
