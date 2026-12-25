@@ -533,11 +533,16 @@ test('planner: a seen-text rewrite plans one activity row per changed event, the
   assert.equal(row.sensitive, false);
   assert.deepEqual(row.before, canonical.events.before[0].seen);
   assert.deepEqual(row.after, canonical.events.after[0].seen);
-  // The TypeScript store logs a save through diffEvent: the seen field's row must match it exactly.
+  // The SQL canonical_apply_artist_change RPC still writes full-array `seen` rows (supported by checkUndo/undoActivity),
+  // while the TypeScript store logs compact `_delta: 1` rows through diffEvent (Pass 2 P1a).
   const logged = diffEvent({ ...LOGGED, seen: row.before } as any, { ...LOGGED, seen: row.after } as any)
     .filter((d) => d.field === 'seen')
     .map((d) => ({ event_id: d.eventId, action: d.action, field: d.field, before: d.before, after: d.after, sensitive: d.sensitive }));
-  assert.deepEqual(canonical.activity, logged);
+  assert.equal(logged.length, 1);
+  assert.equal((logged[0].before as any)._delta, 1);
+  assert.equal((logged[0].after as any)._delta, 1);
+  assert.deepEqual((logged[0].before as any).items, row.before);
+  assert.deepEqual((logged[0].after as any).items, row.after);
   // Planning writes nothing: the activity list is part of the plan, not a write.
   assert.equal((await base.listEvents()).length, 1);
 });

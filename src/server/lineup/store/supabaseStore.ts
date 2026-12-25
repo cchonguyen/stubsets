@@ -947,7 +947,7 @@ export class SupabaseLineupStore implements LineupStore {
       venue: e.venue ?? null,
       city: e.city ?? null,
       region: e.region ?? null,
-      country: e.country ?? null,
+      country: normalizeCountryDisplay(e.country) ?? null,
       weekends: e.weekends ?? [],
       venue_id: e.venueId ?? null,
       subject_key: e.subjectKey ?? null,
@@ -1435,7 +1435,7 @@ export class SupabaseLineupStore implements LineupStore {
       venue: e.venue ?? null,
       city: e.city ?? null,
       region: e.region ?? null,
-      country: e.country ?? null,
+      country: normalizeCountryDisplay(e.country) ?? null,
       sources: e.sources,
       details: e.details,
       lineup_job_id: e.lineupJobId ?? null,
@@ -3147,26 +3147,18 @@ export class SupabaseLineupStore implements LineupStore {
     };
   }
 
-  // source_response_cache (0019) is optional: without it nothing is cached.
-  async getCachedResponse(key: string, now: Date) {
-    const { data, error } = await this.db.from('source_response_cache').select('*').eq('key', key).gt('expires_at', now.toISOString()).maybeSingle();
-    if (error || !data) return null;
-    const r = data as any;
-    return { key: r.key, sourceType: r.source_type, status: r.status, body: r.body, fetchedAt: r.fetched_at, expiresAt: r.expires_at };
+  // Production response caching runs in Cloudflare R2 via withR2ResponseCache().
+  // The legacy Postgres source_response_cache table was retired in migration 0089.
+  async getCachedResponse(_key: string, _now: Date) {
+    return null;
   }
 
-  async putCachedResponse(e: CachedResponse) {
-    const { error } = await this.db.from('source_response_cache').upsert({
-      key: e.key, source_type: e.sourceType, status: e.status, body: e.body, fetched_at: e.fetchedAt, expires_at: e.expiresAt,
-    });
-    if (error) console.warn('putCachedResponse failed:', error.message);
+  async putCachedResponse(_e: CachedResponse) {
+    // No-op: R2 wrapper handles caching in production.
   }
 
-  async purgeCachedResponses(olderThan: string): Promise<number> {
-    if (this.scope) return 0;
-    const { data, error } = await this.db.from('source_response_cache').delete().lt('expires_at', olderThan).select('key');
-    if (error) return 0;
-    return (data ?? []).length;
+  async purgeCachedResponses(_olderThan: string): Promise<number> {
+    return 0;
   }
 
   // share_links (0015) is optional: only the share page needs it.

@@ -1735,21 +1735,28 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
     }
   }, [event.id]);
 
+  const patchChainRef = useRef<Promise<void>>(Promise.resolve());
   const sendPatch = (patch: EventPatch): Promise<boolean> => {
     update(beginSave);
-    const sent = eventsApi.update(event.id, patch).then(
-      (updated) => {
-        onChange(updated);
-        if (patch.seen !== undefined && pendingSeenRef.current === null) setOptimisticSeen(null);
-        update((t) => succeedSave(t, Date.now()));
-        flash(Object.keys(patch));
-        return true;
-      },
-      () => {
-        if (patch.seen !== undefined && pendingSeenRef.current === null) setOptimisticSeen(null);
-        update((t) => failSave(t, patch));
-        return false;
-      },
+    const sent = patchChainRef.current.then(() =>
+      eventsApi.update(event.id, patch).then(
+        (updated) => {
+          onChange(updated);
+          if (patch.seen !== undefined && pendingSeenRef.current === null) setOptimisticSeen(null);
+          update((t) => succeedSave(t, Date.now()));
+          flash(Object.keys(patch));
+          return true;
+        },
+        () => {
+          if (patch.seen !== undefined && pendingSeenRef.current === null) setOptimisticSeen(null);
+          update((t) => failSave(t, patch));
+          return false;
+        },
+      ),
+    );
+    patchChainRef.current = sent.then(
+      () => undefined,
+      () => undefined,
     );
     pendingSaves.current.add(sent);
     void sent.finally(() => pendingSaves.current.delete(sent));

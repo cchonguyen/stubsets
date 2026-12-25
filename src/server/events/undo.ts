@@ -1,5 +1,5 @@
 import type { LineupStore } from '../lineup/store/types';
-import { canonicalIds, checkUndo } from './activityLog';
+import { applySeenDeltaUndo, canonicalIds, checkUndo, isSeenDelta } from './activityLog';
 import type { LoggedEvent } from './types';
 
 export type UndoOutcome =
@@ -36,6 +36,11 @@ export async function undoActivity(store: LineupStore, activityId: string, vault
       const ids = (entry.before as string[] | null) ?? [];
       if (!(await allPeopleLive(store, ids))) return { ok: false, reason: 'person-gone' };
       await store.putEvent({ ...ev, personIds: ids });
+      return { ok: true };
+    }
+    if (field === 'seen' && isSeenDelta(entry.before) && isSeenDelta(entry.after)) {
+      const nextSeen = applySeenDeltaUndo(ev.seen ?? [], entry.before, entry.after);
+      await store.putEvent({ ...ev, seen: nextSeen });
       return { ok: true };
     }
     await store.putEvent({ ...ev, [field]: entry.before ?? null } as LoggedEvent);

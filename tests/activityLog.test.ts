@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkUndo, describeEntry, diffEvent, isSensitiveField, type ActivityEntry } from '../src/server/events/activityLog.ts';
+import { checkUndo, describeEntry, diffEvent, isSeenDelta, isSensitiveField, type ActivityEntry } from '../src/server/events/activityLog.ts';
 import type { LoggedEvent } from '../src/server/events/types.ts';
 
 const base: ActivityEntry = {
@@ -143,4 +143,77 @@ test('FileStore.listActivityPage paginates, filters by action/field/event, and s
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('diffEvent ignores derived/system fields (details, sources, refs, weather, lineupJobId) and never logs refs.companionIds', () => {
+  const before = {
+    id: 'e1',
+    name: 'Blur',
+    details: { status: 'pending', candidates: [], notes: [] },
+    sources: {},
+    refs: { venueId: 'v1', placeId: null, seriesId: null, companionIds: ['person-1'] },
+    weather: undefined,
+    lineupJobId: undefined,
+  } as unknown as LoggedEvent;
+  const after = {
+    id: 'e1',
+    name: 'Blur',
+    details: { status: 'matched', candidates: [{ id: 'c1' }], notes: ['found'] },
+    sources: { venue: { sourceType: 'ticketmaster', sourceUrl: 'https://tm.example' } },
+    refs: { venueId: 'v1', placeId: 'p1', seriesId: null, companionIds: ['person-1', 'person-2'] },
+    weather: { high: 72 },
+    lineupJobId: 'job-1',
+  } as unknown as LoggedEvent;
+  assert.deepEqual(diffEvent(before, after), []);
+});
+
+test('diffEvent emits compact symmetric _delta: 1 payloads for seen edits and ignores pure reordering', () => {
+  const actA = { id: 'a1', key: 'porter robinson', name: 'Porter Robinson', from: 'lineup' as const };
+  const actB = { id: 'a2', key: 'madeon', name: 'Madeon', from: 'lineup' as const, favourite: false };
+  const actC = { id: 'a3', key: 'zedd', name: 'Zedd', from: 'you' as const };
+
+  // Reorder only -> no log row
+  const before = { id: 'e1', name: 'Fest', seen: [actA, actB] } as unknown as LoggedEvent;
+  const reordered = { id: 'e1', name: 'Fest', seen: [actB, actA] } as unknown as LoggedEvent;
+  assert.deepEqual(diffEvent(before, reordered), []);
+
+  // Add C, remove A, toggle favourite on B
+  const after = { id: 'e1', name: 'Fest', seen: [{ ...actB, favourite: true }, actC] } as unknown as LoggedEvent;
+  const drafts = diffEvent(before, after);
+  assert.equal(drafts.length, 1);
+  assert.equal(drafts[0].field, 'seen');
+  assert.ok(isSeenDelta(drafts[0].before));
+  assert.ok(isSeenDelta(drafts[0].after));
+  assert.deepEqual(drafts[0].before, {
+    _delta: 1,
+    items: [actA],
+    patched: [{ match: 'id:a2', fields: { favourite: false } }],
+  });
+  assert.deepEqual(drafts[0].after, {
+    _delta: 1,
+    items: [actC],
+    patched: [{ match: 'id:a2', fields: { favourite: true } }],
+  });
+
+  // checkUndo allows non-conflicting concurrent edit to an untouched act D
+  const actD = { id: 'a4', key: 'flume', name: 'Flume', from: 'you' as const };
+  const entry: ActivityEntry = { id: 'log1', ...drafts[0], at: '2026-12-25T00:00:00Z' };
+  assert.deepEqual(checkUndo(entry, [...after.seen, actD], false), { ok: true });
+
+  // checkUndo rejects conflicting edit to the same patched act B
+  assert.deepEqual(checkUndo(entry, [{ ...actB, favourite: false }, actC], false), { ok: false, reason: 'value-changed' });
+
+  // Legacy / SQL full-array seen rows (canonical_apply_artist_change) still validate exact equality
+  const fullEntry: ActivityEntry = {
+    id: 'log2',
+    eventId: 'e1',
+    action: 'update',
+    field: 'seen',
+    before: [actA],
+    after: [actB],
+    sensitive: false,
+    at: '2026-12-25T00:00:00Z',
+  };
+  assert.deepEqual(checkUndo(fullEntry, [actB], false), { ok: true });
+  assert.deepEqual(checkUndo(fullEntry, [actB, actC], false), { ok: false, reason: 'value-changed' });
 });
