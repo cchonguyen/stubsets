@@ -5,6 +5,7 @@ import type { GuardedReader } from '../reader/guardedReader';
 import { domainOf, htmlToText, isVerbatim, normalizeName } from '../lineup/text';
 import { braveWebSearch, matchesEventRelevance } from '../lineup/search';
 import { findDates } from './parse';
+import { CODES, splitCity } from './regions';
 import { applyCandidate, braveFinder, DetailQuery, DetailReader, getQueryStats, mergeCandidates, searchWindow, webQuery } from './details';
 import { DetailCandidate, EventField, LoggedEvent } from './types';
 
@@ -375,7 +376,15 @@ export function checkedCandidate(
   q: DetailQuery,
   url: string,
   pageText: string,
-  got: { dateQuote?: string; weekendQuotes?: string[]; venue?: string; city?: string; country?: string; placeQuote?: string },
+  got: {
+    dateQuote?: string;
+    weekendQuotes?: string[];
+    venue?: string;
+    city?: string;
+    region?: string | null;
+    country?: string;
+    placeQuote?: string;
+  },
 ): DetailCandidate | null {
   const page = normalizeName(pageText);
   const onPage = (quote?: string) => typeof quote === 'string' && Boolean(quote.trim()) && isVerbatim(quote, quote, page);
@@ -418,11 +427,29 @@ export function checkedCandidate(
   };
   const fields: EventField[] = endDate ? ['startDate', 'endDate'] : ['startDate'];
   if (onPage(got.placeQuote)) {
-    for (const f of ['venue', 'city', 'country'] as const) {
+    for (const f of ['venue', 'city', 'region', 'country'] as const) {
       const v = typeof got[f] === 'string' ? got[f]!.trim() : '';
       if (v && isVerbatim(v, got.placeQuote!, page)) {
-        c[f] = v;
+        if (f === 'region') {
+          c.region = splitCity({ city: 'X', region: v }, true, false).region ?? v;
+        } else {
+          c[f] = v;
+        }
         fields.push(f);
+      }
+    }
+    // Deterministic US/CA state/province fallback: when Gemini leaves region null/empty
+    // and the verbatim quote contains "<city>, <2-letter US/CA code>", extract region
+    // without coercing international cities into "City, ST".
+    if (!c.region && c.city) {
+      const bareCity = c.city.split(',')[0].trim();
+      if (bareCity) {
+        const escaped = bareCity.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const m = got.placeQuote!.match(new RegExp(`\\b${escaped}\\s*,\\s*([A-Z]{2})(?:\\s*[,;|)\\n]|$)`));
+        if (m && CODES.has(m[1])) {
+          c.region = m[1];
+          fields.push('region');
+        }
       }
     }
     if (fields.length > (endDate ? 2 : 1)) quotes.push(got.placeQuote!.trim());

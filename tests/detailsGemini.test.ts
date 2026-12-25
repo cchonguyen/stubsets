@@ -62,8 +62,9 @@ test('checkedCandidate keeps only values written on the page, and reads the date
   assert.equal(c?.startDate, '2024-10-05');
   assert.equal(c?.venue, 'Greek Theatre');
   assert.equal(c?.city, 'Los Angeles, CA');
+  assert.equal(c?.region, 'CA');
   assert.equal(c?.country, undefined);
-  assert.deepEqual(c?.sources[0].fields, ['startDate', 'venue', 'city']);
+  assert.deepEqual(c?.sources[0].fields, ['startDate', 'venue', 'city', 'region']);
   assert.equal(c?.sources[0].readBy, 'gemini');
 
   // A quote that is not on the page, or a date outside the year, gives nothing.
