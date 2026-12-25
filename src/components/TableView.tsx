@@ -488,7 +488,7 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
           value={filters.q}
           onChange={(e) => set({ q: e.target.value })}
           placeholder="Search events, venues, acts, people, notes"
-          className={`${control} basis-full sm:basis-auto sm:min-w-0 sm:flex-1`}
+          className={`${control} sm:w-auto sm:min-w-0 sm:flex-1`}
         />
         <MenuButton
           label="Sort rows"
