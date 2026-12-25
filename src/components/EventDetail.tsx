@@ -1497,9 +1497,26 @@ function pastValues(events: LoggedEvent[], field: 'venue' | 'city'): string[] {
 }
 
 
-export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChange, onDeleted, onClose, rows, onOpen, onManage, onOpenHistory }) => {
+export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, events, onChange, onDeleted, onClose, rows, onOpen, onManage, onOpenHistory }) => {
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  // GET /api/events serves slim summaries (0091: no sources/captured/input, trimmed resolved details).
+  // Hydrate those full fields from the existing eventsApi.get(id) call so EventDetail and EventSources stay complete.
+  const [hydrated, setHydrated] = useState<LoggedEvent | null>(null);
+  useEffect(() => {
+    setHydrated((prev) => (prev?.id === propEvent.id ? prev : null));
+  }, [propEvent.id]);
+  const event = useMemo(() => {
+    if (!hydrated || hydrated.id !== propEvent.id) return propEvent;
+    const hNewer = hydrated.updatedAt >= propEvent.updatedAt;
+    return {
+      ...propEvent,
+      input: hydrated.input || propEvent.input,
+      sources: hNewer || !Object.keys(propEvent.sources).length ? hydrated.sources : propEvent.sources,
+      details: hNewer || (hydrated.details.candidates.length > propEvent.details.candidates.length) ? hydrated.details : propEvent.details,
+      ...(hydrated.captured && !propEvent.captured ? { captured: hydrated.captured } : {}),
+    };
+  }, [propEvent, hydrated]);
   // Your badges for this event, from your own log (docs/specs/format-and-badges.md). Shown only to you.
   const badges = useMemo(() => {
     const list = events.some((e) => e.id === event.id) ? events.map((e) => (e.id === event.id ? event : e)) : [...events, event];
@@ -1605,23 +1622,26 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
 
   const load = useCallback(async () => {
     try {
-      const data = await eventsApi.get(event.id);
+      const data = await eventsApi.get(propEvent.id);
       setJob(data.job);
       setEdition(data.edition);
       setInferred(data.inferred ?? {});
       setInferredBilling(data.inferredBilling ?? {});
       setSuggestions(data.suggestions ?? []);
-      if (data.event && data.event.details.status !== event.details.status) {
-        onChangeRef.current(data.event);
+      if (data.event) {
+        setHydrated(data.event);
+        if (data.event.details.status !== propEvent.details.status) {
+          onChangeRef.current(data.event);
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
-  }, [event.id, event.details.status]);
+  }, [propEvent.id, propEvent.details.status]);
 
   useEffect(() => {
     void load();
-  }, [load, event.lineupJobId, event.editionId, event.seen.length, event.details.status]);
+  }, [load, propEvent.lineupJobId, propEvent.editionId, propEvent.seen.length, propEvent.details.status]);
 
   // Slower: parts of the name MusicBrainz knows as artists. Only re-query when the event id or name changes,
   // never on seen-act ticks.
@@ -1741,6 +1761,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event, events, onChang
     const sent = patchChainRef.current.then(() =>
       eventsApi.update(event.id, patch).then(
         (updated) => {
+          setHydrated(updated);
           onChange(updated);
           if (patch.seen !== undefined && pendingSeenRef.current === null) setOptimisticSeen(null);
           update((t) => succeedSave(t, Date.now()));

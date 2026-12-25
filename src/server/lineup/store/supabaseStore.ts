@@ -1540,7 +1540,14 @@ export class SupabaseLineupStore implements LineupStore {
     const now = new Date().toISOString();
     await this.writeActivity(
       list.flatMap((e) => {
-        const { seriesKind: _seriesKind, editionSubtitle: _editionSubtitle, tourStop: _tourStop, ...cleanAfter } = splitEventCity(e);
+        const {
+          seriesKind: _seriesKind,
+          editionSubtitle: _editionSubtitle,
+          tourStop: _tourStop,
+          fromEmail: _fromEmail,
+          dateConfirmed: _dateConfirmed,
+          ...cleanAfter
+        } = splitEventCity(e);
         return diffEvent(before.get(e.id) ?? null, cleanAfter, isCiphertext);
       }),
       now,
@@ -1555,6 +1562,23 @@ export class SupabaseLineupStore implements LineupStore {
   async listEvents() {
     const rows = this.check(await this.mine(this.own('logged_events').select('*').is('deleted_at', null)), 'listEvents');
     return (rows ?? []).map((r: any) => this.rowToEvent(r));
+  }
+
+  // Slim list projection (0091) for GET /api/events. Omits sources/captured/input and trims resolved details.
+  // Falls back to listEvents() during the brief deploy window before migration 0091 is applied.
+  async listEventSummaries(): Promise<LoggedEvent[]> {
+    const res = await this.mine(this.own('logged_events_slim').select('*'));
+    if (res.error) {
+      if (res.error.code === '42P01' || res.error.code === 'PGRST205' || /logged_events_slim/i.test(res.error.message ?? '')) {
+        return this.listEvents();
+      }
+      throw dbError(res.error, `Supabase listEventSummaries failed: ${res.error.message}`);
+    }
+    return (res.data ?? []).map((r: any) => ({
+      ...this.rowToEvent(r),
+      fromEmail: Boolean(r.from_email),
+      dateConfirmed: Boolean(r.date_confirmed),
+    }));
   }
 
   async latestAutoLinkWatermark(): Promise<{ editionUpdatedAt: string | null; eventUpdatedAt: string | null }> {

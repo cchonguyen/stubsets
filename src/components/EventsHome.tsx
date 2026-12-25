@@ -87,11 +87,11 @@ const Row: React.FC<{ event: LoggedEvent; lineup?: LineupSummary; researching: b
       {/* Phones stack the date in a narrow column, so the name and place get the room. */}
       <span className="w-12 shrink-0 self-start sm:hidden">
         <DateStack e={event} />
-        {dateConfirmations(event).length > 0 && <Check className="mx-auto mt-0.5 block h-3 w-3 text-good" aria-label="Date confirmed" />}
+        {(Boolean(event.dateConfirmed) || dateConfirmations(event).length > 0) && <Check className="mx-auto mt-0.5 block h-3 w-3 text-good" aria-label="Date confirmed" />}
       </span>
       <span className="hidden w-32 shrink-0 self-start pt-0.5 font-mono text-[11.5px] leading-snug tabular-nums text-text-muted sm:block">
         {whenLabel(event) ?? 'Date unknown'}
-        {dateConfirmations(event).length > 0 && <Check className="ml-1 inline h-3 w-3 text-good" aria-label="Date confirmed" />}
+        {(Boolean(event.dateConfirmed) || dateConfirmations(event).length > 0) && <Check className="ml-1 inline h-3 w-3 text-good" aria-label="Date confirmed" />}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold text-text"><EventTitle event={event} /></span>

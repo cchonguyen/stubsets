@@ -78,6 +78,7 @@ const fold = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerC
 
 // Added from a ticket email; a price an email filled on an event you typed does not count.
 export function fromEmail(e: LoggedEvent): boolean {
+  if (typeof e.fromEmail === 'boolean') return e.fromEmail;
   return Object.entries(e.sources).some(([f, s]) => f !== 'ticketPrice' && s?.sourceType === 'email');
 }
 
