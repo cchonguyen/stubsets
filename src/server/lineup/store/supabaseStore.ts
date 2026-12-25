@@ -1663,7 +1663,6 @@ export class SupabaseLineupStore implements LineupStore {
       details: e.details,
       lineup_job_id: e.lineupJobId ?? null,
       edition_id: e.editionId ?? null,
-      seen: e.seen,
       kind: e.kind ?? null,
       format: e.format ?? null,
       series: e.series ?? null,
