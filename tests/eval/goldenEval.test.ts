@@ -57,14 +57,16 @@ async function loadFixtures(): Promise<{ cases: GoldenEvalCase[]; snapshot: Cata
   };
 }
 
-test('invariant: golden fixtures contain zero forbidden PII keys', async () => {
+test('invariant: golden fixtures contain zero forbidden PII keys and preserve all 25 Brave cassettes', async () => {
   const { cases, snapshot } = await loadFixtures();
   assert.ok(cases.length >= 10, `expected at least 10 golden cases, got ${cases.length}`);
+  const braveCount = cases.filter((c) => (c.mockUpstream?.brave?.length ?? 0) >= 1).length;
+  assert.ok(braveCount >= 25, `expected at least 25 preserved Brave cassettes, got ${braveCount}`);
   assert.deepEqual(findForbiddenPiiKeys(cases, 'goldenEvents'), []);
   assert.deepEqual(findForbiddenPiiKeys(snapshot, 'catalogSnapshot'), []);
 });
 
-test('invariant: LOO masking hides target event/edition while keeping sibling anchor events queryable', async () => {
+test('invariant: LOO masking hides target event/edition while keeping sibling anchor events queryable across years', async () => {
   const { snapshot } = await loadFixtures();
   const sampleCase: GoldenEvalCase = {
     id: 'loo-check',
@@ -87,6 +89,8 @@ test('invariant: LOO masking hides target event/edition while keeping sibling an
   if (snapshot.eventSummaries.length > 1) {
     assert.equal(masked.eventSummaries.length, snapshot.eventSummaries.length - 1);
   }
+  const years = new Set(masked.eventSummaries.map((e) => e.year).filter(Boolean));
+  assert.ok(years.size >= 2, `expected multi-year sibling anchors in snapshot, got years: ${[...years].join(', ')}`);
 
   // Cold mode also strips case-specific artist/venue rows.
   const firstArtist = snapshot.canonical_artists[0];
@@ -137,25 +141,33 @@ test('golden dataset offline replay: zero false auto-applies and baseline scorec
       const cassetteFinders: DetailFinder[] = [];
       const structured = c.mockUpstream?.structured ?? [];
       if (structured.length > 0) {
-        cassetteFinders.push({
-          id: 'setlistfm',
-          enabled: () => true,
-          withoutYear: true,
-          async find() {
-            return structured.map((s, idx) => ({
-              id: `${c.id}-s-${idx}`,
-              name: s.name,
-              startDate: s.startDate,
-              endDate: s.endDate,
-              venue: s.venue,
-              city: s.city,
-              region: s.region,
-              country: s.country,
-              ...(s.chooseOnly ? { chooseOnly: true } : {}),
-              sources: [{ sourceType: s.sourceType, sourceUrl: s.sourceUrl, fields: ['startDate', 'venue', 'city'] }],
-            }));
-          },
-        });
+        const byProvider = new Map<'ticketmaster' | 'setlistfm' | 'clashfinder', typeof structured>();
+        for (const s of structured) {
+          const list = byProvider.get(s.sourceType) ?? [];
+          list.push(s);
+          byProvider.set(s.sourceType, list);
+        }
+        for (const [provider, rows] of byProvider.entries()) {
+          cassetteFinders.push({
+            id: provider,
+            enabled: () => true,
+            withoutYear: provider === 'setlistfm',
+            async find() {
+              return rows.map((s, idx) => ({
+                id: `${c.id}-${provider}-${idx}`,
+                name: s.name,
+                startDate: s.startDate,
+                endDate: s.endDate,
+                venue: s.venue,
+                city: s.city,
+                region: s.region,
+                country: s.country,
+                ...(s.chooseOnly ? { chooseOnly: true } : {}),
+                sources: [{ sourceType: s.sourceType, sourceUrl: s.sourceUrl, fields: ['startDate', 'venue', 'city'] }],
+              }));
+            },
+          });
+        }
       }
 
       const braveResults = c.mockUpstream?.brave ?? [];
@@ -208,6 +220,24 @@ test('golden dataset offline replay: zero false auto-applies and baseline scorec
 
       const sameText = (a?: string | null, b?: string | null) =>
         Boolean(a && b && normalizeName(a) === normalizeName(b));
+      const top3 = (resolved.details.candidates ?? []).slice(0, 3);
+      const cand3DateHit = Boolean(
+        c.expected.startDate &&
+          (resolved.startDate === c.expected.startDate || top3.some((cand) => cand.startDate === c.expected.startDate)),
+      );
+      const cand3VenueHit = Boolean(
+        c.expected.venue &&
+          (sameText(resolved.venue, c.expected.venue) || top3.some((cand) => sameText(cand.venue, c.expected.venue))),
+      );
+      const cand3RegionHit = Boolean(
+        c.expected.region &&
+          (sameText(resolved.region, c.expected.region) || top3.some((cand) => sameText(cand.region, c.expected.region))),
+      );
+      const headlinerHit = Boolean(
+        c.expected.headlinerName &&
+          (sameText(blurb.artistName, c.expected.headlinerName) ||
+            top3.some((cand) => (cand.performers ?? []).some((p) => sameText(p.name, c.expected.headlinerName)))),
+      );
 
       results.push({
         id: c.id,
@@ -218,10 +248,14 @@ test('golden dataset offline replay: zero false auto-applies and baseline scorec
         falseAutoApply,
         metrics: {
           artistParsed: c.expected.artistName ? sameText(blurb.artistName, c.expected.artistName) : null,
+          headliner: c.expected.headlinerName ? headlinerHit : null,
           anchorInferred: c.bucket === 'afterparty_sibling' ? blurb.anchorSource !== 'none' : null,
-          date: c.expected.startDate ? resolved.startDate === c.expected.startDate : null,
-          venue: c.expected.venue ? sameText(resolved.venue, c.expected.venue) : null,
-          region: c.expected.region ? sameText(resolved.region, c.expected.region) : null,
+          autoDate: c.expected.startDate ? resolved.startDate === c.expected.startDate : null,
+          cand3Date: c.expected.startDate ? cand3DateHit : null,
+          autoVenue: c.expected.venue ? sameText(resolved.venue, c.expected.venue) : null,
+          cand3Venue: c.expected.venue ? cand3VenueHit : null,
+          autoRegion: c.expected.region ? sameText(resolved.region, c.expected.region) : null,
+          cand3Region: c.expected.region ? cand3RegionHit : null,
           format: c.expected.format ? false : null,
           series: c.expected.seriesName ? false : null,
         },

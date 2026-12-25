@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
@@ -24,6 +24,28 @@ const CATALOG_OUT = path.join(OUT_DIR, 'catalogSnapshot.json');
 const AFTERPARTY_RE = /\b(after\s*party|afterparty|pre\s*party|preparty)\b/i;
 const CLUB_KEYWORDS = /\b(club|nightclub|bar|lounge|warehouse|underground|rave|loft|basement|hall)\b/i;
 const SHORTHAND_RE = /\b(\d{2}|20\d{2})\b|\bwknd\b|\bw[1-9]\b/i;
+const DESCRIPTOR_STOPWORDS = new Set([
+  'after',
+  'party',
+  'afterparty',
+  'pre',
+  'preparty',
+  'official',
+  'live',
+  'tour',
+  'presents',
+  'show',
+  'concert',
+  'night',
+  'day',
+  'at',
+  'the',
+  'in',
+  'with',
+  'and',
+  'festival',
+  'weekender',
+]);
 
 function parseArgs(argv: string[]) {
   const dryRun = argv.includes('--dry-run');
@@ -141,7 +163,41 @@ async function main() {
   const seriesBySlug = new Map(rawSeries.map((s) => [s.slug as string, s]));
   const editionByRealId = new Map(rawEditions.map((ed) => [ed.id as string, ed]));
   const venueByRealId = new Map(rawVenues.map((v) => [v.id as string, v]));
+  const venueByNormName = new Map<string, any>();
+  for (const v of rawVenues) {
+    const vn = normalizeName(String(v.name ?? ''));
+    if (vn && !venueByNormName.has(vn)) venueByNormName.set(vn, v);
+  }
+  const venueByAlias = new Map<string, any>();
+  for (const va of rawVenueAliases) {
+    const v = venueByRealId.get(va.venue_id);
+    if (v && va.alias_normalized && !venueByAlias.has(String(va.alias_normalized))) {
+      venueByAlias.set(String(va.alias_normalized), v);
+    }
+  }
   const artistByKey = new Map(rawArtists.map((a) => [String(a.key), String(a.name ?? a.key)]));
+  const artistKeyByNorm = new Map<string, string>();
+  for (const a of rawArtists) {
+    const k = String(a.key);
+    const kn = normalizeName(k);
+    const nn = normalizeName(String(a.name ?? k));
+    if (kn && !artistKeyByNorm.has(kn)) artistKeyByNorm.set(kn, k);
+    if (nn && !artistKeyByNorm.has(nn)) artistKeyByNorm.set(nn, k);
+  }
+  const aliasesByArtistNorm = new Map<string, Set<string>>();
+  for (const al of rawArtistAliases) {
+    const cn = normalizeName(String(al.canonical_name ?? ''));
+    const aliasNorm = String(al.alias_normalized ?? '').trim();
+    if (!cn || !aliasNorm) continue;
+    let set = aliasesByArtistNorm.get(cn);
+    if (!set) {
+      set = new Set();
+      aliasesByArtistNorm.set(cn, set);
+    }
+    set.add(aliasNorm);
+    const key = artistKeyByNorm.get(cn);
+    if (key && !artistKeyByNorm.has(aliasNorm)) artistKeyByNorm.set(aliasNorm, key);
+  }
 
   // Anonymize all event, edition, and venue IDs consistently across both JSON files.
   const eventIdMap = new Map<string, string>();
@@ -256,23 +312,48 @@ async function main() {
       if (ed?.id) includedRealEditionIds.add(ed.id);
       if (ed?.venue_id) referencedVenueIds.add(ed.venue_id);
       const series = ed?.series_slug ? seriesBySlug.get(ed.series_slug) : undefined;
-      const venueRow = ed?.venue_id ? venueByRealId.get(ed.venue_id) : undefined;
+      const resolvedVenue = ev.venue ?? ed?.venue ?? null;
+      const venueNorm = resolvedVenue ? normalizeName(String(resolvedVenue)) : '';
+      const venueRow =
+        (ed?.venue_id ? venueByRealId.get(ed.venue_id) : undefined) ??
+        (venueNorm ? (venueByNormName.get(venueNorm) ?? venueByAlias.get(venueNorm)) : undefined);
+      if (venueRow?.id) referencedVenueIds.add(venueRow.id);
       const blurbNorm = normalizeName(rawBlurb);
+      const blurbClean = normalizeName(rawBlurb.replace(AFTERPARTY_RE, ' '));
       const isFestival = series?.kind === 'festival';
 
-      // Canonical artist ground truth precedence:
+      const appearsInBlurb = (artistName?: string | null, artistKey?: string | null): boolean => {
+        if (!blurbClean) return false;
+        const candidates = new Set<string>();
+        if (artistName) candidates.add(normalizeName(artistName));
+        if (artistKey) candidates.add(normalizeName(artistKey));
+        for (const base of [...candidates]) {
+          const aliases = aliasesByArtistNorm.get(base);
+          if (aliases) {
+            for (const a of aliases) candidates.add(a);
+          }
+        }
+        const hay = ` ${blurbClean} `;
+        for (const c of candidates) {
+          if (c.length < 2 || DESCRIPTOR_STOPWORDS.has(c)) continue;
+          if (hay.includes(` ${c} `)) return true;
+        }
+        return false;
+      };
+
+      // Canonical headliner ground truth precedence:
       // 1. Edition performances (headliner matching blurb -> non-festival headliner / sole act)
       // 2. Series artist_keys[0]
       // 3. Event sets (headliner matching blurb -> non-festival headliner -> act matching blurb)
       // 4. Leading canonical_artists prefix in rawBlurb
       let resolvedArtistKey: string | null = null;
-      let resolvedArtistName: string | null = null;
+      let resolvedHeadlinerName: string | null = null;
       const edPerfs = ed?.id ? perfsByEdition.get(ed.id) ?? [] : [];
       if (edPerfs.length > 0) {
         const headliners = edPerfs.filter((p) => p.billing === 'headliner');
         const hitInBlurb = (p: { name: string; artist_key: string }) => {
           const pn = normalizeName(p.name || p.artist_key);
-          return pn.length >= 2 && (` ${blurbNorm} `.includes(` ${pn} `) || blurbNorm.startsWith(`${pn} `));
+          return pn.length >= 2 && !DESCRIPTOR_STOPWORDS.has(pn) && (` ${blurbClean} `.includes(` ${pn} `) || blurbNorm.startsWith(`${pn} `));
         };
         const chosen =
           headliners.find(hitInBlurb) ??
@@ -281,20 +362,20 @@ async function main() {
           edPerfs.find(hitInBlurb);
         if (chosen) {
           resolvedArtistKey = chosen.artist_key || null;
-          resolvedArtistName = chosen.name || (resolvedArtistKey ? artistByKey.get(resolvedArtistKey) ?? null : null);
+          resolvedHeadlinerName = chosen.name || (resolvedArtistKey ? artistByKey.get(resolvedArtistKey) ?? null : null);
         }
       }
-      if (!resolvedArtistName && Array.isArray(series?.artist_keys) && series.artist_keys.length > 0) {
+      if (!resolvedHeadlinerName && Array.isArray(series?.artist_keys) && series.artist_keys.length > 0) {
         const sk = String(series.artist_keys[0]);
         resolvedArtistKey = sk;
-        resolvedArtistName = artistByKey.get(sk) ?? sk;
+        resolvedHeadlinerName = artistByKey.get(sk) ?? sk;
       }
-      if (!resolvedArtistName) {
+      if (!resolvedHeadlinerName) {
         const evSets = setsByEvent.get(ev.id) ?? [];
         const hitInBlurb = (s: { artist_key: string }) => {
           const name = artistByKey.get(s.artist_key) ?? s.artist_key;
           const sn = normalizeName(name);
-          return sn.length >= 2 && (` ${blurbNorm} `.includes(` ${sn} `) || blurbNorm.startsWith(`${sn} `));
+          return sn.length >= 2 && !DESCRIPTOR_STOPWORDS.has(sn) && (` ${blurbClean} `.includes(` ${sn} `) || blurbNorm.startsWith(`${sn} `));
         };
         const headliners = evSets.filter((s) => s.role === 'headliner');
         const chosenSet =
@@ -304,22 +385,33 @@ async function main() {
           evSets.find(hitInBlurb);
         if (chosenSet?.artist_key) {
           resolvedArtistKey = chosenSet.artist_key;
-          resolvedArtistName = artistByKey.get(chosenSet.artist_key) ?? chosenSet.artist_key;
+          resolvedHeadlinerName = artistByKey.get(chosenSet.artist_key) ?? chosenSet.artist_key;
         }
       }
-      if (!resolvedArtistName) {
+      if (!resolvedHeadlinerName) {
         const matchedArtist = rawArtists.find((a) => {
           const ak = normalizeName(a.name ?? a.key ?? '');
-          return ak.length >= 3 && (blurbNorm === ak || blurbNorm.startsWith(`${ak} `));
+          return ak.length >= 3 && !DESCRIPTOR_STOPWORDS.has(ak) && (blurbClean === ak || blurbClean.startsWith(`${ak} `));
         });
         if (matchedArtist) {
           resolvedArtistKey = String(matchedArtist.key);
-          resolvedArtistName = String(matchedArtist.name ?? matchedArtist.key);
+          resolvedHeadlinerName = String(matchedArtist.name ?? matchedArtist.key);
         }
       }
-      if (resolvedArtistKey) referencedArtistKeys.add(resolvedArtistKey);
+      if (resolvedHeadlinerName && DESCRIPTOR_STOPWORDS.has(normalizeName(resolvedHeadlinerName))) {
+        resolvedArtistKey = null;
+        resolvedHeadlinerName = null;
+      }
+      const matchedKey =
+        (resolvedArtistKey && artistByKey.has(resolvedArtistKey) ? resolvedArtistKey : null) ??
+        (resolvedHeadlinerName ? artistKeyByNorm.get(normalizeName(resolvedHeadlinerName)) ?? null : null);
+      if (matchedKey) referencedArtistKeys.add(matchedKey);
+      else if (resolvedArtistKey) referencedArtistKeys.add(resolvedArtistKey);
+      const blurbArtistName =
+        resolvedHeadlinerName && appearsInBlurb(resolvedHeadlinerName, matchedKey ?? resolvedArtistKey)
+          ? resolvedHeadlinerName
+          : null;
 
-      const resolvedVenue = ev.venue ?? ed?.venue ?? null;
       const resolvedCity = ev.city ?? ed?.city ?? null;
       const resolvedRegion = ev.region ?? ed?.region ?? null;
       const resolvedFormat =
@@ -350,7 +442,8 @@ async function main() {
           ...(ed?.id ? { editionId: anonEditionId(ed.id) } : {}),
         },
         expected: {
-          artistName: resolvedArtistName,
+          artistName: blurbArtistName,
+          headlinerName: resolvedHeadlinerName,
           startDate: ev.start_date ?? ed?.start_date ?? null,
           endDate: ev.end_date ?? ed?.end_date ?? null,
           venue: resolvedVenue,
@@ -367,11 +460,57 @@ async function main() {
   // Always include ambiguous/negative cases with allowAutoApply: false.
   cases.push(...makeAmbiguousNegatives(cases.length + 1));
 
-  // Include sibling anchor events/editions in the same year or venue for LOO afterparty anchoring.
+  // Ensure every artist referenced by ANY exported case (including synthesized negatives) is in referencedArtistKeys.
+  for (const c of cases) {
+    for (const candidateName of [c.expected.artistName, c.expected.headlinerName]) {
+      if (!candidateName) continue;
+      const key = artistKeyByNorm.get(normalizeName(candidateName));
+      if (key) referencedArtistKeys.add(key);
+    }
+  }
+
+  // Carry over existing mockUpstream cassettes (brave, structured, geminiPages) by id or normalized rawBlurb.
+  let preservedCassettes = 0;
+  try {
+    const existingRaw = await readFile(EVENTS_OUT, 'utf8');
+    const existingCases = JSON.parse(existingRaw) as GoldenEvalCase[];
+    const byId = new Map<string, GoldenEvalCase['mockUpstream']>();
+    const byBlurb = new Map<string, GoldenEvalCase['mockUpstream']>();
+    for (const ex of existingCases) {
+      if (!ex.mockUpstream) continue;
+      byId.set(ex.id, ex.mockUpstream);
+      const nb = normalizeName(ex.rawBlurb);
+      if (nb && !byBlurb.has(nb)) byBlurb.set(nb, ex.mockUpstream);
+    }
+    for (const c of cases) {
+      const carried = byId.get(c.id) ?? byBlurb.get(normalizeName(c.rawBlurb));
+      if (carried) {
+        c.mockUpstream = carried;
+        preservedCassettes += 1;
+      }
+    }
+  } catch {
+    // No existing goldenEvents.json yet.
+  }
+
+  // Include sibling anchor events/editions across ALL years present in the exported cases.
+  const caseYears = new Set<number>();
+  const afterpartyYears = new Set<number>();
+  for (const c of cases) {
+    const y = c.inputHints?.year ?? (c.expected.startDate ? Number(c.expected.startDate.slice(0, 4)) : undefined);
+    if (y && Number.isFinite(y)) {
+      caseYears.add(y);
+      if (c.bucket === 'afterparty_sibling') afterpartyYears.add(y);
+    }
+  }
   const anchorEvents = rawEvents.filter(
-    (ev) => ev.start_date && ev.venue && !AFTERPARTY_RE.test(String(ev.name ?? '')) && (includedRealEventIds.has(ev.id) || ev.year === 2024),
+    (ev) =>
+      ev.start_date &&
+      (ev.venue || ev.city) &&
+      !AFTERPARTY_RE.test(String(ev.name ?? '')) &&
+      (includedRealEventIds.has(ev.id) || (ev.year && caseYears.has(Number(ev.year)))),
   );
-  const eventSummaries: SnapshotEventSummary[] = anchorEvents.slice(0, 120).map((ev) => ({
+  const eventSummaries: SnapshotEventSummary[] = anchorEvents.slice(0, 250).map((ev) => ({
     id: anonEventId(ev.id),
     name: String(ev.name ?? ''),
     ...(ev.year ? { year: Number(ev.year) } : {}),
@@ -405,8 +544,13 @@ async function main() {
     }));
 
   const event_editions: SnapshotEdition[] = rawEditions
-    .filter((ed) => includedRealEditionIds.has(ed.id) || (ed.venue_id && referencedVenueIds.has(ed.venue_id)))
-    .slice(0, 200)
+    .filter(
+      (ed) =>
+        includedRealEditionIds.has(ed.id) ||
+        (ed.venue_id && referencedVenueIds.has(ed.venue_id)) ||
+        (ed.year && afterpartyYears.has(Number(ed.year))),
+    )
+    .slice(0, 300)
     .map((ed) => {
       const series = ed.series_slug ? seriesBySlug.get(ed.series_slug) : undefined;
       return {
@@ -425,16 +569,24 @@ async function main() {
       };
     });
 
-  // Include referenced artists + small top slice of canonical_artists for realistic matching.
+  // Include ALL referenced artists (never truncated behind the 250-row slice) + small top slice for breadth.
   const artistSet = new Set<string>(referencedArtistKeys);
   for (const a of rawArtists.slice(0, 250)) artistSet.add(a.key);
   const canonical_artists = rawArtists
-    .filter((a) => artistSet.has(a.key))
+    .filter((a) => artistSet.has(a.key) || artistSet.has(normalizeName(String(a.name ?? a.key))))
     .map((a) => ({ key: String(a.key), name: String(a.name ?? a.key) }));
 
+  const includedArtistNorms = new Set<string>();
+  for (const a of canonical_artists) {
+    includedArtistNorms.add(normalizeName(a.key));
+    includedArtistNorms.add(normalizeName(a.name));
+  }
   const artist_aliases = rawArtistAliases
-    .filter((al) => artistSet.has(normalizeName(String(al.canonical_name ?? ''))))
-    .map((al) => ({ aliasNormalized: String(al.alias_normalized), artistKey: normalizeName(String(al.canonical_name ?? '')) }));
+    .filter((al) => includedArtistNorms.has(normalizeName(String(al.canonical_name ?? ''))))
+    .map((al) => {
+      const cn = normalizeName(String(al.canonical_name ?? ''));
+      return { aliasNormalized: String(al.alias_normalized), artistKey: artistKeyByNorm.get(cn) ?? cn };
+    });
 
   const usedSeriesSlugs = new Set(event_editions.map((e) => e.seriesSlug).filter(Boolean) as string[]);
   const event_series = rawSeries
@@ -482,7 +634,7 @@ async function main() {
   await mkdir(OUT_DIR, { recursive: true });
   await writeFile(EVENTS_OUT, `${JSON.stringify(cases, null, 2)}\n`, 'utf8');
   await writeFile(CATALOG_OUT, `${JSON.stringify(snapshot, null, 2)}\n`, 'utf8');
-  console.log(JSON.stringify({ exported: true, totalCases: cases.length, bucketCounts }, null, 2));
+  console.log(JSON.stringify({ exported: true, totalCases: cases.length, preservedCassettes, bucketCounts }, null, 2));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

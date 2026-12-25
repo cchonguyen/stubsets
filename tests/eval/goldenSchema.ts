@@ -26,6 +26,7 @@ export interface GoldenEvalCase {
   };
   expected: {
     artistName?: string | null;
+    headlinerName?: string | null;
     startDate?: string | null;
     endDate?: string | null;
     venue?: string | null;
@@ -344,10 +345,14 @@ export interface EvalCaseResult {
   falseAutoApply: boolean;
   metrics: {
     artistParsed: boolean | null;
+    headliner: boolean | null;
     anchorInferred: boolean | null;
-    date: boolean | null;
-    venue: boolean | null;
-    region: boolean | null;
+    autoDate: boolean | null;
+    cand3Date: boolean | null;
+    autoVenue: boolean | null;
+    cand3Venue: boolean | null;
+    autoRegion: boolean | null;
+    cand3Region: boolean | null;
     format: boolean | null;
     series: boolean | null;
   };
@@ -357,10 +362,14 @@ export interface BucketScore {
   bucket: GoldenBucket | 'OVERALL';
   total: number;
   artistParsed: { hits: number; denom: number; rate: number | null };
+  headliner: { hits: number; denom: number; rate: number | null };
   anchorInferred: { hits: number; denom: number; rate: number | null };
-  date: { hits: number; denom: number; rate: number | null };
-  venue: { hits: number; denom: number; rate: number | null };
-  region: { hits: number; denom: number; rate: number | null };
+  autoDate: { hits: number; denom: number; rate: number | null };
+  cand3Date: { hits: number; denom: number; rate: number | null };
+  autoVenue: { hits: number; denom: number; rate: number | null };
+  cand3Venue: { hits: number; denom: number; rate: number | null };
+  autoRegion: { hits: number; denom: number; rate: number | null };
+  cand3Region: { hits: number; denom: number; rate: number | null };
   format: { hits: number; denom: number; rate: number | null };
   series: { hits: number; denom: number; rate: number | null };
   falseAutoApplyCount: number;
@@ -390,10 +399,14 @@ function scoreGroup(bucket: GoldenBucket | 'OVERALL', results: EvalCaseResult[])
     bucket,
     total: results.length,
     artistParsed: tally(results, 'artistParsed'),
+    headliner: tally(results, 'headliner'),
     anchorInferred: tally(results, 'anchorInferred'),
-    date: tally(results, 'date'),
-    venue: tally(results, 'venue'),
-    region: tally(results, 'region'),
+    autoDate: tally(results, 'autoDate'),
+    cand3Date: tally(results, 'cand3Date'),
+    autoVenue: tally(results, 'autoVenue'),
+    cand3Venue: tally(results, 'cand3Venue'),
+    autoRegion: tally(results, 'autoRegion'),
+    cand3Region: tally(results, 'cand3Region'),
     format: tally(results, 'format'),
     series: tally(results, 'series'),
     falseAutoApplyCount,
@@ -414,30 +427,38 @@ function fmtCell(m: { hits: number; denom: number; rate: number | null }): strin
 
 export function formatScorecardTable(scorecard: EvalScorecard): string {
   const header = [
-    'Bucket'.padEnd(20),
-    'N'.padStart(3),
+    'Bucket'.padEnd(18),
+    'N'.padStart(2),
     'Artist'.padStart(11),
-    'Anchor'.padStart(11),
-    'Date'.padStart(11),
-    'Venue'.padStart(11),
-    'Region'.padStart(11),
+    'Headliner'.padStart(11),
+    'Anchor'.padStart(10),
+    'AutoDate'.padStart(11),
+    'Cand@3Date'.padStart(11),
+    'AutoVenue'.padStart(11),
+    'Cand@3Venue'.padStart(11),
+    'AutoReg'.padStart(11),
+    'Cand@3Reg'.padStart(11),
     'Format'.padStart(11),
     'Series'.padStart(11),
-    'FalseAuto'.padStart(10),
+    'FalseAuto'.padStart(9),
   ].join(' | ');
   const sep = '-'.repeat(header.length);
   const row = (s: BucketScore) =>
     [
-      s.bucket.padEnd(20),
-      String(s.total).padStart(3),
+      s.bucket.padEnd(18),
+      String(s.total).padStart(2),
       fmtCell(s.artistParsed).padStart(11),
-      fmtCell(s.anchorInferred).padStart(11),
-      fmtCell(s.date).padStart(11),
-      fmtCell(s.venue).padStart(11),
-      fmtCell(s.region).padStart(11),
+      fmtCell(s.headliner).padStart(11),
+      fmtCell(s.anchorInferred).padStart(10),
+      fmtCell(s.autoDate).padStart(11),
+      fmtCell(s.cand3Date).padStart(11),
+      fmtCell(s.autoVenue).padStart(11),
+      fmtCell(s.cand3Venue).padStart(11),
+      fmtCell(s.autoRegion).padStart(11),
+      fmtCell(s.cand3Region).padStart(11),
       fmtCell(s.format).padStart(11),
       fmtCell(s.series).padStart(11),
-      String(s.falseAutoApplyCount).padStart(10),
+      String(s.falseAutoApplyCount).padStart(9),
     ].join(' | ');
   return [header, sep, ...scorecard.buckets.map(row), sep, row(scorecard.overall)].join('\n');
 }

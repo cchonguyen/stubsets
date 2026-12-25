@@ -2,7 +2,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
-import { ALL_BUCKETS, type GoldenBucket, type GoldenEvalCase } from '../tests/eval/goldenSchema.ts';
+import { createRateLimitedFetcher } from '../src/server/lineup/http.ts';
+import { clashfinderFinder, setlistfmFinder, ticketmasterFinder, type DetailFinder, type DetailQuery } from '../src/server/events/details.ts';
+import { ALL_BUCKETS, findForbiddenPiiKeys, type GoldenBucket, type GoldenEvalCase } from '../tests/eval/goldenSchema.ts';
 
 dotenv.config();
 
@@ -19,6 +21,7 @@ export interface RecorderArgs {
   maxBrave: number;
   dryRun: boolean;
   allowPaidLlm: boolean;
+  structuredOnly: boolean;
 }
 
 export function currentMonthKey(now = new Date()): string {
@@ -28,6 +31,7 @@ export function currentMonthKey(now = new Date()): string {
 export function parseRecorderArgs(argv: string[]): RecorderArgs {
   const dryRun = argv.includes('--dry-run');
   const allowPaidLlm = argv.includes('--allow-paid-llm');
+  const structuredOnly = argv.includes('--structured-only');
   const casesArg = argv.find((a) => a.startsWith('--cases='));
   const bucketArg = argv.find((a) => a.startsWith('--bucket='));
   const maxArg = argv.find((a) => a.startsWith('--max-brave='));
@@ -41,6 +45,7 @@ export function parseRecorderArgs(argv: string[]): RecorderArgs {
     maxBrave,
     dryRun,
     allowPaidLlm,
+    structuredOnly,
   };
 }
 
@@ -78,6 +83,17 @@ async function writeLedger(ledger: BraveBudgetLedger, ledgerPath = BUDGET_LEDGER
 }
 
 function selectCases(all: GoldenEvalCase[], args: RecorderArgs): GoldenEvalCase[] {
+  if (args.structuredOnly) {
+    let selected = all;
+    if (args.cases?.length) {
+      const want = new Set(args.cases);
+      selected = selected.filter((c) => want.has(c.id));
+    }
+    if (args.bucket) {
+      selected = selected.filter((c) => c.bucket === args.bucket);
+    }
+    return selected;
+  }
   if (args.cases?.length || args.bucket) {
     let selected = all;
     if (args.cases?.length) {
@@ -107,33 +123,127 @@ function selectCases(all: GoldenEvalCase[], args: RecorderArgs): GoldenEvalCase[
   return out;
 }
 
+function scrubSourceUrl(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl);
+    for (const key of ['apikey', 'api_key', 'authPublicKey', 'authUsername', 'token', 'key']) {
+      u.searchParams.delete(key);
+    }
+    return u.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 async function main() {
   const args = parseRecorderArgs(process.argv.slice(2));
   const month = currentMonthKey();
   const ledger = await readLedger();
   const allCases = JSON.parse(await readFile(FIXTURES_PATH, 'utf8')) as GoldenEvalCase[];
   const selected = selectCases(allCases, args);
-  const plannedBrave = selected.length;
+  const plannedBrave = args.structuredOnly ? 0 : selected.length;
 
   const budget = checkBraveBudget(ledger, month, plannedBrave, EVAL_BRAVE_MONTHLY_CAP);
   if (!budget.ok) {
     throw new Error(budget.reason);
   }
 
+  const structuredFinders: DetailFinder[] = [ticketmasterFinder, setlistfmFinder, clashfinderFinder];
+  const enabledStructured = structuredFinders.filter((f) => f.enabled()).map((f) => f.id);
+
   if (args.dryRun) {
     console.log(
       JSON.stringify(
         {
           dryRun: true,
+          structuredOnly: args.structuredOnly,
           month,
           selectedCases: selected.length,
           selectedByBucket: Object.fromEntries(ALL_BUCKETS.map((b) => [b, selected.filter((c) => c.bucket === b).length])),
+          enabledStructuredProviders: enabledStructured,
           maxBravePerRun: args.maxBrave,
           plannedBraveCalls: plannedBrave,
           monthlyUsed: budget.used,
           monthlyCap: EVAL_BRAVE_MONTHLY_CAP,
           monthlyRemainingAfterRun: budget.remaining,
           allowPaidLlm: args.allowPaidLlm,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  if (args.structuredOnly) {
+    const fetcher = createRateLimitedFetcher();
+    const now = new Date();
+    const providerCounts: Record<'ticketmaster' | 'setlistfm' | 'clashfinder', number> = {
+      ticketmaster: 0,
+      setlistfm: 0,
+      clashfinder: 0,
+    };
+    const errors: string[] = [];
+    let casesWithHits = 0;
+
+    for (const evalCase of selected) {
+      const q: DetailQuery = {
+        name: evalCase.rawBlurb,
+        year: evalCase.inputHints?.year,
+        city: evalCase.inputHints?.city,
+      };
+      const structured: NonNullable<GoldenEvalCase['mockUpstream']>['structured'] = [];
+      for (const finder of structuredFinders) {
+        if (!finder.enabled()) continue;
+        if (!q.year && !finder.withoutYear) continue;
+        try {
+          const found = await finder.find(q, fetcher, now);
+          for (const c of found.slice(0, 5)) {
+            const src = c.sources[0];
+            if (!src) continue;
+            const sourceType = src.sourceType as 'ticketmaster' | 'setlistfm' | 'clashfinder';
+            if (sourceType !== 'ticketmaster' && sourceType !== 'setlistfm' && sourceType !== 'clashfinder') continue;
+            structured.push({
+              sourceType,
+              sourceUrl: scrubSourceUrl(src.sourceUrl),
+              ...(c.name ? { name: c.name } : {}),
+              ...(c.startDate ? { startDate: c.startDate } : {}),
+              ...(c.endDate ? { endDate: c.endDate } : {}),
+              ...(c.venue ? { venue: c.venue } : {}),
+              ...(c.city ? { city: c.city } : {}),
+              ...(c.region ? { region: c.region } : {}),
+              ...(c.country ? { country: c.country } : {}),
+              ...(c.chooseOnly ? { chooseOnly: true } : {}),
+            });
+            providerCounts[sourceType] += 1;
+          }
+        } catch (err) {
+          errors.push(`${evalCase.id}/${finder.id}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+      if (structured.length > 0) casesWithHits += 1;
+      evalCase.mockUpstream = { ...(evalCase.mockUpstream ?? {}), structured };
+    }
+
+    const piiHits = findForbiddenPiiKeys(allCases, 'goldenEvents');
+    if (piiHits.length > 0) {
+      throw new Error(`Aborted structured recording — forbidden PII keys detected: ${piiHits.join(', ')}`);
+    }
+
+    await writeFile(FIXTURES_PATH, `${JSON.stringify(allCases, null, 2)}\n`, 'utf8');
+    console.log(
+      JSON.stringify(
+        {
+          structuredRecorded: true,
+          plannedBraveCalls: 0,
+          selectedCases: selected.length,
+          enabledStructuredProviders: enabledStructured,
+          casesWithHits,
+          providerCounts,
+          errorCount: errors.length,
+          ...(errors.length ? { errors: errors.slice(0, 10) } : {}),
+          monthlyUsed: budget.used,
+          monthlyRemaining: EVAL_BRAVE_MONTHLY_CAP - budget.used,
         },
         null,
         2,
