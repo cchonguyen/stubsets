@@ -21,6 +21,23 @@ export function eventWords(eventName: string): string[] {
   return normalizeName(eventName.replace(/\b(19|20)\d{2}\b/g, ' ')).split(' ').filter(Boolean);
 }
 
+// Checks that every word in `words` appears in a space-padded normalized text,
+// allowing adjacent words to match either separately ("after party") or joined ("afterparty").
+export function matchesEventWords(normalizedPadded: string, words: string[]): boolean {
+  if (!words.length) return false;
+  let i = 0;
+  while (i < words.length) {
+    if (normalizedPadded.includes(` ${words[i]} `)) {
+      i += 1;
+    } else if (i + 1 < words.length && normalizedPadded.includes(` ${words[i]}${words[i + 1]} `)) {
+      i += 2;
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function searchQuery(input: LookupInput): string {
   const name = input.eventName.replace(/\b(19|20)\d{2}\b/g, ' ').replace(/\s+/g, ' ').trim();
   const where = input.city ? ` ${input.city}` : '';

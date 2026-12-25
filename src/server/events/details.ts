@@ -3,7 +3,7 @@ import type { Fetcher, SourceType } from '../lineup/types';
 import { createRateLimitedFetcher, HttpError, parseJson } from '../lineup/http';
 import { InputError } from '../lineup/pipeline';
 import { addDays, decodeEntities, domainOf, normalizeName } from '../lineup/text';
-import { braveWebSearch, eventWords } from '../lineup/search';
+import { braveWebSearch, eventWords, matchesEventWords } from '../lineup/search';
 import { MONTH_NAMES } from '../lineup/months';
 import { findDates, parseEventInput } from './parse';
 import { matchingEvents, ticketmasterEvents, type TmEvent } from '../lineup/adapters/ticketmaster';
@@ -256,8 +256,11 @@ export function webQuery(q: DetailQuery): string {
         ? String(q.year)
         : undefined;
   // The bare city ("Los Angeles", not "Los Angeles, CA"), the same rule the setlist.fm finder uses.
+  // Keep exact-phrase quotes for short names (1–3 words); omit quotes for 4+ word descriptions so pages
+  // with inserted qualifiers or compound spellings ("afterparty") still match.
   const bareCity = q.city?.split(',')[0].trim();
-  return [`"${q.name}"`, when, q.venue, bareCity].filter(Boolean).join(' ');
+  const quotedName = eventWords(q.name).length < 4 ? `"${q.name}"` : q.name;
+  return [quotedName, when, q.venue, bareCity].filter(Boolean).join(' ');
 }
 
 const stripTags = (html: string) => decodeEntities(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
@@ -273,13 +276,14 @@ export async function braveResults(q: DetailQuery, fetcher: Fetcher, source = 's
   const reply = await braveWebSearch(fetcher, webQuery(q), process.env.BRAVE_SEARCH_API_KEY!, source);
   if (reply.limited) throw new Error('Brave Search limit reached; look again later.');
   const results = reply.results;
-  const words = [...eventWords(q.name), ...placeWords(q)];
+  const nameWords = eventWords(q.name);
+  const place = placeWords(q);
   const out: Array<{ url: string; text: string }> = [];
   for (const r of results) {
     if (!r.url) continue;
     const text = stripTags(`${r.title ?? ''}. ${r.description ?? ''}`);
     const norm = ` ${normalizeName(text)} `;
-    if (words.length && words.every((word) => norm.includes(` ${word} `))) out.push({ url: r.url, text });
+    if (matchesEventWords(norm, nameWords) && place.every((word) => norm.includes(` ${word} `))) out.push({ url: r.url, text });
   }
   return out;
 }

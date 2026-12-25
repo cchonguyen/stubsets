@@ -4,7 +4,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { braveFinder, researchEditionFacts, researchEvent } from '../src/server/events/details.ts';
-import { checkedCandidate, checkedInferences, geminiReader, rung4Urls, rung4Wanted, runReaderPage } from '../src/server/events/detailsGemini.ts';
+import { checkedCandidate, checkedInferences, geminiReader, MAX_GEMINI_FETCHES, namesEvent, rung4Urls, rung4Wanted, runReaderPage } from '../src/server/events/detailsGemini.ts';
 import { storeReaderInferences, type ReaderInferenceInput } from '../src/server/canon/inferences.ts';
 import { writeEdition } from '../src/server/canon/editions.ts';
 import type { Edition } from '../src/server/lineup/types.ts';
@@ -462,4 +462,86 @@ test('storeReaderInferences stores an empty field as a reader inference with its
   assert.match(inf.reason, /read from greek\.example\)$/);
   assert.deepEqual(inf.inputs, [{ kind: 'source', url: INF_URL, quote: 'Greek Theatre, 2700 N Vermont Ave, Los Angeles' }]);
   assert.equal((await store.getEdition('e1'))!.city, undefined);
+});
+
+test('namesEvent matches adjacent compound words like after party / afterparty', () => {
+  assert.equal(
+    namesEvent('Seven Lions - Official Higher Love Red Rocks Afterparty · September 27, 2024', {
+      name: 'seven lions red rocks after party',
+      year: 2024,
+    }),
+    true,
+  );
+  assert.equal(
+    namesEvent('Seven Lions Red Rocks Main Show 2024', {
+      name: 'seven lions red rocks after party',
+      year: 2024,
+    }),
+    false,
+  );
+});
+
+test('geminiReader fetches Brave results whose snippet omits words, checks full page text, and caps fetches at MAX_GEMINI_FETCHES', async () => {
+  process.env.BRAVE_SEARCH_API_KEY = 'k';
+  try {
+    const calls = { n: 0 };
+    const gen = fakeGemini(
+      () => ({ dateQuote: 'September 27, 2024', venue: 'Gothic Theatre', city: 'Englewood, CO', placeQuote: 'Gothic Theatre, Englewood, CO' }),
+      calls,
+    );
+    const urls = Array.from({ length: 8 }, (_, i) => `https://page.example/p${i + 1}`);
+    const results = urls.map((url, i) => ({
+      url,
+      title: i === 6 ? 'Seven Lions Tickets' : 'Concert listing',
+      description: 'Buy tickets now.',
+    }));
+    const pages: Record<string, { body: unknown }> = {
+      'https://api.search.brave.com/': { body: { web: { results } } },
+    };
+    for (const u of urls) pages[u] = { body: '<p>Unrelated show</p>' };
+    // Put the matching page at index 5 (the 6th fetch — right at MAX_GEMINI_FETCHES).
+    pages[urls[5]] = {
+      body: '<p>Seven Lions - Official Higher Love Red Rocks Afterparty · September 27, 2024 at Gothic Theatre, Englewood, CO</p>',
+    };
+    const { fetcher, calls: fetched } = fakeFetcher(pages);
+    const notes: string[] = [];
+    const { reader } = await readerFor(gen);
+    const out = await geminiReader(reader, 'evt-7l', () => NOW).read(
+      { name: 'seven lions red rocks after party', year: 2024 },
+      [],
+      fetcher,
+      notes,
+    );
+    assert.equal(fetched.filter((u) => u.startsWith('https://page.example/')).length, MAX_GEMINI_FETCHES);
+    assert.equal(calls.n, 1);
+    assert.equal(out.length, 1);
+    assert.equal(out[0].startDate, '2024-09-27');
+    assert.equal(out[0].venue, 'Gothic Theatre');
+    assert.equal(out[0].city, 'Englewood, CO');
+
+    // Accurate note when Brave is enabled but returns 0 results.
+    const emptyFetcher = fakeFetcher({ 'https://api.search.brave.com/': { body: { web: { results: [] } } } }).fetcher;
+    const emptyNotes: string[] = [];
+    const emptyOut = await geminiReader(reader, 'evt-empty', () => NOW).read(
+      { name: 'seven lions red rocks after party', year: 2024 },
+      [],
+      emptyFetcher,
+      emptyNotes,
+    );
+    assert.deepEqual(emptyOut, []);
+    assert.deepEqual(emptyNotes, ['gemini: no web page to read (web search returned no pages for this event).']);
+  } finally {
+    delete process.env.BRAVE_SEARCH_API_KEY;
+  }
+  // Accurate note when Brave is not configured.
+  const noKeyNotes: string[] = [];
+  const { reader } = await readerFor(fakeGemini(() => ({}), { n: 0 }));
+  const noKeyOut = await geminiReader(reader, 'evt-nokey', () => NOW).read(
+    { name: 'Porter Robinson', year: 2024 },
+    [],
+    fakeFetcher({}).fetcher,
+    noKeyNotes,
+  );
+  assert.deepEqual(noKeyOut, []);
+  assert.deepEqual(noKeyNotes, ['gemini: no web page to read (web search is not configured; set BRAVE_SEARCH_API_KEY).']);
 });
