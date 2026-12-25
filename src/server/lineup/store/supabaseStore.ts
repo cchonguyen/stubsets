@@ -1784,13 +1784,32 @@ export class SupabaseLineupStore implements LineupStore {
     );
   }
 
+  // Reads from SECURITY INVOKER view logged_events_full (0096, seen from logged_event_sets) with a
+  // deploy-window fallback to logged_events before migration 0096 is applied.
+  private async withFullEventsFallback<T>(
+    run: (table: 'logged_events_full' | 'logged_events') => Promise<{ data: T; error: { code?: string; message: string } | null }>,
+    label: string,
+  ): Promise<T> {
+    const res = await run('logged_events_full');
+    if (res.error && isMissingRelation(res.error, 'logged_events_full')) {
+      return this.check(await run('logged_events'), label);
+    }
+    return this.check(res, label);
+  }
+
   async getEvent(id: string) {
-    const r = this.check(await this.mine(this.own('logged_events').select('*').eq('id', id).is('deleted_at', null)).maybeSingle(), 'getEvent');
+    const r = await this.withFullEventsFallback(
+      async (t) => await this.mine(this.own(t).select('*').eq('id', id).is('deleted_at', null)).maybeSingle(),
+      'getEvent',
+    );
     return r ? this.rowToEvent(r) : null;
   }
 
   async listEvents() {
-    const rows = this.check(await this.mine(this.own('logged_events').select('*').is('deleted_at', null)), 'listEvents');
+    const rows = await this.withFullEventsFallback(
+      async (t) => await this.mine(this.own(t).select('*').is('deleted_at', null)),
+      'listEvents',
+    );
     return (rows ?? []).map((r: any) => this.rowToEvent(r));
   }
 
@@ -1829,13 +1848,14 @@ export class SupabaseLineupStore implements LineupStore {
     const out = new Map<string, LoggedEvent[]>();
     const PAGE = 1000;
     for (let from = 0; ; from += PAGE) {
-      const rows = this.check(
-        await this.db
-          .from('logged_events')
-          .select('*')
-          .is('deleted_at', null)
-          .order('id', { ascending: true })
-          .range(from, from + PAGE - 1),
+      const rows = await this.withFullEventsFallback(
+        async (t) =>
+          await this.db
+            .from(t)
+            .select('*')
+            .is('deleted_at', null)
+            .order('id', { ascending: true })
+            .range(from, from + PAGE - 1),
         'listAllActiveEventsByUser',
       );
       for (const r of rows ?? []) {
@@ -1851,14 +1871,15 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listPendingResearchEvents(limit = 50): Promise<LoggedEvent[]> {
-    const rows = this.check(
-      await this.mine(
-        this.own('logged_events')
-          .select('*')
-          .is('deleted_at', null)
-          .eq('details->>status', 'pending')
-          .limit(limit),
-      ),
+    const rows = await this.withFullEventsFallback(
+      async (t) =>
+        await this.mine(
+          this.own(t)
+            .select('*')
+            .is('deleted_at', null)
+            .eq('details->>status', 'pending')
+            .limit(limit),
+        ),
       'listPendingResearchEvents',
     );
     return (rows ?? []).map((r: any) => this.rowToEvent(r));
@@ -1959,7 +1980,10 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listDeletedEvents() {
-    const rows = this.check(await this.mine(this.own('logged_events').select('*').not('deleted_at', 'is', null)), 'listDeletedEvents');
+    const rows = await this.withFullEventsFallback(
+      async (t) => await this.mine(this.own(t).select('*').not('deleted_at', 'is', null)),
+      'listDeletedEvents',
+    );
     return (rows ?? []).map((r: any) => this.rowToEvent(r));
   }
 
@@ -2033,7 +2057,10 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   private async priorEvents(ids: string[]) {
-    const rows = this.check(await this.mine(this.own('logged_events').select('*').in('id', ids)), 'priorEvents');
+    const rows = await this.withFullEventsFallback(
+      async (t) => await this.mine(this.own(t).select('*').in('id', ids)),
+      'priorEvents',
+    );
     return new Map((rows ?? []).map((r: any) => [r.id as string, this.rowToEvent(r)]));
   }
 
@@ -3711,7 +3738,10 @@ export class SupabaseLineupStore implements LineupStore {
   // Only the named columns are read, so private fields never leave the
   // database for the share page.
   async listShareEvents() {
-    const rows = this.check(await this.mine(this.own('logged_events').select(SHARE_EVENT_COLUMNS.join(',')).is('deleted_at', null)), 'listShareEvents');
+    const rows = await this.withFullEventsFallback(
+      async (t) => await this.mine(this.own(t).select(SHARE_EVENT_COLUMNS.join(',')).is('deleted_at', null)),
+      'listShareEvents',
+    );
     return (rows ?? []).map((r: any) => this.rowToEvent(r));
   }
 

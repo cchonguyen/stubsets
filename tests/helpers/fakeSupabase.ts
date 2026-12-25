@@ -104,11 +104,53 @@ export function fakeSupabase(opts: { rpc?: Record<string, (args: any) => any> } 
     return null;
   };
 
+  const setRowsToSeenJson = (eventId: string): Row[] => {
+    const sets = (tables.get('logged_event_sets') ?? [])
+      .filter((s) => s.logged_event_id === eventId)
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || String(a.id).localeCompare(String(b.id)));
+    return sets.map((s) => {
+      const out: Row = {
+        id: s.id,
+        key: s.artist_key,
+        name: s.custom_artist_name,
+        from: s.source ?? 'you',
+      };
+      if (s.billed_alias) out.alias = s.billed_alias;
+      if (s.role) out.role = s.role;
+      if (s.role_source) out.roleFrom = s.role_source;
+      if (s.favourite) out.favourite = true;
+      if (s.set_qualifier) out.set = s.set_qualifier;
+      if (Array.isArray(s.b2b) && s.b2b.length) out.b2b = s.b2b;
+      if (s.slot_id) out.slotId = s.slot_id;
+      if (s.solo) out.solo = true;
+      if (s.solo_set) out.soloSet = s.solo_set;
+      if (s.artist_id) out.artistId = s.artist_id;
+      if (Array.isArray(s.guests) && s.guests.length) out.guests = s.guests;
+      return out;
+    });
+  };
+
   function run(table: string, ops: Op[]) {
     const kind = (ops.find(([o]) => ['insert', 'upsert', 'update', 'delete'].includes(o))?.[0] ?? 'select') as string;
     const err = charge(`${kind} ${table}`);
     if (err) return { data: null, error: err, count: null };
-    const all = rows(table);
+    const all =
+      kind === 'select' && table === 'logged_events_full' && !tables.has('logged_events_full')
+        ? (tables.get('logged_events') ?? []).map((r) => {
+            if (tables.has('logged_event_sets')) {
+              const sets = setRowsToSeenJson(r.id);
+              if (sets.length > 0 || r.seen === undefined) return { ...r, seen: sets };
+            }
+            return r;
+          })
+        : kind === 'select' && table === 'logged_events_slim' && tables.has('logged_events_slim')
+          ? (tables.get('logged_events_slim') ?? []).map((r) => {
+              if (tables.has('logged_event_sets') && r.seen === undefined) {
+                return { ...r, seen: setRowsToSeenJson(r.id) };
+              }
+              return r;
+            })
+          : rows(table);
     const filters = ops.filter(([o]) => !['select', 'order', 'range', 'limit', 'single', 'maybeSingle', 'insert', 'upsert', 'update', 'delete'].includes(o));
     const wantsRows = ops.some(([o]) => o === 'select');
     let data: any = null;
