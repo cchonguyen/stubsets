@@ -434,6 +434,10 @@ export interface LineupStore {
   // Deduplicates on (url, contentHash) and returns the stored document.
   putDocument(doc: SourceDocument): Promise<SourceDocument>;
   getDocument(id: string): Promise<SourceDocument | null>;
+  // R2 document offload helpers (migration 0092).
+  findDocumentByHash?(url: string, contentHash: string): Promise<SourceDocument | null>;
+  getPendingR2Documents?(limit: number): Promise<SourceDocument[]>;
+  markDocumentOffloaded?(id: string, r2Key: string, byteSize: number): Promise<void>;
 
   addPerformerClaims(claims: PerformerClaim[]): Promise<void>;
   listPerformerClaims(jobId: string): Promise<PerformerClaim[]>;

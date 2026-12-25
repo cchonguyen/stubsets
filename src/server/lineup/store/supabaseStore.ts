@@ -389,26 +389,98 @@ export class SupabaseLineupStore implements LineupStore {
 
   // Evidence --------------------------------------------------------------
 
+  private isMissingR2DocCols(error: { code?: string; message?: string } | null | undefined): boolean {
+    if (!error) return false;
+    return error.code === '42703' || error.code === '23502' || /r2_key|byte_size|null value in column "body"/i.test(error.message ?? '');
+  }
+
+  private mapDocumentRow(row: any, bodyOverride?: string): SourceDocument {
+    return {
+      id: row.id,
+      url: row.url,
+      sourceType: row.source_type,
+      fetchedAt: row.fetched_at,
+      contentHash: row.content_hash,
+      contentType: row.content_type,
+      body: bodyOverride ?? row.body ?? '',
+      ...(row.r2_key ? { r2Key: row.r2_key } : {}),
+      ...(row.byte_size != null ? { byteSize: row.byte_size } : {}),
+    };
+  }
+
+  async findDocumentByHash(url: string, contentHash: string): Promise<SourceDocument | null> {
+    const res = await this.db
+      .from('source_documents')
+      .select('id, url, source_type, fetched_at, content_hash, content_type, r2_key, byte_size')
+      .eq('url', url)
+      .eq('content_hash', contentHash)
+      .maybeSingle();
+    if (res.error) {
+      if (this.isMissingR2DocCols(res.error)) {
+        const legacy = this.check(
+          await this.db
+            .from('source_documents')
+            .select('id, url, source_type, fetched_at, content_hash, content_type')
+            .eq('url', url)
+            .eq('content_hash', contentHash)
+            .maybeSingle(),
+          'findDocumentByHash',
+        );
+        return legacy ? this.mapDocumentRow(legacy) : null;
+      }
+      throw dbError(res.error, `Supabase findDocumentByHash failed: ${res.error.message}`);
+    }
+    return res.data ? this.mapDocumentRow(res.data) : null;
+  }
+
+  async getPendingR2Documents(limit: number): Promise<SourceDocument[]> {
+    const res = await this.db
+      .from('source_documents')
+      .select('id, url, source_type, fetched_at, content_hash, content_type, body')
+      .is('r2_key', null)
+      .not('body', 'is', null)
+      .order('fetched_at', { ascending: true })
+      .limit(limit);
+    if (res.error) {
+      if (this.isMissingR2DocCols(res.error)) return [];
+      throw dbError(res.error, `Supabase getPendingR2Documents failed: ${res.error.message}`);
+    }
+    return (res.data ?? []).map((r: any) => this.mapDocumentRow(r));
+  }
+
+  async markDocumentOffloaded(id: string, r2Key: string, byteSize: number): Promise<void> {
+    const res = await this.db
+      .from('source_documents')
+      .update({ r2_key: r2Key, byte_size: byteSize, body: null })
+      .eq('id', id);
+    if (res.error) {
+      if (this.isMissingR2DocCols(res.error)) return;
+      throw dbError(res.error, `Supabase markDocumentOffloaded failed: ${res.error.message}`);
+    }
+  }
+
   async putDocument(doc: SourceDocument) {
-    const existing = this.check(
-      await this.db
-        .from('source_documents')
-        .select('id, url, source_type, fetched_at, content_hash, content_type')
-        .eq('url', doc.url)
-        .eq('content_hash', doc.contentHash)
-        .maybeSingle(),
-      'putDocument lookup',
-    );
+    const existing = await this.findDocumentByHash(doc.url, doc.contentHash);
     if (existing) {
-      return {
-        id: existing.id,
-        url: existing.url,
-        sourceType: existing.source_type,
-        fetchedAt: existing.fetched_at,
-        contentHash: existing.content_hash,
-        contentType: existing.content_type,
-        body: doc.body,
-      };
+      return { ...existing, body: doc.body };
+    }
+    if (doc.r2Key) {
+      const res = await this.db.from('source_documents').insert({
+        id: doc.id,
+        url: doc.url,
+        source_type: doc.sourceType,
+        fetched_at: doc.fetchedAt,
+        content_hash: doc.contentHash,
+        content_type: doc.contentType,
+        r2_key: doc.r2Key,
+        byte_size: doc.byteSize ?? null,
+        body: null,
+      });
+      if (!res.error) return doc;
+      if (!this.isMissingR2DocCols(res.error)) {
+        throw dbError(res.error, `Supabase putDocument failed: ${res.error.message}`);
+      }
+      // Deploy-window fallback before migration 0092 adds r2_key / drops NOT NULL on body.
     }
     this.check(
       await this.db.from('source_documents').insert({
@@ -426,17 +498,26 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async getDocument(id: string) {
-    const row = this.check(await this.db.from('source_documents').select('*').eq('id', id).maybeSingle(), 'getDocument');
-    if (!row) return null;
-    return {
-      id: row.id,
-      url: row.url,
-      sourceType: row.source_type,
-      fetchedAt: row.fetched_at,
-      contentHash: row.content_hash,
-      contentType: row.content_type,
-      body: row.body,
-    };
+    const res = await this.db
+      .from('source_documents')
+      .select('id, url, source_type, fetched_at, content_hash, content_type, r2_key, byte_size, body')
+      .eq('id', id)
+      .maybeSingle();
+    if (res.error) {
+      if (this.isMissingR2DocCols(res.error)) {
+        const legacy = this.check(
+          await this.db
+            .from('source_documents')
+            .select('id, url, source_type, fetched_at, content_hash, content_type, body')
+            .eq('id', id)
+            .maybeSingle(),
+          'getDocument',
+        );
+        return legacy ? this.mapDocumentRow(legacy) : null;
+      }
+      throw dbError(res.error, `Supabase getDocument failed: ${res.error.message}`);
+    }
+    return res.data ? this.mapDocumentRow(res.data) : null;
   }
 
   async addPerformerClaims(claims: PerformerClaim[]) {

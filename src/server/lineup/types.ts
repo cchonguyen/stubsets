@@ -47,6 +47,9 @@ export interface SourceDocument {
   contentHash: string;
   contentType: 'json' | 'html' | 'text';
   body: string;
+  // R2 offload metadata (migration 0092). When r2Key is set, Postgres body is null.
+  r2Key?: string;
+  byteSize?: number;
 }
 
 import type { Setting } from '../../shared/formats';
