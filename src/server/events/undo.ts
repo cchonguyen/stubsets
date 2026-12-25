@@ -1,6 +1,9 @@
 import type { LineupStore } from '../lineup/store/types';
-import { applySeenDeltaUndo, canonicalIds, checkUndo, isSeenDelta } from './activityLog';
+import { applySeenDeltaUndo, canonicalIds, canonicalOverrides, checkUndo, isSeenDelta } from './activityLog';
 import type { LoggedEvent } from './types';
+
+// Shared catalog fields that live in `ev.overrides` when a linked event is edited post-link.
+const LINKED_OVERRIDE_FIELDS = new Set(['name', 'startDate', 'endDate', 'venue', 'city', 'region', 'country', 'series']);
 
 export type UndoOutcome =
   | { ok: true }
@@ -29,7 +32,12 @@ export async function undoActivity(store: LineupStore, activityId: string, vault
     const ev = await store.getEvent(eventId);
     if (!ev) return { ok: false, reason: 'gone' };
     const field = entry.field;
-    const current = field === 'personIds' ? canonicalIds(ev.personIds) : (ev as unknown as Record<string, unknown>)[field] ?? null;
+    const current =
+      field === 'personIds'
+        ? canonicalIds(ev.personIds)
+        : field === 'overrides'
+          ? canonicalOverrides(ev.overrides)
+          : (ev as unknown as Record<string, unknown>)[field] ?? null;
     const check = checkUndo(entry, current, vaultLocked);
     if (!check.ok) return check;
     if (field === 'personIds') {
@@ -43,7 +51,22 @@ export async function undoActivity(store: LineupStore, activityId: string, vault
       await store.putEvent({ ...ev, seen: nextSeen });
       return { ok: true };
     }
-    await store.putEvent({ ...ev, [field]: entry.before ?? null } as LoggedEvent);
+    if (field === 'overrides') {
+      const nextOverrides = canonicalOverrides(entry.before) ?? {};
+      await store.putEvent({ ...ev, overrides: nextOverrides });
+      return { ok: true };
+    }
+    const next: LoggedEvent = { ...ev, [field]: entry.before ?? null } as LoggedEvent;
+    if (ev.editionId && LINKED_OVERRIDE_FIELDS.has(field)) {
+      const nextOverrides = { ...(ev.overrides ?? {}) } as Record<string, unknown>;
+      if (entry.before === null || entry.before === undefined) {
+        delete nextOverrides[field];
+      } else {
+        nextOverrides[field] = entry.before;
+      }
+      next.overrides = nextOverrides as LoggedEvent['overrides'];
+    }
+    await store.putEvent(next);
     return { ok: true };
   }
   return { ok: false, reason: 'not-undoable' };

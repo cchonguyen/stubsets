@@ -141,6 +141,29 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
 
   router.get('/events', async (_req, res) => {
     try {
+      const bundle = deps.store.getMemberEventsBundle ? await deps.store.getMemberEventsBundle() : null;
+      if (bundle) {
+        const hasLinked = bundle.events.some((e) => Boolean(e.editionId));
+        const events = sortEvents(
+          hasLinked
+            ? resolveEvents(bundle.events, bundle.headers, bundle.venueFormats, bundle.tourSiblings)
+            : bundle.events,
+        );
+        const lineups: Record<string, LineupSummary> = {};
+        for (const s of bundle.jobSummaries) {
+          if (!s.eventId) continue;
+          lineups[s.eventId] = {
+            jobId: s.id,
+            status: s.status,
+            actCount: s.actCount,
+            waitingReason: s.waitingReason,
+            nextAttemptAt: s.nextAttemptAt,
+          };
+        }
+        const editions: Record<string, LineupFacts> = {};
+        for (const e of events) if (e.editionId && bundle.byEdition[e.editionId]) editions[e.id] = bundle.byEdition[e.editionId];
+        return res.json({ events, lineups, editions });
+      }
       const raw = deps.store.listEventSummaries ? await deps.store.listEventSummaries() : await deps.store.listEvents();
       // A linked event shows its edition's value unless you overrode that field (inherit.ts).
       const linkedIds = [...new Set(raw.map((e) => e.editionId).filter((id): id is string => Boolean(id)))];

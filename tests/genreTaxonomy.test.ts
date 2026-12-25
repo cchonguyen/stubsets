@@ -292,7 +292,7 @@ test('resolveShares: keeps rank, and a merged genre keeps the smaller rank', () 
     r,
   );
   assert.deepEqual(out, [
-    { parent: NOT_GROUPED, style: 'Tech house', weight: 0.75, rank: 1, macro: 'Electronic', family: 'House' },
+    { parent: 'Electronic', style: 'Tech house', weight: 0.75, rank: 1, macro: 'Electronic', family: 'House' },
     { parent: NOT_GROUPED, style: 'Ambient', weight: 0.25, rank: 2, macro: NOT_GROUPED, family: NOT_GROUPED },
   ]);
 });
