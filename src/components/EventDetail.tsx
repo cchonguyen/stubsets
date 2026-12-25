@@ -3058,6 +3058,16 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
             dismissBusy={busy === "dismiss-canon"}
             nearMatches={details.nearMatches}
             yours={{ startDate: event.startDate, venue: event.venue, city: event.city }}
+            eventName={event.name}
+            eventYear={event.year}
+            eventCity={event.city}
+            onSearchAs={(q, useGemini) =>
+              void run(useGemini ? "research-gemini" : "research", () =>
+                eventsApi.research(event.id, Boolean(useGemini), q),
+              )
+            }
+            onPasteText={(text) => run("paste-details", () => eventsApi.pasteDetails(event.id, text))}
+            pasteBusy={busy === "paste-details"}
             onKeepMine={() => void run("pick", () => eventsApi.keepMine(event.id))}
           />
         </EventSources>

@@ -62,6 +62,11 @@ export interface DetailCandidate {
   // Performers the listing names (Ticketmaster attractions, the setlist.fm
   // artist). Used only to confirm an act named in the event's own name.
   performers?: Array<{ name: string; sourceType: SourceType; sourceUrl: string }>;
+  // When true, this candidate is never auto-applied (even when the event already has a full startDate);
+  // it always waits in status: 'choose' for an explicit tap.
+  chooseOnly?: boolean;
+  // Provenance badge hint for non-fetched candidates ('snippet': Brave search preview, 'pasted': user pasted text).
+  origin?: 'snippet' | 'pasted';
 }
 
 // pending: not researched yet; needs_date: research needs at least a year;

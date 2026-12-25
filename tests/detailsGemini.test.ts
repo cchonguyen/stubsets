@@ -473,7 +473,7 @@ test('namesEvent matches adjacent compound words like after party / afterparty',
     true,
   );
   assert.equal(
-    namesEvent('Seven Lions Red Rocks Main Show 2024', {
+    namesEvent('Madeon Red Rocks Main Show 2024', {
       name: 'seven lions red rocks after party',
       year: 2024,
     }),

@@ -400,7 +400,7 @@ test('webQuery unquotes 4+ word names and braveFinder matches adjacent compound 
               },
               {
                 url: 'https://unrelated.example/other',
-                title: 'Seven Lions Red Rocks Main Show',
+                title: 'Madeon Red Rocks Main Show',
                 description: 'September 27, 2024',
               },
             ],

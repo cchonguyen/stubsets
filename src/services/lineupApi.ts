@@ -378,8 +378,13 @@ export const eventsApi = {
   },
   // vaultLocked says whether this browser has the vault open; the server refuses sensitive rows while it is locked.
   undo: (id: string, vaultLocked: boolean) => request<unknown>(`/api/activity/${id}/undo`, post({ vaultLocked })),
-  research: (id: string, useGemini = false) =>
-    request<{ event: LoggedEvent }>(`/api/events/${id}/details`, post({ useGemini })).then((r) => r.event),
+  research: (id: string, useGemini = false, searchQuery?: string) =>
+    request<{ event: LoggedEvent }>(
+      `/api/events/${id}/details`,
+      post({ useGemini, ...(searchQuery?.trim() ? { searchQuery: searchQuery.trim() } : {}) }),
+    ).then((r) => r.event),
+  pasteDetails: (id: string, text: string) =>
+    request<{ event: LoggedEvent }>(`/api/events/${id}/details/paste`, post({ text })).then((r) => r.event),
   weather: (id: string) => request<{ event: LoggedEvent; note?: string }>(`/api/events/${id}/weather`, post()),
   // Detach from the shared edition (undoes an automatic link: docs/specs/series-sync.md).
   unlink: (id: string) => request<{ event: LoggedEvent }>(`/api/events/${encodeURIComponent(id)}/unlink`, post()).then((r) => r.event),

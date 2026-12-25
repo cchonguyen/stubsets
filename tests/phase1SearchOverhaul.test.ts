@@ -1,0 +1,296 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { decomposeBlurb, type BlurbStore } from '../src/server/events/blurb.ts';
+import { parsePastedEventText } from '../src/server/events/pasteEventText.ts';
+import { matchesEventRelevance } from '../src/server/lineup/search.ts';
+import { mergeCandidates, researchEvent, type DetailFinder } from '../src/server/events/details.ts';
+import { geminiReader, namesEvent } from '../src/server/events/detailsGemini.ts';
+import { newEvent } from '../src/server/events/service.ts';
+import { readReaderConfig } from '../src/server/reader/config.ts';
+import { guardedFromGemini } from '../src/server/reader/guardedReader.ts';
+import { QuotaLedger } from '../src/server/lineup/quota.ts';
+import { FileLineupStore } from '../src/server/lineup/store/fileStore.ts';
+import { normalizeName } from '../src/server/lineup/text.ts';
+import { fakeFetcher } from './fakes.ts';
+
+const NOW = new Date('2026-12-25T12:00:00Z');
+
+function makeBlurbStore(opts: {
+  artists?: Record<string, string>;
+  aliases?: Record<string, string>;
+  venues?: Record<string, { id: string; name: string; city?: string; region?: string }>;
+  events?: Array<{
+    id: string;
+    name: string;
+    year?: number;
+    startDate?: string;
+    endDate?: string;
+    venue?: string;
+    city?: string;
+    region?: string;
+    seen?: Array<{ key: string; name: string; from: 'you' | 'lineup' }>;
+  }>;
+  editionsByVenue?: Record<string, Array<{ id: string; name: string; year: number; startDate?: string; venue?: string; venueId: string }>>;
+}): BlurbStore {
+  return {
+    async resolveArtistKey(norm: string) {
+      if (opts.aliases?.[norm]) return opts.aliases[norm];
+      if (opts.artists?.[norm]) return norm;
+      return null;
+    },
+    async getArtist(key: string) {
+      const name = opts.artists?.[key];
+      return name ? { key, name } : null;
+    },
+    async findVenuesByAliases(aliases: string[]) {
+      const out = new Map<string, { id: string; name: string; city?: string; region?: string }>();
+      for (const a of aliases) {
+        if (opts.venues?.[a]) out.set(a, opts.venues[a]);
+      }
+      return out;
+    },
+    async listEventSummaries() {
+      return opts.events ?? [];
+    },
+    async listEditionsByVenueIds(venueIds: string[]) {
+      return venueIds.flatMap((id) => opts.editionsByVenue?.[id] ?? []);
+    },
+  };
+}
+
+test('decomposeBlurb parses "seven lions red rocks after party" and infers anchor date/metro without copying Red Rocks as venue', async () => {
+  const store = makeBlurbStore({
+    artists: { 'seven lions': 'Seven Lions' },
+    venues: {
+      'red rocks': { id: 'v-rr', name: 'Red Rocks Amphitheatre', city: 'Morrison', region: 'CO' },
+    },
+    events: [
+      {
+        id: 'ev-anchor',
+        name: 'Seven Lions: Higher Love',
+        year: 2024,
+        startDate: '2024-09-27',
+        venue: 'Red Rocks Amphitheatre',
+        city: 'Morrison',
+        region: 'CO',
+        seen: [{ key: 'seven lions', name: 'Seven Lions', from: 'you' }],
+      },
+    ],
+  });
+
+  const d = await decomposeBlurb(
+    { name: 'seven lions red rocks after party', year: 2024, eventId: 'ev-after' },
+    store,
+  );
+  assert.equal(d.artistKey, 'seven lions');
+  assert.equal(d.artistName, 'Seven Lions');
+  assert.equal(d.venueHint, 'Red Rocks Amphitheatre');
+  assert.equal(d.isAfterparty, true);
+  assert.equal(d.qualifier, 'after party');
+  assert.equal(d.anchorEventId, 'ev-anchor');
+  assert.equal(d.anchorDate, '2024-09-27');
+  assert.deepEqual(d.dateWindow, { from: '2024-09-26', to: '2024-09-28' });
+  assert.equal(d.anchorCity, 'Morrison');
+  assert.equal(d.anchorRegion, 'CO');
+
+  // Verify researchEvent uses anchor dateWindow + metro, and NEVER sets query venue to Red Rocks.
+  const seenQueries: Array<{ name: string; city?: string; venue?: string; dateWindow?: { from: string; to: string } }> = [];
+  const spyFinder: DetailFinder = {
+    id: 'setlistfm',
+    enabled: () => true,
+    withoutYear: true,
+    async find(q) {
+      seenQueries.push({ name: q.name, city: q.city, venue: q.venue, dateWindow: q.dateWindow });
+      if (q.name === 'Seven Lions') {
+        return [
+          {
+            id: 'c-gothic',
+            name: 'Seven Lions',
+            startDate: '2024-09-27',
+            venue: 'Gothic Theatre',
+            city: 'Englewood, CO',
+            sources: [{ sourceType: 'setlistfm', sourceUrl: 'https://www.setlist.fm/s/1', fields: ['startDate', 'venue', 'city'] }],
+          },
+        ];
+      }
+      return [];
+    },
+  };
+
+  const ev = newEvent('seven lions red rocks after party 2024', NOW);
+  const res = await researchEvent(ev, [spyFinder], fakeFetcher({}).fetcher, NOW, undefined, undefined, { store });
+  assert.equal(seenQueries.length, 2); // primary 4+ word query + (artist, dateWindow) fallback
+  assert.equal(seenQueries[0].venue, undefined, 'must never copy anchor venue onto afterparty query');
+  assert.equal(seenQueries[0].city, 'Morrison, CO');
+  assert.deepEqual(seenQueries[0].dateWindow, { from: '2024-09-26', to: '2024-09-28' });
+  assert.equal(seenQueries[1].name, 'Seven Lions');
+  assert.equal(seenQueries[1].venue, undefined);
+  assert.equal(res.details.status, 'choose');
+  assert.equal(res.details.candidates[0].chooseOnly, true);
+  assert.equal(res.details.candidates[0].venue, 'Gothic Theatre');
+});
+
+test('decomposeBlurb falls back to event_editions anchor when no logged_event matches', async () => {
+  const store = makeBlurbStore({
+    artists: { 'seven lions': 'Seven Lions' },
+    venues: { 'red rocks': { id: 'v-rr', name: 'Red Rocks Amphitheatre', city: 'Morrison', region: 'CO' } },
+    events: [],
+    editionsByVenue: {
+      'v-rr': [{ id: 'ed-rr', name: 'Seven Lions at Red Rocks', year: 2024, startDate: '2024-09-27', venue: 'Red Rocks Amphitheatre', venueId: 'v-rr' }],
+    },
+  });
+  const d = await decomposeBlurb({ name: 'seven lions red rocks afterparty', year: 2024 }, store);
+  assert.equal(d.anchorEditionId, 'ed-rr');
+  assert.equal(d.anchorDate, '2024-09-27');
+  assert.equal(d.anchorCity, 'Morrison');
+  assert.deepEqual(d.dateWindow, { from: '2024-09-26', to: '2024-09-28' });
+});
+
+test('namesEvent and matchesEventRelevance accept "Seven Lions at Gothic Theatre" for informal afterparty title', () => {
+  const text = 'Seven Lions at Gothic Theatre · September 27, 2024';
+  const padded = ` ${normalizeName(text)} `;
+  assert.equal(
+    matchesEventRelevance(padded, 'seven lions red rocks after party', { artistName: 'Seven Lions' }),
+    true,
+  );
+  assert.equal(
+    namesEvent(text, { name: 'seven lions red rocks after party', year: 2024, artistName: 'Seven Lions' }),
+    true,
+  );
+  // Completely unrelated artist still fails.
+  assert.equal(
+    namesEvent('Madeon at Gothic Theatre · September 27, 2024', {
+      name: 'seven lions red rocks after party',
+      year: 2024,
+      artistName: 'Seven Lions',
+    }),
+    false,
+  );
+});
+
+test('geminiReader reads Brave snippets when fetched pages yield nothing, keeps them chooseOnly/origin=snippet, and never writes source_documents', async () => {
+  process.env.BRAVE_SEARCH_API_KEY = 'k';
+  try {
+    const store = new FileLineupStore(await mkdtemp(path.join(tmpdir(), 'snippet-test-')));
+    let docsWritten = 0;
+    const origPutDocument = store.putDocument.bind(store);
+    store.putDocument = async (doc) => {
+      docsWritten += 1;
+      return origPutDocument(doc);
+    };
+    const quota = new QuotaLedger(store, { provider: 'gemini', model: 'fake-lite', dailyLimit: 50, perMinute: 100 });
+    const calls = { n: 0 };
+    const gen = {
+      model: 'fake-lite',
+      async generate() {
+        calls.n += 1;
+        return {
+          text: JSON.stringify({
+            dateQuote: 'September 27, 2024',
+            venue: 'Gothic Theatre',
+            city: 'Englewood, CO',
+            placeQuote: 'Gothic Theatre, Englewood, CO',
+          }),
+          promptTokens: 10,
+          candidatesTokens: 10,
+          thoughtsTokens: 0,
+        };
+      },
+    };
+    const reader = guardedFromGemini(gen as never, store, quota, () => NOW, readReaderConfig({}));
+    const { fetcher, calls: fetched } = fakeFetcher({
+      'https://api.search.brave.com/': {
+        body: {
+          web: {
+            results: [
+              {
+                url: 'https://www.axs.com/events/12345/seven-lions-tickets',
+                title: 'Seven Lions Official Red Rocks Afterparty',
+                description: 'Fri, September 27, 2024 · Gothic Theatre, Englewood, CO',
+              },
+            ],
+          },
+        },
+      },
+    });
+    const ev = { ...newEvent('seven lions red rocks after party Sep 27 2024', NOW) };
+    const notes: string[] = [];
+    const out = await geminiReader(reader, ev.id, () => NOW).read(
+      { name: 'seven lions red rocks after party', year: 2024, artistName: 'Seven Lions' },
+      [],
+      fetcher,
+      notes,
+    );
+    assert.ok(!fetched.some((u) => u.includes('axs.com')), 'must never fetch AXS');
+    assert.equal(calls.n, 1);
+    assert.equal(out.length, 1);
+    assert.equal(out[0].chooseOnly, true);
+    assert.equal(out[0].origin, 'snippet');
+    assert.equal(out[0].startDate, '2024-09-27');
+    assert.equal(out[0].venue, 'Gothic Theatre');
+    assert.equal(out[0].city, 'Englewood, CO');
+
+    // Snippet candidate must remain status: 'choose' (never auto-applied) even when event has full startDate.
+    const merged = mergeCandidates(out);
+    assert.equal(merged[0].chooseOnly, true);
+    assert.equal(merged[0].origin, 'snippet');
+
+    const res = await researchEvent(ev, [], fetcher, NOW, {
+      read: async () => out,
+    });
+    assert.equal(res.details.status, 'choose');
+    assert.equal(res.venue, undefined, 'snippet candidate must never auto-apply');
+
+    // Never writes Brave snippets into source_documents.
+    assert.equal(docsWritten, 0);
+  } finally {
+    delete process.env.BRAVE_SEARCH_API_KEY;
+  }
+});
+
+test('transient searchQuery searches with override without mutating event.name or overrides', async () => {
+  const seen: string[] = [];
+  const finder: DetailFinder = {
+    id: 'ticketmaster',
+    enabled: () => true,
+    async find(q) {
+      seen.push(q.name);
+      return [];
+    },
+  };
+  const ev = newEvent('seven lions red rocks after party 2024', NOW);
+  const res = await researchEvent(ev, [finder], fakeFetcher({}).fetcher, NOW, undefined, undefined, {
+    searchQuery: 'Seven Lions Gothic Theatre',
+  });
+  assert.deepEqual(seen, ['Seven Lions Gothic Theatre']);
+  assert.equal(res.name, 'seven lions red rocks after party');
+  assert.equal(res.overrides, undefined);
+});
+
+test('parsePastedEventText extracts title, date, venue, and city into a chooseOnly pasted candidate', () => {
+  const pasted = `
+Your Tickets Confirmed
+Seven Lions - Official Higher Love Afterparty
+Friday, September 27, 2024
+Venue: Gothic Theatre, Englewood, CO
+Doors 10:00 PM
+  `.trim();
+  const c = parsePastedEventText(pasted, 2024);
+  assert.ok(c);
+  assert.equal(c.chooseOnly, true);
+  assert.equal(c.origin, 'pasted');
+  assert.equal(c.name, 'Seven Lions - Official Higher Love Afterparty');
+  assert.equal(c.startDate, '2024-09-27');
+  assert.equal(c.venue, 'Gothic Theatre');
+  assert.equal(c.city, 'Englewood');
+  assert.equal(c.region, 'CO');
+  assert.equal(c.sources[0].sourceType, 'user');
+  assert.ok(c.sources[0].quote?.includes('September 27, 2024'));
+
+  // Empty or unparseable text returns null.
+  assert.equal(parsePastedEventText('   ', 2024), null);
+  assert.equal(parsePastedEventText('just some random words with no date or place', 2024), null);
+});
