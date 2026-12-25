@@ -60,6 +60,7 @@ test('migration 0093 creates logged_event_sets with RLS, partial unique indexes,
   assert.match(sql, /revoke all on function public\.canonical_community_counts\(\) from public, anon, authenticated;/i);
   assert.match(sql, /grant execute on function public\.canonical_artist_cleanup\(jsonb, boolean, text, text, uuid\) to service_role;/i);
   assert.match(sql, /set search_path = public, extensions, pg_temp/i);
+  assert.doesNotMatch(sql, /\(array_agg\(b2b\b/i, 'array_agg(text[])[1] returns text in Postgres; use to_jsonb(b2b)');
 });
 
 test('seenToSetRows preserves valid UUIDs, replaces non-UUIDs, deduplicates solo collisions, and keeps solo+B2B pairs', () => {
@@ -86,6 +87,17 @@ test('seenToSetRows preserves valid UUIDs, replaces non-UUIDs, deduplicates solo
     rows.map((r) => r.position),
     [0, 1, 2],
   );
+});
+
+test('seenToSetRows assigns distinct UUIDs when two B2B acts share the same id', () => {
+  const rows = seenToSetRows('ev-b2b', [
+    { id: VALID_UUID_1, key: 'cristoph', name: 'Cristoph', from: 'lineup', slotId: 'slot-x', b2b: ['innellea'] },
+    { id: VALID_UUID_1, key: 'innellea', name: 'Innellea', from: 'lineup', slotId: 'slot-x', b2b: ['cristoph'] },
+  ]);
+  assert.equal(rows.length, 2);
+  assert.notEqual(rows[0].id, rows[1].id);
+  assert.equal(rows[0].id, VALID_UUID_1);
+  assert.match(rows[1].id, /^[0-9a-f-]{36}$/i);
 });
 
 test('SupabaseLineupStore.putEvents skips logged_event_sets on metadata-only edits and dual-writes when seen changes', async () => {
