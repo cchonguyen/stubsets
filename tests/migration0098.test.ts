@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { fakeSupabase } from './helpers/fakeSupabase.ts';
 import { SupabaseLineupStore } from '../src/server/lineup/store/supabaseStore.ts';
 import { canonicalOverrides, checkUndo, diffEvent } from '../src/server/events/activityLog.ts';
-import { deriveMacroParent } from '../src/server/events/genreVocabulary.ts';
+import { deriveMacroParent, genreResolver } from '../src/server/events/genreVocabulary.ts';
 import type { VocabGenre } from '../src/server/events/genreTypes.ts';
 import type { LoggedEvent } from '../src/server/events/types.ts';
 import { undoActivity } from '../src/server/events/undo.ts';
@@ -101,6 +101,7 @@ test('deriveMacroParent walks primaryParent to macro safely and handles cycles',
   assert.equal(deriveMacroParent(byKey, byKey.get('family:house')), 'Electronic');
   assert.equal(deriveMacroParent(byKey, byKey.get('macro:electronic')), 'Electronic');
   assert.equal(deriveMacroParent(byKey, byKey.get('loopa')), undefined);
+  assert.equal(genreResolver({ genres: [...byKey.values()] }, []).resolve('Tech House').parent, 'Electronic');
 });
 
 test('getGenreVocabulary reads umbrellas from genre_relations type=umbrella and getMemberEventsBundle maps RPC payload', async () => {

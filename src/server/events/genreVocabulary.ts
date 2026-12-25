@@ -168,6 +168,8 @@ export function genreResolver(
 
   const groupOf = (k: string, g: VocabGenre | undefined): string | undefined => {
     if (g?.parent) return g.parent;
+    const macro = deriveMacroParent(byKey, g);
+    if (macro) return macro;
     for (const key of [k, ...(g?.aliases.map((a) => a.key) ?? [])]) {
       const p = mapParent.get(key);
       if (p) return mostCounted(p);
