@@ -3,6 +3,7 @@ import { eventScale } from '../server/events/scale';
 import { cityWithRegion } from '../server/events/regions';
 import { normalizeName } from '../server/lineup/normalizeName';
 import { eventYear } from './format';
+import { eventTitle } from './series';
 import { resolveArtistPortraits, type MemberPortraitsResponse } from './portraits';
 import { top, yearInReview } from './stats';
 
@@ -79,7 +80,7 @@ export function yearStory(events: LoggedEvent[], year: number, portraits?: Membe
     cards.push({
       kind: 'closing',
       year,
-      event: { id: closing.e.id, name: closing.e.name, ...(closing.e.startDate ? { date: closing.e.startDate } : {}) },
+      event: { id: closing.e.id, name: eventTitle(closing.e), ...(closing.e.startDate ? { date: closing.e.startDate } : {}) },
       act: storyAct(closing.act.key, closing.act.name, portraits),
     });
   }

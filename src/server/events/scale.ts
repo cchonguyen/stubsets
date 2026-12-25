@@ -1,5 +1,6 @@
 import type { Edition } from '../lineup/types';
 import type { EventKind, LoggedEvent } from './types';
+import { formatLabel, isSideEventFormat } from '../../shared/formats';
 
 // Concert or festival, worked out from what the event already records. Runs
 // in the browser (Table, event view) and on the server, so it imports types
@@ -36,6 +37,9 @@ function onClashfinder(e: LoggedEvent): boolean {
 
 export function eventScale(e: LoggedEvent, lineup?: LineupFacts): EventScale {
   if (e.kind) return { kind: e.kind, by: 'you', reason: 'Set by you' };
+  if (isSideEventFormat(e.editionFormat)) {
+    return { kind: 'concert', by: 'rule', reason: `${formatLabel(e.editionFormat) ?? 'Side event'} side event` };
+  }
   if (e.seriesKind) {
     return {
       kind: e.seriesKind,

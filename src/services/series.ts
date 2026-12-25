@@ -1,5 +1,7 @@
 import type { LoggedEvent } from '../server/events/types';
 import { eventScale } from '../server/events/scale';
+import { isSideEventFormat } from '../shared/formats';
+import { tourStopLabel, type NightLike } from '../server/tours/nightName';
 import { artistsOf, eventYear } from './format';
 
 // Series: the festival or tour an event is one edition of ("EDC Las Vegas"),
@@ -98,22 +100,51 @@ export function sharedSeriesName(
 // way because stage 2 and matching read it.
 export function editionTitle(
   e: {
+    id?: string;
     name: string;
     year: number;
     subtitle?: string;
+    city?: string;
+    venue?: string;
+    startDate?: string;
+    format?: string | null;
+    cancelled?: boolean | null;
     seriesSlug?: string;
     seriesName?: string;
     seriesBrand?: string;
     seriesQualifier?: string;
     seriesKind?: 'festival' | 'tour';
+    seriesArtistKeys?: string[];
   },
   weekend?: number,
+  siblings?: readonly NightLike[],
 ): string {
   const series = e.seriesSlug && e.seriesName
-    ? seriesDisplayName({ name: e.seriesName, brand: e.seriesBrand, qualifier: e.seriesQualifier, kind: e.seriesKind })
+    ? seriesDisplayName({
+        name: e.seriesName,
+        brand: e.seriesBrand,
+        qualifier: e.seriesQualifier,
+        kind: e.seriesKind,
+        artistKeys: e.seriesArtistKeys,
+      })
     : undefined;
-  const parts = [series ? (e.seriesKind === 'tour' ? series : `${series} ${e.year}`) : e.name];
-  if (e.subtitle?.trim()) parts.push(e.subtitle.trim());
+  const sub = e.subtitle?.trim();
+  if (series && e.seriesKind === 'tour') {
+    const stop = tourStopLabel(
+      { id: e.id, city: e.city, venue: e.venue, startDate: e.startDate, format: e.format, cancelled: e.cancelled },
+      siblings,
+    );
+    let head = stop ? `${series} – ${stop}` : series;
+    if (sub && !seriesKey(head).includes(seriesKey(sub))) head = `${head} · ${sub}`;
+    return weekend ? `${head} · Weekend ${weekend}` : head;
+  }
+  if (series && e.seriesKind === 'festival' && isSideEventFormat(e.format)) {
+    const base = `${series} ${e.year}`;
+    const head = sub ? `${base} – ${sub}` : base;
+    return weekend ? `${head} · Weekend ${weekend}` : head;
+  }
+  const parts = [series ? `${series} ${e.year}` : e.name];
+  if (sub) parts.push(sub);
   if (weekend) parts.push(`Weekend ${weekend}`);
   return parts.join(' · ');
 }
@@ -140,14 +171,32 @@ export function eventTitleParts(e: LoggedEvent): { artists?: string; name: strin
     // A shared series name already says its place when it needs one, so only your own wording gets the town.
     const shared = e.seriesKind !== undefined && !('series' in (e.overrides ?? {}));
     const isSharedTour = shared && e.seriesKind === 'concert';
+    const isSideEvent = isSideEventFormat(e.editionFormat);
+    const sub = e.editionSubtitle?.trim();
     // Deduplicate redundant "<Lead>: <Lead> <Tour>" wording if stored on an older series name.
     let name = shared ? e.series : withPlace(e.series, e.city);
     if (isSharedTour && e.seriesBrand && e.seriesQualifier) {
       name = seriesDisplayName({ name: e.series, brand: e.seriesBrand, qualifier: e.seriesQualifier, kind: 'tour' });
     }
-    // Shared tours omit the trailing year (consistent with editionTitle); festivals and personal series keep it.
-    const year = isSharedTour ? undefined : eventYear(e);
-    const title = year ? `${name} ${year}` : name;
+    if (isSharedTour) {
+      const stop = e.tourStop?.trim() || (isSideEvent && sub ? sub : townOf(e.city));
+      let title = name;
+      if (stop && !seriesKey(name).endsWith(seriesKey(stop))) title = `${name} – ${stop}`;
+      if (sub && !seriesKey(title).includes(seriesKey(sub))) title = `${title} · ${sub}`;
+      return { name: e.weekend ? `${title} · Weekend ${e.weekend}` : title };
+    }
+    // Festivals and personal series keep the trailing year.
+    const year = eventYear(e);
+    let title = year ? `${name} ${year}` : name;
+    if (isSideEvent) {
+      if (sub) {
+        title = `${title} – ${sub}`;
+      } else if (e.name?.trim() && seriesKey(e.name) !== seriesKey(name) && seriesKey(e.name) !== seriesKey(title)) {
+        title = `${title} – ${e.name.trim()}`;
+      }
+    } else if (sub && !seriesKey(title).includes(seriesKey(sub))) {
+      title = `${title} · ${sub}`;
+    }
     return { name: e.weekend ? `${title} · Weekend ${e.weekend}` : title };
   }
   const main = artistsOf(e.seen);
@@ -177,7 +226,7 @@ const byDate = (a: LoggedEvent, b: LoggedEvent) =>
 // Your series, most editions first.
 export function seriesList(events: LoggedEvent[]): SeriesGroup[] {
   const groups = new Map<string, LoggedEvent[]>();
-  for (const e of events) if (e.series) groups.set(e.series, [...(groups.get(e.series) ?? []), e]);
+  for (const e of events) if (e.series && !isSideEventFormat(e.editionFormat)) groups.set(e.series, [...(groups.get(e.series) ?? []), e]);
   return [...groups.entries()]
     .map(([name, list]) => ({ name, events: list.sort(byDate) }))
     .sort((a, b) => b.events.length - a.events.length || a.name.localeCompare(b.name));

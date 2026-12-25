@@ -7,7 +7,7 @@ import { JobRunner } from '../lineup/service';
 import { DetailFinder, defaultFinders, dismissNearMatches, pickCandidate, researchCatalogFor, researchEvent } from './details';
 import { geminiReader, type ReaderInference } from './detailsGemini';
 import { cityPoint, citySuggestions, placeGuess } from './place';
-import { applyLinkedPatch, editionPlaceValue, ensureCaptured, loadVenueFormats, recordOverrides, resolveEvent, resolveEvents, unlinkEvent } from './inherit';
+import { applyLinkedPatch, editionPlaceValue, ensureCaptured, loadTourSiblings, loadVenueFormats, recordOverrides, resetEventOverrides, resolveEvent, resolveEvents, unlinkEvent } from './inherit';
 import { applyPatch, clashfinderChoices, EventPatch, lineupSummary, newEvent, newEventFromEdition, sortEvents, withTypedArtist, startBulkLookups, startLineupLookup } from './service';
 import { enterTourOutcome, placeKey, splitArtistAndPlace } from '../tours/match';
 import { tourStopChoices, typedArtistKey } from '../lineup/routes';
@@ -132,7 +132,11 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
     } catch {
       // No weather is stored.
     }
-    return { event: resolveEvent(current, edition), job };
+    const [venueFormats, tourSiblings] = await Promise.all([
+      loadVenueFormats(deps.store, [edition]),
+      loadTourSiblings(deps.store, [edition]),
+    ]);
+    return { event: resolveEvent(current, edition, venueFormats, tourSiblings), job };
   };
 
   router.get('/events', async (_req, res) => {
@@ -154,8 +158,13 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
             ),
         deps.store.editionLineupFacts(linkedIds),
       ]);
-      const venueFormats = linkedIds.length ? await loadVenueFormats(deps.store, headers) : undefined;
-      const events = sortEvents(linkedIds.length ? resolveEvents(raw, headers, venueFormats) : raw);
+      const [venueFormats, tourSiblings] = linkedIds.length
+        ? await Promise.all([
+            loadVenueFormats(deps.store, headers),
+            loadTourSiblings(deps.store, headers),
+          ])
+        : [undefined, undefined];
+      const events = sortEvents(linkedIds.length ? resolveEvents(raw, headers, venueFormats, tourSiblings) : raw);
       const lineups: Record<string, LineupSummary> = {};
       for (const s of summaries) {
         if (!s.eventId) continue;
@@ -427,8 +436,13 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
         .filter((name) => normalizeName(name).length >= 4)
         .map((name) => ({ name, sourceType: 'user' as const }));
       const suggestions = artistSuggestions(event, [...eventPerformers(event, job, edition), ...past]);
-      const venueFormats = edition ? await loadVenueFormats(deps.store, [edition]) : undefined;
-      const resolved = resolveEvent(event, edition, venueFormats);
+      const [venueFormats, tourSiblings] = edition
+        ? await Promise.all([
+            loadVenueFormats(deps.store, [edition]),
+            loadTourSiblings(deps.store, [edition]),
+          ])
+        : [undefined, undefined];
+      const resolved = resolveEvent(event, edition, venueFormats, tourSiblings);
       // Inferred values are a display aid: a failed lookup shows none and never fails the request.
       let inferred: Record<string, InferredField & { votes: number; standing: InferenceStanding }> = {};
       let inferredBilling: Record<string, InferredBilling> = {};
@@ -593,8 +607,39 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
       if (edition && body.seen && stored.seen?.some((s) => s.from === 'you' && s.key)) {
         await recordWhoISawTicks(deps.store, edition, stored.seen ?? []).catch((err) => console.warn('member tick not recorded', err instanceof Error ? err.name : 'error'));
       }
-      const venueFormats = edition ? await loadVenueFormats(deps.store, [edition]) : undefined;
-      res.json({ event: resolveEvent(stored, edition, venueFormats) });
+      const [venueFormats, tourSiblings] = edition
+        ? await Promise.all([
+            loadVenueFormats(deps.store, [edition]),
+            loadTourSiblings(deps.store, [edition]),
+          ])
+        : [undefined, undefined];
+      res.json({ event: resolveEvent(stored, edition, venueFormats, tourSiblings) });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  // Clear explicit post-link overrides so a linked event inherits canonical edition/series taxonomy again.
+  router.post('/events/:id/reset-canon', async (req, res) => {
+    try {
+      const event = await load(req.params.id, res);
+      if (!event) return;
+      if (!event.editionId) return res.status(400).json({ error: 'That event is not linked to an edition.' });
+      const edition = deps.store.getEditionHeader
+        ? await deps.store.getEditionHeader(event.editionId)
+        : await deps.store.getEdition(event.editionId);
+      const fields = Array.isArray(req.body?.fields) ? req.body.fields : undefined;
+      const updated = resetEventOverrides(event, edition, deps.now(), fields);
+      const stored = needsEntityRelink(event, updated)
+        ? await saveEvent(updated)
+        : (await putEventUnlinked(deps.store, updated), updated);
+      const [venueFormats, tourSiblings] = edition
+        ? await Promise.all([
+            loadVenueFormats(deps.store, [edition]),
+            loadTourSiblings(deps.store, [edition]),
+          ])
+        : [undefined, undefined];
+      res.json({ event: resolveEvent(stored, edition, venueFormats, tourSiblings) });
     } catch (err) {
       fail(res, err);
     }

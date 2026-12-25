@@ -2,6 +2,7 @@ import type { LoggedEvent } from '../server/events/types';
 import type { ArtistGenres } from '../server/events/genreTypes';
 import { shareGroup } from '../server/events/genreVocabulary';
 import { eventYear } from './format';
+import { isSideEventFormat } from '../shared/formats';
 
 // The "Do first" insights from the Manage design (step 6), worked out from
 // the events you went to each time; nothing is stored. Gaps use only events
@@ -110,7 +111,7 @@ export interface SeriesStreak {
 // The editions of a series you went to (by the series record ID on your
 // events) and your runs of consecutive years.
 export function seriesStreak(went: LoggedEvent[], seriesId: string): SeriesStreak {
-  const years = [...new Set(went.filter((e) => e.refs?.seriesId === seriesId).map(eventYear).filter((y): y is number => y !== null))].sort((a, b) => a - b);
+  const years = [...new Set(went.filter((e) => e.refs?.seriesId === seriesId && !isSideEventFormat(e.editionFormat)).map(eventYear).filter((y): y is number => y !== null))].sort((a, b) => a - b);
   if (!years.length) return { years };
   const runs: Array<{ from: number; to: number; length: number }> = [];
   for (const y of years) {

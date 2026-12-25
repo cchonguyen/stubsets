@@ -124,6 +124,7 @@ export const EDITION_SUGGEST_MAX_LIMIT = 8;
 export interface EditionSuggestion {
   id: string;
   name: string;
+  subtitle?: string;
   year?: number;
   startDate?: string;
   endDate?: string;
@@ -165,6 +166,7 @@ function startDateDesc(a: string | undefined, b: string | undefined): number {
 
 function toEditionSuggestion(e: EditionHeader & { performances?: EditionPerformance[] }): EditionSuggestion {
   const out: EditionSuggestion = { id: e.id, name: e.name, year: e.year, actCount: e.performances?.length ?? 0 };
+  if (e.subtitle?.trim()) out.subtitle = e.subtitle.trim();
   if (e.startDate) out.startDate = e.startDate;
   if (e.endDate) out.endDate = e.endDate;
   if (e.venue) out.venue = e.venue;
@@ -201,7 +203,7 @@ function canSuggestEdition(
 }
 
 export function suggestEditionMatches(
-  editions: Array<EditionHeader & { performances?: EditionPerformance[] }>,
+  editions: Array<EditionHeader & { performances?: EditionPerformance[]; venueAliases?: string[] }>,
   query: string,
   opts: SuggestEditionOptions,
 ): EditionSuggestion[] {
@@ -217,7 +219,7 @@ export function suggestEditionMatches(
     .filter((e) => isVerifiedStatus(e.status) && canSuggestEdition(e, excluded, opts.loggedWeekendsByEdition))
     .filter((e) => {
       const haystack = normalizeName(
-        `${e.name} ${e.seriesSlug ?? ''} ${e.seriesName ?? ''} ${e.seriesBrand ?? ''} ${(e.seriesAliases ?? []).join(' ')}`,
+        `${e.name} ${e.subtitle ?? ''} ${e.city ?? ''} ${e.seriesCity ?? ''} ${e.venue ?? ''} ${(e.venueAliases ?? []).join(' ')} ${e.seriesSlug ?? ''} ${e.seriesName ?? ''} ${e.seriesBrand ?? ''} ${(e.seriesAliases ?? []).join(' ')}`,
       )
         .split(' ')
         .filter(Boolean);
@@ -384,6 +386,16 @@ export interface ActivityPageResult {
   activity: ActivityEntry[];
   total: number;
   hasMore: boolean;
+}
+
+export interface TourStopSibling {
+  id: string;
+  seriesSlug: string;
+  startDate?: string;
+  city?: string;
+  venue?: string;
+  format?: string;
+  cancelled?: boolean;
 }
 
 export interface LineupStore {
@@ -697,6 +709,8 @@ export interface LineupStore {
   listCanonicalArtistNames?(): Promise<Array<{ key: string; name: string }>>;
   // Slim batched lookup of defaultFormat and setting for referenced venue_ids (0086).
   getVenueFormatMap?(ids: string[]): Promise<Map<string, VenueFormatInfo>>;
+  // Slim batched fetch of non-draft sibling editions for deriving tour stop Day N labels.
+  listTourStopSiblings?(seriesSlugs: string[]): Promise<Map<string, TourStopSibling[]>>;
   // Owner-only update of a shared venue's defaultFormat and/or setting (0086).
   updateVenueFormat?(venueId: string, patch: { defaultFormat?: string | null; setting?: CanonicalVenue['setting'] | null }): Promise<CanonicalVenue | null>;
   // Slim list of canonical editions tied to one or more canonical_venues (Manage > Venues).

@@ -1,12 +1,14 @@
 // Tour night names (docs/specs/tour-names.md & docs/specs/event-taxonomy-and-hierarchy.md):
 // A stop on a tour is named "<tour> – <stop>", where <stop> is derived from the city (or venue):
 // - 1 stop in that city -> "Seattle"
-// - 2+ stops in that city (ordered by startDate) -> "Los Angeles Day 1", "Los Angeles Day 2"
-// - Afterparty format ("afterparty") sits in its own bucket so it never inflates the main show's Day N count:
-//   "Los Angeles Afterparty" (or "Los Angeles Day 1 Afterparty" / "Los Angeles Day 2 Afterparty" if 2+ afterparties).
+// - 2+ non-cancelled stops in that city within a consecutive <= 4-day window -> "Los Angeles Day 1", "Los Angeles Day 2"
+// - Side-event formats (afterparty, pre_party, pool_party, day_party, club_night) sit in their own bucket
+//   so they never inflate the main show's Day N count ("Los Angeles Afterparty").
 import { normalizeName } from '../lineup/normalizeName';
+import { isSideEventFormat } from '../../shared/formats';
 
 export const NIGHT_SEPARATOR = ' – ';
+export const MAX_CONSECUTIVE_STOP_GAP_DAYS = 4;
 
 type SeriesLike = { name: string; brand?: string | null; qualifier?: string | null; artistKeys?: string[] | null };
 export type NightLike = {
@@ -34,26 +36,60 @@ function basePlaceOf(night: NightLike): string {
 }
 
 const isAfterparty = (night: NightLike): boolean => night.format === 'afterparty';
+const isSide = (night: NightLike): boolean => isSideEventFormat(night.format);
+
+const DAY_MS = 86_400_000;
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+// Absolute day difference between two YYYY-MM-DD dates; null when either is missing/invalid.
+export function dayGap(a: string | null | undefined, b: string | null | undefined): number | null {
+  if (!a || !b || !ISO_DAY.test(a) || !ISO_DAY.test(b)) return null;
+  return Math.abs(Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY_MS));
+}
 
 const stopOrder = (a: NightLike, b: NightLike): number =>
   (a.startDate ?? '9999-99-99').localeCompare(b.startDate ?? '9999-99-99') || (a.id ?? '').localeCompare(b.id ?? '');
 
+const matchesNight = (a: NightLike, b: NightLike): boolean =>
+  a.id && b.id
+    ? a.id === b.id
+    : (a.startDate ?? '') === (b.startDate ?? '') && (a.venue ?? '') === (b.venue ?? '');
+
 // Concise stop label for a tour edition ("Seattle", "Los Angeles Day 2", "Los Angeles Afterparty").
-// Pass sibling editions from the same tour series to number multi-stop cities deterministically.
+// Pass sibling editions from the same tour series to number consecutive non-cancelled stops within <= 4 days.
 export function tourStopLabel(night: NightLike, siblings?: readonly NightLike[]): string {
   const place = basePlaceOf(night);
   if (!place) return '';
   const after = isAfterparty(night);
+  const side = isSide(night);
+  if (night.cancelled) return after ? `${place} Afterparty` : place;
   const placeKey = normalizeName(place);
 
   if (siblings && siblings.length > 1) {
     const bucket = siblings
-      .filter((s) => !s.cancelled && isAfterparty(s) === after && normalizeName(basePlaceOf(s)) === placeKey)
+      .filter((s) => !s.cancelled && isAfterparty(s) === after && isSide(s) === side && normalizeName(basePlaceOf(s)) === placeKey)
       .sort(stopOrder);
-    if (bucket.length >= 2) {
-      const idx = night.id
-        ? bucket.findIndex((s) => s.id === night.id)
-        : bucket.findIndex((s) => (s.startDate ?? '') === (night.startDate ?? '') && (s.venue ?? '') === (night.venue ?? ''));
+
+    // Partition dated stops into consecutive clusters separated by <= MAX_CONSECUTIVE_STOP_GAP_DAYS.
+    const clusters: NightLike[][] = [];
+    for (const s of bucket) {
+      if (!s.startDate || !ISO_DAY.test(s.startDate)) {
+        clusters.push([s]);
+        continue;
+      }
+      const prevCluster = clusters[clusters.length - 1];
+      const prev = prevCluster?.[prevCluster.length - 1];
+      const gap = prev ? dayGap(prev.startDate, s.startDate) : null;
+      if (prevCluster && gap !== null && gap <= MAX_CONSECUTIVE_STOP_GAP_DAYS) {
+        prevCluster.push(s);
+      } else {
+        clusters.push([s]);
+      }
+    }
+
+    const cluster = clusters.find((c) => c.some((s) => matchesNight(s, night)));
+    if (cluster && cluster.length >= 2) {
+      const idx = cluster.findIndex((s) => matchesNight(s, night));
       if (idx >= 0) {
         return after ? `${place} Day ${idx + 1} Afterparty` : `${place} Day ${idx + 1}`;
       }

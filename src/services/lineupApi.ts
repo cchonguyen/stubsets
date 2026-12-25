@@ -383,6 +383,9 @@ export const eventsApi = {
   weather: (id: string) => request<{ event: LoggedEvent; note?: string }>(`/api/events/${id}/weather`, post()),
   // Detach from the shared edition (undoes an automatic link: docs/specs/series-sync.md).
   unlink: (id: string) => request<{ event: LoggedEvent }>(`/api/events/${encodeURIComponent(id)}/unlink`, post()).then((r) => r.event),
+  // Clear explicit post-link overrides so the linked event inherits canonical edition/series values again.
+  resetCanon: (id: string, fields?: string[]) =>
+    request<{ event: LoggedEvent }>(`/api/events/${encodeURIComponent(id)}/reset-canon`, post(fields ? { fields } : {})).then((r) => r.event),
   // Change date: a date (saved on your event, and reviewed by the owner if it is not on the tour) or the other night.
   // The tour's other nights at the same place and year ("Different date").
   tourNights: (id: string) =>

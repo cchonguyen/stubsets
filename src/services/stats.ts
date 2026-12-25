@@ -1,5 +1,6 @@
 import type { LoggedEvent } from '../server/events/types';
 import { eventYear } from './format';
+import { isSideEventFormat } from '../shared/formats';
 import { cityWithRegion } from '../server/events/regions';
 import { attendanceOf, wentTo } from '../server/events/attendance';
 import { summarize, type Summary } from './table';
@@ -182,7 +183,7 @@ export interface SeriesStat {
 
 export function seriesStats(events: LoggedEvent[]): SeriesStat[] {
   const bySeries = new Map<string, LoggedEvent[]>();
-  for (const e of events) if (e.series) bySeries.set(e.series, [...(bySeries.get(e.series) ?? []), e]);
+  for (const e of events) if (e.series && !isSideEventFormat(e.editionFormat)) bySeries.set(e.series, [...(bySeries.get(e.series) ?? []), e]);
   const out: SeriesStat[] = [];
   for (const [name, list] of bySeries) {
     const years = [...new Set(list.map(eventYear).filter((y): y is number => y !== null))].sort((a, b) => a - b);

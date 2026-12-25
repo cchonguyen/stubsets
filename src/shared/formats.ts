@@ -70,6 +70,18 @@ export const isFormatKey = (key: string | null | undefined): boolean => Boolean(
 export const isHouseRuleKey = (key: string | null | undefined): boolean => Boolean(key && RULE_KEYS.has(key));
 export const formatLabel = (key: string | null | undefined): string | undefined => (key ? BY_KEY.get(key)?.label : undefined);
 
+// Non-festival side-event formats (afterparties, pre-parties, pool parties, day parties, club nights)
+// attached to a sponsoring series. Excluded from festival/tour rollup counts and streaks.
+export const SIDE_EVENT_FORMATS: ReadonlySet<string> = new Set([
+  'afterparty',
+  'pre_party',
+  'pool_party',
+  'day_party',
+  'club_night',
+]);
+export const isSideEventFormat = (formatKey: string | null | undefined): boolean =>
+  Boolean(formatKey && SIDE_EVENT_FORMATS.has(formatKey));
+
 const SETTING_KEYS = new Set<Setting>(['indoor', 'outdoor', 'rooftop', 'water']);
 
 // Setting from the Format when it implies one, otherwise from the venue's shared Setting (0086); empty otherwise.

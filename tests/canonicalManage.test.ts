@@ -443,12 +443,12 @@ test('planner: the plan holds full before and after images, including the unchan
   assert.equal(canonical.key, 'porter');
   assert.deepEqual(canonical.artists.before.map((a) => a.key).sort(), ['porter', 'porter robinson']);
   assert.deepEqual(canonical.artists.after.map((a) => a.key), ['porter robinson']);
-  assert.deepEqual(Object.keys(canonical.artists.before[0]).sort(), ['key', 'mbid', 'name', 'resolved_at']);
+  assert.deepEqual(Object.keys(canonical.artists.before[0]).sort(), ['alter_ego_of', 'key', 'mbid', 'name', 'resolved_at']);
 
   // Every performance row the keys touch, on both sides; the collapsed source row exists only before.
   assert.equal(canonical.performances.before.length, 3);
   assert.equal(canonical.performances.after.length, 2);
-  const PERF_KEYS = ['id', 'edition_id', 'artist_key', 'name', 'days', 'stages', 'status', 'billing', 'confidence', 'sources', 'slot_id', 'alias', 'b2b', 'set', 'guests'];
+  const PERF_KEYS = ['id', 'edition_id', 'artist_key', 'name', 'days', 'stages', 'status', 'billing', 'confidence', 'sources', 'slot_id', 'alias', 'b2b', 'set', 'guests', 'verification'];
   for (const row of [...canonical.performances.before, ...canonical.performances.after]) {
     assert.deepEqual(Object.keys(row).sort(), [...PERF_KEYS].sort());
     assert.notEqual(row.id, null, 'ids come from the store');
