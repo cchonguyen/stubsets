@@ -25,6 +25,82 @@ import { currentBudget } from '../lineup/budget';
 import { startTrace, type Trace } from '../telemetry/trace';
 import { geminiReader } from './detailsGemini';
 import { DetailCandidate, DetailsStatus, EventDetails, EventField, EVENT_FIELDS, LoggedEvent } from './types';
+import type { ResolutionOrigin } from './activityLog';
+
+export type { ResolutionOrigin };
+
+export interface DetailsLookupDiagnostics {
+  event: 'details_lookup';
+  mode: 'structured' | 'deep';
+  usedSearchAs: boolean;
+  blurb: {
+    artistMatched: boolean;
+    artistLookupsUsed: number;
+    venueMatched: boolean;
+    isAfterparty: boolean;
+    anchorSource: 'user_event' | 'edition' | 'none';
+    hasAnchorWindow: boolean;
+  };
+  structured: {
+    rawCount: number;
+    afterRelevanceCount: number;
+    fallbackTriggered: boolean;
+    fallbackSkipReason: 'not_needed' | 'lt_4_words' | 'no_artist' | 'no_window';
+    fallbackCount: number;
+  };
+  deep?: {
+    braveResultCount: number;
+    fetchedCandidateCount: number;
+    snippetsWithDateCount: number;
+    snippetGeminiCalled: boolean;
+    snippetCandidateCount: number;
+  };
+  relevance: {
+    droppedCount: number;
+    droppedSamples?: string[];
+  };
+  finalCandidateCount: number;
+  origins: string[];
+  durationMs: number;
+}
+
+export interface DetailsPasteDiagnostics {
+  event: 'details_paste';
+  inputLength: number;
+  datesFoundCount: number;
+  extractedFields: {
+    hasDate: boolean;
+    hasVenue: boolean;
+    hasCity: boolean;
+    hasTitle: boolean;
+  };
+  candidateProduced: boolean;
+  durationMs: number;
+}
+
+export interface DetailQueryStats {
+  rawCount: number;
+  afterRelevanceCount: number;
+  droppedCount: number;
+  droppedSamples: string[];
+  deep?: NonNullable<DetailsLookupDiagnostics['deep']>;
+}
+
+const queryStatsMap = new WeakMap<DetailQuery, DetailQueryStats>();
+
+export function getQueryStats(q: DetailQuery): DetailQueryStats | undefined {
+  return queryStatsMap.get(q);
+}
+
+function createQueryStats(): DetailQueryStats {
+  return { rawCount: 0, afterRelevanceCount: 0, droppedCount: 0, droppedSamples: [] };
+}
+
+function candidateOrigin(c: DetailCandidate): string {
+  if (c.origin) return c.origin;
+  if (c.chooseOnly) return 'fallback';
+  return 'structured';
+}
 
 // Stage 1 research: find and verify an event's date and place from structured
 // sources and web search results. No Gemini here unless you ask for it with
@@ -283,12 +359,22 @@ export async function braveResults(q: DetailQuery, fetcher: Fetcher, source = 's
   if (reply.limited) throw new Error('Brave Search limit reached; look again later.');
   const results = reply.results;
   const place = placeWords(q);
+  const stats = getQueryStats(q);
   const out: Array<{ url: string; text: string }> = [];
   for (const r of results) {
     if (!r.url) continue;
+    if (stats) stats.rawCount += 1;
     const text = stripTags(`${r.title ?? ''}. ${r.description ?? ''}`);
     const norm = ` ${normalizeName(text)} `;
-    if (matchesEventRelevance(norm, q.name, { artistName: q.artistName }) && place.every((word) => norm.includes(` ${word} `))) out.push({ url: r.url, text });
+    if (matchesEventRelevance(norm, q.name, { artistName: q.artistName }) && place.every((word) => norm.includes(` ${word} `))) {
+      if (stats) stats.afterRelevanceCount += 1;
+      out.push({ url: r.url, text });
+    } else if (stats) {
+      stats.droppedCount += 1;
+      if (stats.droppedSamples.length < 2) {
+        stats.droppedSamples.push(`${domainOf(r.url)} | ${stripTags(r.title ?? '')}`.trim().slice(0, 60));
+      }
+    }
   }
   return out;
 }
@@ -918,16 +1004,70 @@ export async function researchEvent(
   now: Date,
   reader?: DetailReader,
   catalog?: ResearchCatalog,
-  opts?: { skipCanon?: boolean; trace?: Trace; searchQuery?: string; store?: BlurbStore },
+  opts?: {
+    skipCanon?: boolean;
+    trace?: Trace;
+    searchQuery?: string;
+    store?: BlurbStore;
+    onDiagnostics?: (d: DetailsLookupDiagnostics) => void;
+  },
 ): Promise<LoggedEvent> {
+  const startedAt = Date.now();
   const checkedAt = now.toISOString();
   const skipCanon = Boolean(opts?.skipCanon || catalog?.skipCanon || event.details?.skipCanon);
   const year = event.year ?? (event.startDate ? Number(event.startDate.slice(0, 4)) : undefined);
-  const done = (details: Omit<EventDetails, 'checkedAt'>, ev: LoggedEvent = event): LoggedEvent => ({
-    ...ev,
-    details: { ...details, ...(skipCanon ? { skipCanon: true } : {}), checkedAt },
-    updatedAt: checkedAt,
-  });
+  const mode: DetailsLookupDiagnostics['mode'] = reader ? 'deep' : 'structured';
+  const usedSearchAs = Boolean(opts?.searchQuery?.trim());
+  let blurb: DecomposedBlurb = { isAfterparty: false, artistLookupsUsed: 0, anchorSource: 'none' };
+  const stats = createQueryStats();
+  let fallbackTriggered = false;
+  let fallbackSkipReason: DetailsLookupDiagnostics['structured']['fallbackSkipReason'] = 'not_needed';
+  let fallbackCount = 0;
+  let structuredRawCount = 0;
+  let structuredAfterRelCount = 0;
+  const emitDiagnostics = (finalCandidates: DetailCandidate[]) => {
+    if (!opts?.onDiagnostics) return;
+    const finalCandidateCount = finalCandidates.length;
+    const droppedSamples =
+      finalCandidateCount === 0 && stats.droppedSamples.length > 0 ? stats.droppedSamples.slice(0, 2) : undefined;
+    const diag: DetailsLookupDiagnostics = {
+      event: 'details_lookup',
+      mode,
+      usedSearchAs,
+      blurb: {
+        artistMatched: Boolean(blurb.artistKey || blurb.artistName),
+        artistLookupsUsed: blurb.artistLookupsUsed,
+        venueMatched: Boolean(blurb.venueId || blurb.venueHint),
+        isAfterparty: blurb.isAfterparty,
+        anchorSource: blurb.anchorSource,
+        hasAnchorWindow: Boolean(blurb.dateWindow),
+      },
+      structured: {
+        rawCount: structuredRawCount + stats.rawCount,
+        afterRelevanceCount: structuredAfterRelCount + stats.afterRelevanceCount,
+        fallbackTriggered,
+        fallbackSkipReason,
+        fallbackCount,
+      },
+      ...(stats.deep ? { deep: stats.deep } : mode === 'deep' ? { deep: { braveResultCount: 0, fetchedCandidateCount: 0, snippetsWithDateCount: 0, snippetGeminiCalled: false, snippetCandidateCount: 0 } } : {}),
+      relevance: {
+        droppedCount: stats.droppedCount,
+        ...(droppedSamples ? { droppedSamples } : {}),
+      },
+      finalCandidateCount,
+      origins: [...new Set(finalCandidates.map(candidateOrigin))],
+      durationMs: Math.max(0, Date.now() - startedAt),
+    };
+    opts.onDiagnostics(diag);
+  };
+  const done = (details: Omit<EventDetails, 'checkedAt'>, ev: LoggedEvent = event): LoggedEvent => {
+    emitDiagnostics(details.candidates);
+    return {
+      ...ev,
+      details: { ...details, ...(skipCanon ? { skipCanon: true } : {}), checkedAt },
+      updatedAt: checkedAt,
+    };
+  };
   const found: DetailCandidate[] = [];
   const notes: string[] = [];
   let catalogMatched = false;
@@ -971,7 +1111,6 @@ export async function researchEvent(
   }
 
   const searchName = opts?.searchQuery?.trim() || event.name;
-  let blurb: DecomposedBlurb = { isAfterparty: false };
   try {
     blurb = await decomposeBlurb(
       {
@@ -1006,6 +1145,7 @@ export async function researchEvent(
     ...(blurb.artistName ? { artistName: blurb.artistName } : {}),
     ...(!event.startDate && blurb.dateWindow ? { dateWindow: blurb.dateWindow } : {}),
   };
+  queryStatsMap.set(q, stats);
   const runFinders = async (list: DetailFinder[], query: DetailQuery, tagChooseOnly = false) => {
     const settled = await Promise.allSettled(list.map((f) => timedFind(f, query, fetcher, opts?.trace, now)));
     let added = 0;
@@ -1022,19 +1162,33 @@ export async function researchEvent(
     return added;
   };
   // The free finders run first. Web search (Brave, id 'discovered') runs only when they leave a gap.
-  const search = async (query: DetailQuery) => {
+  const search = async (query: DetailQuery, isPrimary = false) => {
     const structured = enabled.filter((f) => f.id !== 'discovered');
-    await runFinders(structured, query);
+    const structuredHits = await runFinders(structured, query);
+    if (isPrimary) {
+      structuredRawCount += structuredHits;
+      structuredAfterRelCount += structuredHits;
+    }
     // (artist, year/dateWindow) fallback for descriptive 4+ word queries that returned 0 structured hits.
-    if (
-      !found.length &&
-      eventWords(query.name).length >= 4 &&
-      query.artistName &&
-      (query.year || query.dateWindow)
-    ) {
+    if (found.length) {
+      if (isPrimary) fallbackSkipReason = 'not_needed';
+    } else if (eventWords(query.name).length < 4) {
+      if (isPrimary) fallbackSkipReason = 'lt_4_words';
+    } else if (!query.artistName) {
+      if (isPrimary) fallbackSkipReason = 'no_artist';
+    } else if (!(query.year || query.dateWindow)) {
+      if (isPrimary) fallbackSkipReason = 'no_window';
+    } else {
       const fallbackFinders = structured.filter((f) => f.id === 'setlistfm' || f.id === 'ticketmaster');
       if (fallbackFinders.length) {
-        const count = await runFinders(fallbackFinders, { ...query, name: query.artistName }, true);
+        const fallbackQuery: DetailQuery = { ...query, name: query.artistName };
+        queryStatsMap.set(fallbackQuery, stats);
+        const count = await runFinders(fallbackFinders, fallbackQuery, true);
+        if (isPrimary) {
+          fallbackTriggered = true;
+          fallbackSkipReason = 'not_needed';
+          fallbackCount += count;
+        }
         notes.push(`fallback: searched ${fallbackFinders.map((f) => f.id).join(', ')} for "${query.artistName}" (${count} match(es)).`);
       }
     }
@@ -1042,13 +1196,15 @@ export async function researchEvent(
     if (web.length && leavesGap(event, found)) await runFinders(web, query);
     else if (web.length) notes.push('discovered: not searched; the free sources answered the gaps.');
   };
-  await search(q);
+  await search(q, true);
   // You may have renamed the event after saving it ("Coachella" to
   // "Coachella Weekend 1"); when the new name finds nothing, the name you
   // first typed is tried once.
   const typedName = parseEventInput(event.input ?? '').name;
   if (!opts?.searchQuery?.trim() && !found.length && typedName && normalizeName(typedName) !== normalizeName(event.name)) {
-    await search({ ...q, name: typedName });
+    const typedQuery: DetailQuery = { ...q, name: typedName };
+    queryStatsMap.set(typedQuery, stats);
+    await search(typedQuery, false);
   }
   if (reader) {
     const urls = found.flatMap((c) => c.sources.filter((s) => s.sourceType === 'discovered').map((s) => s.sourceUrl));

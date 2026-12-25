@@ -1,13 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import express from 'express';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { decomposeBlurb, type BlurbStore } from '../src/server/events/blurb.ts';
 import { parsePastedEventText } from '../src/server/events/pasteEventText.ts';
 import { matchesEventRelevance } from '../src/server/lineup/search.ts';
-import { mergeCandidates, researchEvent, type DetailFinder } from '../src/server/events/details.ts';
+import { braveFinder, mergeCandidates, researchEvent, type DetailFinder } from '../src/server/events/details.ts';
 import { geminiReader, namesEvent } from '../src/server/events/detailsGemini.ts';
+import { eventsRouter } from '../src/server/events/routes.ts';
 import { newEvent } from '../src/server/events/service.ts';
 import { readReaderConfig } from '../src/server/reader/config.ts';
 import { guardedFromGemini } from '../src/server/reader/guardedReader.ts';
@@ -15,6 +17,7 @@ import { QuotaLedger } from '../src/server/lineup/quota.ts';
 import { FileLineupStore } from '../src/server/lineup/store/fileStore.ts';
 import { normalizeName } from '../src/server/lineup/text.ts';
 import { fakeFetcher } from './fakes.ts';
+import { dispatch } from './helpers/testApp.ts';
 
 const NOW = new Date('2026-12-25T12:00:00Z');
 
@@ -293,4 +296,120 @@ Doors 10:00 PM
   // Empty or unparseable text returns null.
   assert.equal(parsePastedEventText('   ', 2024), null);
   assert.equal(parsePastedEventText('just some random words with no date or place', 2024), null);
+});
+
+test('POST /details emits exactly one details_lookup JSON log, caps/omits droppedSamples, and never logs snippet bodies', async () => {
+  process.env.BRAVE_SEARCH_API_KEY = 'k';
+  const origLog = console.log;
+  const logs: string[] = [];
+  console.log = (...args: unknown[]) => { logs.push(args.map(String).join(' ')); };
+  try {
+    const store = new FileLineupStore(await mkdtemp(path.join(tmpdir(), 'diag-details-')));
+    const ev = newEvent('seven lions red rocks after party 2024', NOW);
+    await store.putEvent(ev);
+    const SECRET_SNIPPET = 'SUPER_SECRET_BRAVE_SNIPPET_DESCRIPTION_BODY_999';
+    const { fetcher } = fakeFetcher({
+      'https://api.search.brave.com/': {
+        body: {
+          web: {
+            results: [
+              { url: 'https://a.example/1', title: 'Unrelated Alpha Show Title That Is Quite Long Indeed', description: SECRET_SNIPPET },
+              { url: 'https://b.example/2', title: 'Unrelated Beta Concert', description: SECRET_SNIPPET },
+              { url: 'https://c.example/3', title: 'Unrelated Gamma Night', description: SECRET_SNIPPET },
+            ],
+          },
+        },
+      },
+    });
+    const app = express();
+    app.use(express.json());
+    app.use('/api', eventsRouter({ store, fetcher, now: () => NOW } as any, { kick: () => undefined }, [braveFinder]));
+
+    const resZero = await dispatch(app, { method: 'POST', url: `/api/events/${ev.id}/details`, body: {} });
+    assert.equal(resZero.status, 200);
+    assert.equal(logs.length, 1);
+    assert.ok(!logs[0].includes(SECRET_SNIPPET), 'snippet description must never appear in emitted log');
+    const parsedZero = JSON.parse(logs[0]);
+    assert.equal(parsedZero.event, 'details_lookup');
+    assert.equal(parsedZero.mode, 'structured');
+    assert.equal(parsedZero.finalCandidateCount, 0);
+    assert.equal(parsedZero.relevance.droppedCount, 3);
+    assert.equal(parsedZero.relevance.droppedSamples.length, 2);
+    assert.ok(parsedZero.relevance.droppedSamples.every((s: string) => s.length <= 60));
+    assert.deepEqual(resZero.json().diagnostics, parsedZero);
+
+    // When finalCandidateCount > 0, droppedSamples must be omitted.
+    logs.length = 0;
+    const hitFinder: DetailFinder = {
+      id: 'setlistfm',
+      enabled: () => true,
+      async find() {
+        return [{
+          id: 'cand-1',
+          name: 'Seven Lions',
+          startDate: '2024-09-27',
+          venue: 'Gothic Theatre',
+          city: 'Englewood, CO',
+          sources: [{ sourceType: 'setlistfm', sourceUrl: 'https://www.setlist.fm/s/1', fields: ['startDate', 'venue', 'city'] }],
+        }];
+      },
+    };
+    const appHit = express();
+    appHit.use(express.json());
+    appHit.use('/api', eventsRouter({ store, fetcher, now: () => NOW } as any, { kick: () => undefined }, [hitFinder, braveFinder]));
+    const resHit = await dispatch(appHit, { method: 'POST', url: `/api/events/${ev.id}/details`, body: {} });
+    assert.equal(resHit.status, 200);
+    assert.equal(logs.length, 1);
+    const parsedHit = JSON.parse(logs[0]);
+    assert.equal(parsedHit.event, 'details_lookup');
+    assert.ok(parsedHit.finalCandidateCount > 0);
+    assert.equal(parsedHit.relevance.droppedSamples, undefined);
+    assert.deepEqual(resHit.json().diagnostics, parsedHit);
+  } finally {
+    console.log = origLog;
+    delete process.env.BRAVE_SEARCH_API_KEY;
+  }
+});
+
+test('POST /details/paste emits one details_paste JSON log without raw pasted text, and POST /details/pick records resolutionOrigin in activity_log', async () => {
+  const origLog = console.log;
+  const logs: string[] = [];
+  console.log = (...args: unknown[]) => { logs.push(args.map(String).join(' ')); };
+  try {
+    const store = new FileLineupStore(await mkdtemp(path.join(tmpdir(), 'diag-paste-')));
+    const ev = newEvent('seven lions red rocks after party 2024', NOW);
+    await store.putEvent(ev);
+    const app = express();
+    app.use(express.json());
+    app.use('/api', eventsRouter({ store, fetcher: fakeFetcher({}).fetcher, now: () => NOW } as any, { kick: () => undefined }, []));
+
+    const rawTicket = 'Order #PRIVATE_ORDER_TOKEN_XYZ\nSeven Lions Afterparty\nSeptember 27, 2024\nVenue: Gothic Theatre, Englewood, CO';
+    const pasteRes = await dispatch(app, { method: 'POST', url: `/api/events/${ev.id}/details/paste`, body: { text: rawTicket } });
+    assert.equal(pasteRes.status, 200);
+    assert.equal(logs.length, 1);
+    assert.ok(!logs[0].includes('PRIVATE_ORDER_TOKEN_XYZ'), 'raw pasted text must never appear in log');
+    assert.ok(!logs[0].includes('Gothic Theatre'), 'raw pasted venue must never appear in log');
+    const pasteDiag = JSON.parse(logs[0]);
+    assert.equal(pasteDiag.event, 'details_paste');
+    assert.equal(pasteDiag.inputLength, rawTicket.length);
+    assert.equal(pasteDiag.datesFoundCount, 1);
+    assert.equal(pasteDiag.candidateProduced, true);
+    assert.deepEqual(pasteDiag.extractedFields, { hasDate: true, hasVenue: true, hasCity: true, hasTitle: true });
+    const pasteJson = pasteRes.json();
+    assert.deepEqual(pasteJson.diagnostics, pasteDiag);
+
+    const candId = pasteJson.event.details.candidates[0].id as string;
+    const pickRes = await dispatch(app, {
+      method: 'POST',
+      url: `/api/events/${ev.id}/details/pick`,
+      body: { candidateId: candId, resolutionOrigin: 'pasted' },
+    });
+    assert.equal(pickRes.status, 200);
+    const activity = await store.listActivity(50);
+    const tagRow = activity.find((a) => a.eventId === ev.id && a.field === 'resolutionOrigin');
+    assert.ok(tagRow, 'expected resolutionOrigin activity_log entry');
+    assert.deepEqual(tagRow!.after, { resolutionOrigin: 'pasted' });
+  } finally {
+    console.log = origLog;
+  }
 });

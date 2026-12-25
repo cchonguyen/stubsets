@@ -3,12 +3,12 @@ import { Check, ExternalLink, RefreshCw, Search } from 'lucide-react';
 import { Equalizer } from './ui/Equalizer';
 import type { DetailCandidate, DetailsStatus } from '../server/events/types';
 import type { LineupStatus } from '../services/lineupApi';
+import { getDetailsDiagnostics, setCandidateResolutionOrigin, SOURCE_LABELS, type DetailsLookupDiagnostics, type DetailsPasteDiagnostics, type ResolutionOrigin } from '../services/lineupApi';
 import { candidateDateLabel, candidateRowParts, checkedLabel, checkRows, type CheckRow } from '../services/checkDetails';
 import { weekendLabel } from '../services/format';
 import { buildPickerView, type PickerChip } from '../services/pickerGroups';
 import { Button } from './ui/Button';
 import { Pill } from './ui/Pill';
-import { SOURCE_LABELS } from '../services/lineupApi';
 import { SourceIcon } from './ui/SourceIcon';
 
 export interface Suggestion {
@@ -50,6 +50,7 @@ interface Props {
   onSearchAs?: (query: string, useGemini?: boolean) => void;
   onPasteText?: (text: string) => Promise<void> | void;
   pasteBusy?: boolean;
+  diagnostics?: DetailsLookupDiagnostics | DetailsPasteDiagnostics | null;
 }
 
 const ROW_TEXT: Record<CheckRow['state'], string> = {
@@ -103,7 +104,15 @@ export function CheckDetails({
   onSearchAs,
   onPasteText,
   pasteBusy = false,
+  diagnostics,
 }: Props) {
+  const mapResolutionOrigin = (c: DetailCandidate): ResolutionOrigin =>
+    c.origin === 'pasted' ? 'pasted' : c.origin === 'snippet' ? 'snippet' : c.chooseOnly ? 'fallback' : 'structured';
+  const pickWithOrigin = (c: DetailCandidate) => {
+    setCandidateResolutionOrigin(c.id, mapResolutionOrigin(c));
+    onPick(c.id);
+  };
+  const resolvedDiagnostics = diagnostics !== undefined ? diagnostics : getDetailsDiagnostics(checkedAt);
   const [used, setUsed] = useState<string[]>([]);
   const [nearOpen, setNearOpen] = useState(false);
   const [searchAsOpen, setSearchAsOpen] = useState(false);
@@ -141,7 +150,7 @@ export function CheckDetails({
               <p className="text-[11px] text-text-muted">{c.weekends.length} weekends</p>
             )}
           </div>
-          <Button variant="primary" onClick={() => onPick(c.id)} disabled={dismissBusy}>
+          <Button variant="primary" onClick={() => pickWithOrigin(c)} disabled={dismissBusy}>
             Link
           </Button>
         </div>
@@ -151,7 +160,7 @@ export function CheckDetails({
       <button
         key={c.id}
         type="button"
-        onClick={() => onPick(c.id)}
+        onClick={() => pickWithOrigin(c)}
         className="min-h-11 sm:min-h-9 flex w-full items-start justify-between gap-3 rounded-control border border-line bg-page p-2.5 text-left hover:border-accent"
       >
         <span className="min-w-0">
@@ -477,6 +486,71 @@ export function CheckDetails({
         </div>
       )}
       {status === 'off' && <p className="text-xs text-text-muted"><ExternalLink className="hidden" aria-hidden="true" />No event source is set up, so details are as you typed them.</p>}
+
+      {resolvedDiagnostics && (
+        <details className="rounded-control border border-line px-2.5 py-1.5 text-[11px] text-text-muted">
+          <summary className="cursor-pointer select-none font-medium text-text-muted hover:text-text">
+            Search trace
+          </summary>
+          {resolvedDiagnostics.event === 'details_lookup' ? (
+            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+              <dt>Mode</dt>
+              <dd className="text-text">{resolvedDiagnostics.mode}{resolvedDiagnostics.usedSearchAs ? ' (Search as)' : ''} · {resolvedDiagnostics.durationMs}ms</dd>
+              <dt>Blurb</dt>
+              <dd className="text-text">
+                artist: {resolvedDiagnostics.blurb.artistMatched ? 'yes' : 'no'} ({resolvedDiagnostics.blurb.artistLookupsUsed} lookups)
+                {' · '}venue: {resolvedDiagnostics.blurb.venueMatched ? 'yes' : 'no'}
+                {' · '}afterparty: {resolvedDiagnostics.blurb.isAfterparty ? 'yes' : 'no'}
+              </dd>
+              <dt>Anchor</dt>
+              <dd className="text-text">{resolvedDiagnostics.blurb.anchorSource}{resolvedDiagnostics.blurb.hasAnchorWindow ? ' (±1d window)' : ''}</dd>
+              <dt>Fallback</dt>
+              <dd className="text-text">
+                {resolvedDiagnostics.structured.fallbackTriggered
+                  ? `triggered (${resolvedDiagnostics.structured.fallbackCount} hits)`
+                  : `skipped (${resolvedDiagnostics.structured.fallbackSkipReason})`}
+              </dd>
+              <dt>Relevance</dt>
+              <dd className="text-text">
+                {resolvedDiagnostics.structured.rawCount} raw → {resolvedDiagnostics.structured.afterRelevanceCount} kept ({resolvedDiagnostics.relevance.droppedCount} dropped)
+              </dd>
+              {resolvedDiagnostics.relevance.droppedSamples && resolvedDiagnostics.relevance.droppedSamples.length > 0 && (
+                <>
+                  <dt>Dropped</dt>
+                  <dd className="break-all text-text">{resolvedDiagnostics.relevance.droppedSamples.join(' · ')}</dd>
+                </>
+              )}
+              {resolvedDiagnostics.deep && (
+                <>
+                  <dt>Deep / snippets</dt>
+                  <dd className="text-text">
+                    {resolvedDiagnostics.deep.braveResultCount} Brave · {resolvedDiagnostics.deep.fetchedCandidateCount} page hits · {resolvedDiagnostics.deep.snippetsWithDateCount} dated snippets · snippet AI: {resolvedDiagnostics.deep.snippetGeminiCalled ? `yes (${resolvedDiagnostics.deep.snippetCandidateCount})` : 'no'}
+                  </dd>
+                </>
+              )}
+              <dt>Final</dt>
+              <dd className="text-text">
+                {resolvedDiagnostics.finalCandidateCount} candidate(s)
+                {resolvedDiagnostics.origins.length ? ` (${resolvedDiagnostics.origins.join(', ')})` : ''}
+              </dd>
+            </dl>
+          ) : (
+            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+              <dt>Input</dt>
+              <dd className="text-text">{resolvedDiagnostics.inputLength} chars · {resolvedDiagnostics.datesFoundCount} date(s) · {resolvedDiagnostics.durationMs}ms</dd>
+              <dt>Extracted</dt>
+              <dd className="text-text">
+                date: {resolvedDiagnostics.extractedFields.hasDate ? 'yes' : 'no'}
+                {' · '}venue: {resolvedDiagnostics.extractedFields.hasVenue ? 'yes' : 'no'}
+                {' · '}city: {resolvedDiagnostics.extractedFields.hasCity ? 'yes' : 'no'}
+                {' · '}title: {resolvedDiagnostics.extractedFields.hasTitle ? 'yes' : 'no'}
+              </dd>
+              <dt>Result</dt>
+              <dd className="text-text">{resolvedDiagnostics.candidateProduced ? 'candidate produced' : 'no candidate'}</dd>
+            </dl>
+          )}
+        </details>
+      )}
     </div>
   );
 }
