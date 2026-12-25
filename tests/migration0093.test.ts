@@ -63,6 +63,26 @@ test('migration 0093 creates logged_event_sets with RLS, partial unique indexes,
   assert.doesNotMatch(sql, /\(array_agg\(b2b\b/i, 'array_agg(text[])[1] returns text in Postgres; use to_jsonb(b2b)');
 });
 
+const SET_ROW_COLUMNS = [
+  'artist_id',
+  'artist_key',
+  'b2b',
+  'billed_alias',
+  'custom_artist_name',
+  'favourite',
+  'guests',
+  'id',
+  'logged_event_id',
+  'position',
+  'role',
+  'role_source',
+  'set_qualifier',
+  'slot_id',
+  'solo',
+  'solo_set',
+  'source',
+];
+
 test('seenToSetRows preserves valid UUIDs, replaces non-UUIDs, deduplicates solo collisions, and keeps solo+B2B pairs', () => {
   const rows = seenToSetRows('ev-1', [
     { id: VALID_UUID_1, key: 'zedd', name: 'Zedd\u00a0', from: 'lineup', artistId: ARTIST_UUID },
@@ -71,6 +91,9 @@ test('seenToSetRows preserves valid UUIDs, replaces non-UUIDs, deduplicates solo
     { key: 'giuseppe ottaviani', name: 'Giuseppe Ottaviani', from: 'lineup', favourite: true },
   ]);
   assert.equal(rows.length, 3);
+  for (const r of rows) {
+    assert.deepEqual(Object.keys(r).sort(), SET_ROW_COLUMNS);
+  }
   const zeddSolo = rows.find((r) => r.artist_key === 'zedd' && r.slot_id === null);
   const zeddB2b = rows.find((r) => r.artist_key === 'zedd' && r.slot_id === 'slot-1');
   const go = rows.find((r) => r.artist_key === 'giuseppe ottaviani');
@@ -95,6 +118,9 @@ test('seenToSetRows assigns distinct UUIDs when two B2B acts share the same id',
     { id: VALID_UUID_1, key: 'innellea', name: 'Innellea', from: 'lineup', slotId: 'slot-x', b2b: ['cristoph'] },
   ]);
   assert.equal(rows.length, 2);
+  for (const r of rows) {
+    assert.deepEqual(Object.keys(r).sort(), SET_ROW_COLUMNS);
+  }
   assert.notEqual(rows[0].id, rows[1].id);
   assert.equal(rows[0].id, VALID_UUID_1);
   assert.match(rows[1].id, /^[0-9a-f-]{36}$/i);
