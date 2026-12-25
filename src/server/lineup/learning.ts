@@ -131,7 +131,7 @@ export function findWholeCandidate(candidates: CandidatePerformer[], reviewed: P
   });
 }
 
-function findCandidate(
+export function findCandidate(
   candidates: CandidatePerformer[],
   reviewed: ReviewedPerformer,
   usedCandidates: Set<CandidatePerformer>,
@@ -529,7 +529,7 @@ function userSource(name: string): CandidateSource {
   return { sourceType: 'user', sourceUrl: '', quotedSpan: name, evidence: 'billed', extractor: 'user' };
 }
 
-function toPerformance(cand: CandidatePerformer, name: string): EditionPerformance {
+export function toPerformance(cand: CandidatePerformer, name: string): EditionPerformance {
   const schedule = cand.schedule?.length ? cand.schedule : scheduleFromSources(cand.sources);
   const days = [...new Set([...cand.days, ...schedule.map((s) => s.day).filter((d): d is string => Boolean(d))])].sort();
   const stages = [...new Set([...cand.stages, ...schedule.map((s) => s.stage).filter((s): s is string => Boolean(s))])];
@@ -551,7 +551,7 @@ function toPerformance(cand: CandidatePerformer, name: string): EditionPerforman
   };
 }
 
-function dedupe(perfs: EditionPerformance[]): EditionPerformance[] {
+export function dedupe(perfs: EditionPerformance[]): EditionPerformance[] {
   const out: EditionPerformance[] = [];
   for (const p of perfs) {
     const prev = out.find((existing) => {

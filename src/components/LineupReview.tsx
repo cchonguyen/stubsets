@@ -161,6 +161,10 @@ export const LineupReview: React.FC<LineupReviewProps> = ({
   const [error, setError] = useState<string | null>(null);
   // Canonical save shows the merge diff first. The preview is kept with the request it was made for.
   const [preview, setPreview] = useState<{ key: string; diff: CanonicalDiff } | null>(null);
+  const jobEditionId = 'editionId' in job && typeof job.editionId === 'string' ? job.editionId : undefined;
+  // When reviewing a canonical lookup (not manual Edit lineup), offer replacing the existing edition lineup.
+  // Defaults on when the lookup was started as a reload for a specific existing edition.
+  const [replaceLineup, setReplaceLineup] = useState<boolean>(() => Boolean(canonical && !edition && jobEditionId));
 
   const slots = groupReviewSlots(rows);
   const visible = slots.filter(
@@ -378,9 +382,11 @@ export const LineupReview: React.FC<LineupReviewProps> = ({
     });
 
   // The canonical request. Preview and save send the same one, so the diff shown is the diff saved.
+  const targetEditionId = edition?.id ?? jobEditionId;
   const canonicalRequest = (): CanonicalConfirmInput => ({
-    ...(edition?.id ? { editionId: edition.id } : {}),
+    ...(targetEditionId ? { editionId: targetEditionId } : {}),
     jobId: job.id,
+    ...(canonical && !edition && replaceLineup ? { replace: true } : {}),
     name: job.input.eventName,
     year: job.input.year,
     startDate: job.input.startDate,
@@ -389,6 +395,10 @@ export const LineupReview: React.FC<LineupReviewProps> = ({
     city: job.input.city,
     country: job.input.country,
     performers: expandRows().map((r) => ({
+      ...(r.key ? { key: r.key } : {}),
+      ...(r.slotId ? { slotId: r.slotId } : {}),
+      ...(r.alias ? { alias: r.alias } : {}),
+      ...(r.b2b?.length ? { b2b: r.b2b } : {}),
       name: r.name,
       ...(r.oneAct ? { oneAct: true } : {}),
       accepted: r.accepted,
@@ -1076,6 +1086,16 @@ export const LineupReview: React.FC<LineupReviewProps> = ({
           {editing && lineupTools}
         </div>
 
+        {editing && canonical && !edition && (
+          <label className="flex items-center gap-2 text-sm text-text-muted">
+            <input
+              type="checkbox"
+              checked={replaceLineup}
+              onChange={(e) => setReplaceLineup(e.target.checked)}
+            />
+            <span>Replace existing lineup (remove acts not in this lookup)</span>
+          </label>
+        )}
         {editing && canonical && preview && <CanonicalDiffPanel diff={preview.diff} stale={!previewed} />}
         <div className="flex items-center justify-end gap-3">
           {error && <p className="mr-auto text-sm text-bad">{error}</p>}
@@ -1119,6 +1139,9 @@ const CanonicalDiffPanel: React.FC<{ diff: CanonicalDiff; stale: boolean }> = ({
     <ul className="space-y-1 text-text-muted">
       <li>Added ({diff.added.length}): {diff.added.length ? diff.added.join(', ') : 'none'}</li>
       <li>Changed ({diff.changed.length}): {diff.changed.length ? `${diff.changed.join(', ')}, set, days, stages or role replaced` : 'none'}</li>
+      {diff.removed !== undefined && (
+        <li>Removed ({diff.removed.length}): {diff.removed.length ? diff.removed.join(', ') : 'none'}</li>
+      )}
       <li>Unchanged ({diff.unchanged.length}): {diff.unchanged.length ? diff.unchanged.join(', ') : 'none'}</li>
       {diff.filledFacts.length > 0 && (
         <li>Blank details filled: {diff.filledFacts.map((f) => FACT_LABEL[f] ?? f).join(', ')}</li>
@@ -1129,6 +1152,10 @@ const CanonicalDiffPanel: React.FC<{ diff: CanonicalDiff; stale: boolean }> = ({
         </li>
       ))}
     </ul>
-    <p className="text-xs text-text-muted">Acts you untick are not removed from the archive; they stay as stored.</p>
+    <p className="text-xs text-text-muted">
+      {diff.removed !== undefined
+        ? 'Acts listed under Removed will be removed from the edition (you can undo in edition history).'
+        : 'Acts you untick are not removed from the archive; they stay as stored.'}
+    </p>
   </section>
 );

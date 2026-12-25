@@ -316,19 +316,31 @@ export function lineupRouter(deps: PipelineDeps, runner: JobRunner): Router {
     }
   });
 
-  // Clashfinder "Find lineup" on one festival edition. Owner only. Starts the same owner lookup as
+  // Clashfinder "Find lineup" / "Reload lineup" on one edition. Owner only. Starts the same owner lookup as
   // the ingest route, with no event attached, so the result goes to Lookups for review.
   router.post('/manage/canonical/editions/:id/find-lineup', async (req, res) => {
     if (!isOwner(currentMember())) return res.status(403).json({ error: 'Only the owner can do this.' });
     try {
       const edition = await deps.store.getEdition(req.params.id);
       const series = edition?.seriesSlug ? await deps.store.getSeries(edition.seriesSlug) : null;
-      const request = findLineupRequest(edition, series?.clashfinderSlugs?.[String(edition?.year)] ?? null);
-      if (!request.ok) return res.status(edition ? 400 : 404).json({ error: request.error });
-      const { ok: _ok, ...input } = request;
       // An optional lineup page the owner knows (the official page, or a Clashfinder link) wins over the stored slug.
       const lineupUrl = typeof req.body?.lineupUrl === 'string' && /^https?:\/\/\S+$/i.test(req.body.lineupUrl.trim()) ? req.body.lineupUrl.trim() : undefined;
-      const job = await createLookup(deps, { ...input, ...(lineupUrl ? { lineupUrl } : {}) });
+      const request = findLineupRequest(edition, series?.clashfinderSlugs?.[String(edition?.year)] ?? null, {
+        allowExisting: true,
+        hasLineupUrl: Boolean(lineupUrl),
+      });
+      if (!request.ok) return res.status(edition ? 400 : 404).json({ error: request.error });
+      const { ok: _ok, ...input } = request;
+      const replaceConfirmed = req.body?.replaceConfirmed === true || Boolean(edition && edition.performances.length > 0);
+      const job = await createLookup(
+        deps,
+        { ...input, ...(lineupUrl ? { lineupUrl } : {}) },
+        {
+          replaceConfirmed,
+          editionId: edition!.id,
+          editionKey: edition!.key,
+        },
+      );
       await runner.kick(job.id, true);
       res.status(201).json({ job: safeJob(job) });
     } catch (err) {

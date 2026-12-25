@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { EditionOccurrenceConflictError, isVerifiedStatus, LineupStore, MergeSummary } from './store/types';
-import { CandidateSource, Edition, EditionHeader, EditionPerformance, EditionWeekend, PerformanceGuest } from './types';
+import { CandidatePerformer, CandidateSource, Edition, EditionHeader, EditionPerformance, EditionWeekend, PerformanceGuest } from './types';
 import { cleanGuests } from '../events/seen';
 import { isBilling, Billing } from './billing';
 import { normalizeName, seriesSlugFor } from './text';
 import { writeEdition } from '../canon/editions';
 import { tidyPlace } from '../events/regions';
-import { mergeGuests } from './guests';
+import { carryGuests, mergeGuests } from './guests';
+import { dedupe, findCandidate, findWholeCandidate, toPerformance } from './learning';
 
 // Canonical confirm (spec Phase 2a). The owner curates an edition directly.
 // It writes only the shared catalog (event_editions, performances,
@@ -19,8 +20,12 @@ import { mergeGuests } from './guests';
 export class CanonicalInputError extends Error {}
 
 export interface CanonicalPerformerInput {
+  key?: string;
+  slotId?: string;
+  alias?: string;
+  b2b?: string[];
   name: string;
-  accepted?: boolean; // default true; false ignores the act (never removes one)
+  accepted?: boolean; // default true; false ignores the act (never removes one unless replace: true)
   billing?: Billing;
   days?: string[];
   stages?: string[];
@@ -43,6 +48,7 @@ export interface CanonicalConfirmInput {
   country?: string;
   performers: CanonicalPerformerInput[];
   apply?: boolean; // false (default) returns the diff only; true writes it
+  replace?: boolean; // true replaces the edition's acts with the accepted ones (carrying existing surprise guests)
   jobId?: string; // the lookup being reviewed; a successful apply marks it confirmed
 }
 
@@ -51,6 +57,7 @@ export interface CanonicalDiff {
   added: string[];
   changed: string[];
   unchanged: string[];
+  removed?: string[]; // set only when replace: true
   // Facts the edition already has with a different value. Not overwritten.
   factConflicts: Array<{ field: string; stored: string; sent: string }>;
   filledFacts: string[];
@@ -102,6 +109,10 @@ export function parseCanonicalInput(body: unknown): CanonicalConfirmInput {
       return v.map((x) => x.trim()).filter(Boolean);
     };
     return {
+      ...(str(p.key, `performers[${i}].key`) ? { key: str(p.key, `performers[${i}].key`) } : {}),
+      ...(str(p.slotId, `performers[${i}].slotId`, 120) ? { slotId: str(p.slotId, `performers[${i}].slotId`, 120) } : {}),
+      ...(str(p.alias, `performers[${i}].alias`) ? { alias: str(p.alias, `performers[${i}].alias`) } : {}),
+      ...(list(p.b2b, `performers[${i}].b2b`)?.length ? { b2b: list(p.b2b, `performers[${i}].b2b`) } : {}),
       name: pname,
       accepted: p.accepted === undefined ? true : p.accepted === true,
       billing: isBilling(p.billing) ? p.billing : undefined,
@@ -125,6 +136,7 @@ export function parseCanonicalInput(body: unknown): CanonicalConfirmInput {
     country: str(b.country, 'country', 80),
     performers,
     apply: b.apply === true,
+    ...(b.replace === true ? { replace: true } : {}),
     jobId,
   };
 }
@@ -132,6 +144,9 @@ export function parseCanonicalInput(body: unknown): CanonicalConfirmInput {
 const actFromInput = (p: CanonicalPerformerInput): EditionPerformance => ({
   artistKey: normalizeName(p.name),
   name: p.name,
+  ...(p.slotId ? { slotId: p.slotId } : {}),
+  ...(p.alias ? { alias: p.alias } : {}),
+  ...(p.b2b?.length ? { b2b: p.b2b } : {}),
   days: p.days ?? [],
   stages: p.stages ?? [],
   set: p.set,
@@ -163,6 +178,9 @@ function ownerGuests(hostKey: string, names: string[], prev: PerformanceGuest[] 
 
 const guestSig = (p: EditionPerformance) => (p.guests ?? []).map((g) => `${g.artistKey}:${g.verification}`).join('|');
 
+const scheduleSig = (p: EditionPerformance) =>
+  JSON.stringify((p.schedule ?? []).map((s) => [s.day ?? '', s.stage ?? '', s.start ?? '', s.end ?? '']));
+
 const sameAct = (a: EditionPerformance, b: EditionPerformance) =>
   a.name === b.name &&
   guestSig(a) === guestSig(b) &&
@@ -170,14 +188,25 @@ const sameAct = (a: EditionPerformance, b: EditionPerformance) =>
   a.billing === b.billing &&
   a.set === b.set &&
   JSON.stringify(a.days) === JSON.stringify(b.days) &&
-  JSON.stringify(a.stages) === JSON.stringify(b.stages);
+  JSON.stringify(a.stages) === JSON.stringify(b.stages) &&
+  scheduleSig(a) === scheduleSig(b);
+
+const onlyAdminCuration = (p: EditionPerformance) =>
+  p.sources.length === 0 || p.sources.every((s) => s.extractor === 'admin_curation');
 
 // Stored sources stay with the act; the owner's curation source is added only if the act has none yet.
-const keepSources = (prev: EditionPerformance, act: EditionPerformance) =>
-  prev.sources.some((s) => s.extractor === 'admin_curation') ? prev.sources : [...prev.sources, ...act.sources];
+// When a lookup job supplies verified sources for an act that previously only had admin_curation, keep the verified sources.
+const keepSources = (prev: EditionPerformance, act: EditionPerformance) => {
+  if (onlyAdminCuration(prev) && !onlyAdminCuration(act)) return act.sources;
+  if (!onlyAdminCuration(act) && act.sources.some((s) => s.sourceType !== 'user')) {
+    const seen = new Set(prev.sources.map((s) => `${s.sourceType}|${s.sourceUrl}|${s.quotedSpan}`));
+    return [...prev.sources, ...act.sources.filter((s) => !seen.has(`${s.sourceType}|${s.sourceUrl}|${s.quotedSpan}`))];
+  }
+  return prev.sources.some((s) => s.extractor === 'admin_curation') ? prev.sources : [...prev.sources, ...act.sources];
+};
 
 // Merges the request into the stored edition. Stored acts are kept unless the
-// request names them; changed acts take the request's values on apply.
+// request names them (or replace: true replaces the full list); changed acts take the request's values on apply.
 // Blank facts are filled; differing facts are reported, never overwritten.
 export async function confirmCanonicalEdition(store: LineupStore, input: CanonicalConfirmInput, now = new Date().toISOString()): Promise<CanonicalConfirmResult> {
   const slug = seriesSlugFor(input.name);
@@ -197,22 +226,84 @@ export async function confirmCanonicalEdition(store: LineupStore, input: Canonic
     }
   }
 
-  const byKey = new Map<string, EditionPerformance>((existing?.performances ?? []).map((p) => [p.artistKey, p]));
-  const diff: CanonicalDiff = { editionKey, added: [], changed: [], unchanged: [], factConflicts: [], filledFacts: [] };
-  for (const p of input.performers) {
-    if (!p.accepted) continue;
-    const act = actFromInput(p);
-    const prev = byKey.get(act.artistKey);
-    const guests = p.guests !== undefined ? ownerGuests(act.artistKey, p.guests, prev?.guests, p.sourceUrl) : prev?.guests;
-    if (guests?.length) act.guests = guests;
-    if (!prev) diff.added.push(p.name);
-    else if (sameAct(prev, act)) diff.unchanged.push(p.name);
-    else diff.changed.push(p.name);
-    // A changed act keeps the sources it was stored with (its quotes); the owner's source is added once.
-    if (!prev) byKey.set(act.artistKey, act);
-    else if (!sameAct(prev, act)) {
-      byKey.set(act.artistKey, { ...act, sources: keepSources(prev, act) });
+  // Load the lookup job once (single PK read) so verified source citations and schedules can be preserved.
+  const job = input.jobId ? await store.getJob(input.jobId) : null;
+  const candidates: CandidatePerformer[] = job && !job.eventId ? (job.candidate?.performers ?? []) : [];
+  const usedCandidates = new Set<CandidatePerformer>();
+
+  const buildAct = (p: CanonicalPerformerInput): EditionPerformance => {
+    const key = p.key || normalizeName(p.name);
+    const cand = candidates.length
+      ? findCandidate(candidates, { key, name: p.name, accepted: true, seen: false, slotId: p.slotId, b2b: p.b2b }, usedCandidates)
+      : undefined;
+    const whole = !cand && candidates.length ? findWholeCandidate(candidates, { key, b2b: p.b2b }) : undefined;
+    const listed = cand ?? whole;
+    if (!listed) return actFromInput(p);
+    const act = toPerformance(listed, p.name);
+    if (p.days !== undefined) act.days = [...new Set([...p.days, ...(act.schedule ?? []).map((s) => s.day).filter((d): d is string => Boolean(d))])].sort();
+    if (p.stages !== undefined) act.stages = [...new Set([...p.stages, ...(act.schedule ?? []).map((s) => s.stage).filter((s): s is string => Boolean(s))])];
+    if (p.slotId) act.slotId = p.slotId;
+    if (p.alias) act.alias = p.alias;
+    if (p.b2b?.length) act.b2b = p.b2b;
+    if (p.oneAct && !act.b2b?.length) act.oneAct = true;
+    if (p.billing !== undefined) act.billing = p.billing;
+    if (p.set !== undefined) act.set = p.set;
+    return act;
+  };
+
+  const existingByKey = new Map<string, EditionPerformance>((existing?.performances ?? []).map((p) => [p.artistKey, p]));
+  const diff: CanonicalDiff = {
+    editionKey,
+    added: [],
+    changed: [],
+    unchanged: [],
+    ...(input.replace ? { removed: [] } : {}),
+    factConflicts: [],
+    filledFacts: [],
+  };
+
+  let nextPerformances: EditionPerformance[];
+  if (input.replace) {
+    const acceptedPerfs: EditionPerformance[] = [];
+    const acceptedKeys = new Set<string>();
+    for (const p of input.performers) {
+      if (!p.accepted) continue;
+      const act = buildAct(p);
+      acceptedKeys.add(act.artistKey);
+      const prev = existingByKey.get(act.artistKey);
+      const guests = p.guests !== undefined ? ownerGuests(act.artistKey, p.guests, prev?.guests, p.sourceUrl) : prev?.guests;
+      if (guests?.length) act.guests = guests;
+      if (!prev) diff.added.push(p.name);
+      else if (sameAct(prev, act)) diff.unchanged.push(p.name);
+      else diff.changed.push(p.name);
+      acceptedPerfs.push(act);
     }
+    const removedSeen = new Set<string>();
+    for (const prev of existing?.performances ?? []) {
+      if (!acceptedKeys.has(prev.artistKey) && !removedSeen.has(prev.artistKey)) {
+        removedSeen.add(prev.artistKey);
+        diff.removed!.push(prev.name);
+      }
+    }
+    nextPerformances = carryGuests(dedupe(acceptedPerfs), existing?.performances ?? []);
+  } else {
+    const byKey = new Map<string, EditionPerformance>(existingByKey);
+    for (const p of input.performers) {
+      if (!p.accepted) continue;
+      const act = buildAct(p);
+      const prev = byKey.get(act.artistKey);
+      const guests = p.guests !== undefined ? ownerGuests(act.artistKey, p.guests, prev?.guests, p.sourceUrl) : prev?.guests;
+      if (guests?.length) act.guests = guests;
+      if (!prev) diff.added.push(p.name);
+      else if (sameAct(prev, act)) diff.unchanged.push(p.name);
+      else diff.changed.push(p.name);
+      // A changed act keeps the sources it was stored with (its quotes); the owner's source is added once.
+      if (!prev) byKey.set(act.artistKey, act);
+      else if (!sameAct(prev, act)) {
+        byKey.set(act.artistKey, { ...act, sources: keepSources(prev, act) });
+      }
+    }
+    nextPerformances = [...byKey.values()];
   }
 
   // Compared in the form writeEdition stores, so "San Francisco, CA" or "USA" is not a conflict with the tidy value.
@@ -257,7 +348,7 @@ export async function confirmCanonicalEdition(store: LineupStore, input: Canonic
     city: merged.city,
     country: merged.country,
     status: 'verified',
-    performances: [...byKey.values()],
+    performances: nextPerformances,
     confirmedAt: now,
     updatedAt: now,
     // A re-confirm keeps the owner's fact source note; it is not part of the lineup.
@@ -278,19 +369,18 @@ export async function confirmCanonicalEdition(store: LineupStore, input: Canonic
     ...edition.performances.map((p) => ({ key: p.artistKey, name: p.name })),
     ...edition.performances.flatMap((p) => (p.guests ?? []).map((g) => ({ key: g.artistKey, name: g.name }))),
   ]);
-  await writeEdition(store, { edition, actor: 'system:ingest', reason: 'canonical ingest' });
+  await writeEdition(store, { edition, actor: 'system:ingest', reason: input.replace ? 'canonical lineup replaced' : 'canonical ingest' });
 
   // Close the lookup that fed this edition, so its line leaves "Review". Only a catalog
   // lookup (no saved event) is touched; a personal lookup is closed by its own confirm.
-  if (input.jobId) {
-    const job = await store.getJob(input.jobId);
-    if (job && !job.eventId && job.status === 'needs_review') {
-      job.status = 'confirmed';
-      job.editionId = edition.id;
-      job.updatedAt = now;
-      job.log = [...job.log, { at: now, message: `Confirmed ${edition.performances.length} act(s) into the shared catalog.` }];
-      await store.updateJob(job);
-    }
+  if (job && !job.eventId && job.status === 'needs_review') {
+    job.status = 'confirmed';
+    job.editionId = edition.id;
+    // The confirmed lineup now lives in event_editions + performances; drop the candidate JSONB to save egress.
+    job.candidate = undefined;
+    job.updatedAt = now;
+    job.log = [...job.log, { at: now, message: `${input.replace ? 'Replaced lineup with' : 'Confirmed'} ${edition.performances.length} act(s) into the shared catalog.` }];
+    await store.updateJob(job);
   }
   return { applied: true, diff, edition: (await store.getEdition(edition.id)) ?? edition };
 }
@@ -817,10 +907,16 @@ export type FindLineupRequest =
 
 // clashfinderSlug is the series' Clashfinder slug for this edition's year, when one is stored. It becomes the lineup
 // URL, so the adapter reads that event and not a name match.
-export function findLineupRequest(edition: Edition | null, clashfinderSlug?: string | null): FindLineupRequest {
+export function findLineupRequest(
+  edition: Edition | null,
+  clashfinderSlug?: string | null,
+  opts: { allowExisting?: boolean; hasLineupUrl?: boolean } = {},
+): FindLineupRequest {
   if (!edition) return { ok: false, error: 'No such edition.' };
-  if (edition.seriesKind !== 'festival') return { ok: false, error: 'Find lineup works on festival editions only.' };
-  if (edition.performances.length > 0) return { ok: false, error: 'This edition already has a lineup.' };
+  if (edition.seriesKind !== 'festival' && !opts.hasLineupUrl) {
+    return { ok: false, error: 'Find lineup works on festival editions only.' };
+  }
+  if (edition.performances.length > 0 && !opts.allowExisting) return { ok: false, error: 'This edition already has a lineup.' };
   const eventName = edition.name?.trim();
   if (!eventName) return { ok: false, error: 'Give the edition a name first.' };
   if (!Number.isInteger(edition.year)) return { ok: false, error: 'The edition needs a year first.' };
