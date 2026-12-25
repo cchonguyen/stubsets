@@ -23,6 +23,7 @@ import { inferBillingRoles } from '../canon/inferredBilling';
 import { isBilling,quoteBacksBilling } from './billing';
 import { makeDocument } from './adapters/common';
 import { pastedAdapter } from './adapters/pasted';
+import { mergeSchedules, scheduleFromSources } from '../events/sets';
 import { MusicBrainzUnavailableError, resolveArtist } from './musicbrainz';
 import { redactSecrets } from './http';
 import { currentBudget, runReserved } from './budget';
@@ -221,10 +222,15 @@ export function withEditionActs(pasted: CandidateLineup, edition: CandidateLineu
     const add = fromPaste.get(p.key);
     if (!add) return p;
     fromPaste.delete(p.key);
+    const schedule = mergeSchedules(
+      p.schedule ?? scheduleFromSources(p.sources),
+      add.schedule ?? scheduleFromSources(add.sources),
+    );
     return {
       ...p,
       days: [...new Set([...(p.days ?? []), ...(add.days ?? [])])],
       stages: [...new Set([...(p.stages ?? []), ...(add.stages ?? [])])],
+      ...(schedule ? { schedule } : {}),
       sources: [...p.sources, ...add.sources],
     };
   });

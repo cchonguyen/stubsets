@@ -15,6 +15,7 @@ import { slugFromClashfinderUrl } from './adapters/clashfinder';
 import { findSeries } from './seriesResolve';
 import { LoggedEvent, SeenAct, SetKind } from '../events/types';
 import { isSetKind, withB2b } from '../events/seen';
+import { mergeSchedules, scheduleFromSources } from '../events/sets';
 import { Billing, isBilling } from './billing';
 import { writeEdition } from '../canon/editions';
 import { inferBillingRoles } from '../canon/inferredBilling';
@@ -529,6 +530,9 @@ function userSource(name: string): CandidateSource {
 }
 
 function toPerformance(cand: CandidatePerformer, name: string): EditionPerformance {
+  const schedule = cand.schedule?.length ? cand.schedule : scheduleFromSources(cand.sources);
+  const days = [...new Set([...cand.days, ...schedule.map((s) => s.day).filter((d): d is string => Boolean(d))])].sort();
+  const stages = [...new Set([...cand.stages, ...schedule.map((s) => s.stage).filter((s): s is string => Boolean(s))])];
   return {
     artistKey: normalizeName(name),
     name,
@@ -536,8 +540,9 @@ function toPerformance(cand: CandidatePerformer, name: string): EditionPerforman
     alias: cand.alias,
     set: cand.set,
     b2b: cand.b2b,
-    days: cand.days,
-    stages: cand.stages,
+    days,
+    stages,
+    ...(schedule.length ? { schedule } : {}),
     status: cand.status,
     billing: cand.billing,
     confidence: cand.confidence,
@@ -571,6 +576,8 @@ function dedupe(perfs: EditionPerformance[]): EditionPerformance[] {
       prev.b2b ??= p.b2b;
       prev.days = [...new Set([...prev.days, ...p.days])].sort();
       prev.stages = [...new Set([...prev.stages, ...p.stages])];
+      const schedule = mergeSchedules(prev.schedule, p.schedule);
+      if (schedule) prev.schedule = schedule;
       prev.sources = [...prev.sources, ...p.sources];
       if (p.status === 'performed') prev.status = 'performed';
       prev.billing ??= p.billing;

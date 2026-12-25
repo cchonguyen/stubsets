@@ -187,6 +187,7 @@ export interface CandidatePerformer {
   // From the lineup's own words ("A b2b B", "X DJ Set"); see actName.ts.
   set?: string;
   b2b?: string[]; // keys of the acts billed with it as a B2B
+  schedule?: SetTime[]; // structured set times across sources (migration 0094)
   sources: CandidateSource[];
   // Surprise guests from setlist.fm (an API record: verified). Kept with the act when the lineup is confirmed.
   guests?: PerformanceGuest[];
@@ -291,6 +292,7 @@ export interface EditionPerformance {
   oneAct?: boolean;
   days: string[];
   stages: string[];
+  schedule?: SetTime[]; // structured set times (migration 0094, performances.schedule)
   status: 'billed' | 'performed' | 'cancelled';
   billing?: Billing; // absent: no lead stated (filed under Artist)
   // Auto-verify status (docs/auto-verify-spec.md). Absent means verified: acts stored before migration 0052 are verified.

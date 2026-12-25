@@ -448,7 +448,7 @@ test('planner: the plan holds full before and after images, including the unchan
   // Every performance row the keys touch, on both sides; the collapsed source row exists only before.
   assert.equal(canonical.performances.before.length, 3);
   assert.equal(canonical.performances.after.length, 2);
-  const PERF_KEYS = ['id', 'edition_id', 'artist_key', 'name', 'days', 'stages', 'status', 'billing', 'confidence', 'sources', 'slot_id', 'alias', 'b2b', 'set', 'guests', 'verification'];
+  const PERF_KEYS = ['id', 'edition_id', 'artist_key', 'name', 'days', 'stages', 'status', 'billing', 'confidence', 'sources', 'slot_id', 'alias', 'b2b', 'set', 'guests', 'verification', 'schedule'];
   for (const row of [...canonical.performances.before, ...canonical.performances.after]) {
     assert.deepEqual(Object.keys(row).sort(), [...PERF_KEYS].sort());
     assert.notEqual(row.id, null, 'ids come from the store');

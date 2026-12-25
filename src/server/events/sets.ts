@@ -4,14 +4,48 @@ import type { CandidateSource, SetTime } from '../lineup/types';
 // stage, start and end). Read only from cited sources; an act with no timed
 // source has no set time. Browser-safe: the event view uses it.
 
-export function actSets(perf: { sources: CandidateSource[] }): SetTime[] {
+// Normalize structured set times: strip empty fields, dedupe by (start, stage, day), sort chronologically.
+export function normalizeSchedule(sets: SetTime[]): SetTime[] {
   const out: SetTime[] = [];
-  for (const s of perf.sources) {
-    for (const set of s.sets ?? []) {
-      if (!out.some((x) => x.start === set.start && x.stage === set.stage)) out.push(set);
-    }
+  for (const raw of sets) {
+    if (!raw || typeof raw !== 'object') continue;
+    const day = raw.day?.trim() || undefined;
+    const stage = raw.stage?.trim() || undefined;
+    const start = raw.start?.trim() || undefined;
+    const end = raw.end?.trim() || undefined;
+    if (!day && !stage && !start && !end) continue;
+    if (out.some((x) => (x.start ?? '') === (start ?? '') && (x.stage ?? '') === (stage ?? '') && (x.day ?? '') === (day ?? ''))) continue;
+    const item: SetTime = {};
+    if (day) item.day = day;
+    if (stage) item.stage = stage;
+    if (start) item.start = start;
+    if (end) item.end = end;
+    out.push(item);
   }
-  return out.sort((a, b) => (a.start ?? '').localeCompare(b.start ?? ''));
+  return out.sort(
+    (a, b) =>
+      (a.start ?? '').localeCompare(b.start ?? '') ||
+      (a.day ?? '').localeCompare(b.day ?? '') ||
+      (a.stage ?? '').localeCompare(b.stage ?? ''),
+  );
+}
+
+export function scheduleFromSources(sources: CandidateSource[]): SetTime[] {
+  const all: SetTime[] = [];
+  for (const s of sources) {
+    for (const set of s.sets ?? []) all.push(set);
+  }
+  return normalizeSchedule(all);
+}
+
+export function mergeSchedules(a?: SetTime[], b?: SetTime[]): SetTime[] | undefined {
+  const merged = normalizeSchedule([...(a ?? []), ...(b ?? [])]);
+  return merged.length ? merged : undefined;
+}
+
+export function actSets(perf: { schedule?: SetTime[]; sources?: CandidateSource[] }): SetTime[] {
+  if (perf.schedule?.length) return normalizeSchedule(perf.schedule);
+  return scheduleFromSources(perf.sources ?? []);
 }
 
 const clock = (t?: string) => t?.match(/[ T](\d{2}:\d{2})/)?.[1];

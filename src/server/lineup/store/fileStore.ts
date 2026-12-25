@@ -3383,6 +3383,7 @@ function performanceImage(editionId: string, p: EditionPerformance): SqlPerforma
     set: p.set ?? null,
     guests: p.guests ?? [],
     verification: p.verification ?? 'verified',
+    schedule: p.schedule ?? [],
   };
 }
 

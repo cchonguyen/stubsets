@@ -16,6 +16,7 @@ import {
 } from './types';
 import { domainOf, normalizeName } from './text';
 import { cleanGuests } from '../events/seen';
+import { scheduleFromSources } from '../events/sets';
 import { isNonMusicProgramming, isSilentDiscoSlot, preferredSpelling, readActName } from './actName';
 
 // Starting reliability per source before any review history exists. The
@@ -288,6 +289,8 @@ export function mergeLineup(ctx: MergeContext): CandidateLineup {
     const missingFrom = fullLineups.filter((t) => !types.includes(t));
     const reliability = (t: SourceType) => sourceReliability(t, ctx.seriesSlug, ctx.stats);
     const confidence = combineConfidence(types.map(reliability), missingFrom.map(reliability));
+    const sources = sourcesOf(byPriority);
+    const schedule = scheduleFromSources(sources);
     performers.push({
       key: group.artistKey,
       slotId: group.slotId,
@@ -307,7 +310,8 @@ export function mergeLineup(ctx: MergeContext): CandidateLineup {
         (discoveredPages.size >= 2 &&
           claims.every((c) => c.sourceType === 'discovered') &&
           new Set(claims.map((c) => c.sourceUrl)).size === 1),
-      sources: sourcesOf(byPriority),
+      ...(schedule.length ? { schedule } : {}),
+      sources,
       ...guestsOf(group.artistKey, claims),
     });
   }
