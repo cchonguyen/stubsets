@@ -9,6 +9,7 @@ coverage/
 data/
 .wrangler/
 .dev.vars*
+.tmp/eval-brave-budget.json
 
 # Harness ephemeral session state
 .spec/.strike-counter.json

@@ -1,0 +1,3955 @@
+{
+  "exportedAt": "2026-12-25T15:25:56.786Z",
+  "source": "supabase",
+  "canonical_artists": [
+    {
+      "key": "gorgon city",
+      "name": "Gorgon City"
+    },
+    {
+      "key": "jonas blue",
+      "name": "Jonas Blue"
+    },
+    {
+      "key": "olly james",
+      "name": "Olly James"
+    },
+    {
+      "key": "twin tribes",
+      "name": "Twin Tribes"
+    },
+    {
+      "key": "me n u",
+      "name": "Me n ü"
+    },
+    {
+      "key": "sam alfred",
+      "name": "Sam Alfred"
+    },
+    {
+      "key": "ellis",
+      "name": "Ellis"
+    },
+    {
+      "key": "lavern",
+      "name": "Lavern"
+    },
+    {
+      "key": "dillon francis",
+      "name": "Dillon Francis"
+    },
+    {
+      "key": "dj snake",
+      "name": "DJ Snake"
+    },
+    {
+      "key": "aeon mode",
+      "name": "ÆON:MODE"
+    },
+    {
+      "key": "knock2",
+      "name": "Knock2"
+    },
+    {
+      "key": "louis the child",
+      "name": "Louis The Child"
+    },
+    {
+      "key": "madeon",
+      "name": "MADEON"
+    },
+    {
+      "key": "porter robinson",
+      "name": "Porter Robinson"
+    },
+    {
+      "key": "baby j",
+      "name": "Baby J"
+    },
+    {
+      "key": "domina",
+      "name": "DØMINA"
+    },
+    {
+      "key": "laszewo",
+      "name": "Łaszewo"
+    },
+    {
+      "key": "zedd",
+      "name": "Zedd"
+    },
+    {
+      "key": "zensei",
+      "name": "zensei"
+    },
+    {
+      "key": "loren",
+      "name": "LØREN"
+    },
+    {
+      "key": "cassian",
+      "name": "Cassian"
+    },
+    {
+      "key": "d o d",
+      "name": "D.O.D"
+    },
+    {
+      "key": "kaskade",
+      "name": "Kaskade"
+    },
+    {
+      "key": "noll",
+      "name": "Nøll"
+    },
+    {
+      "key": "otta",
+      "name": "ØTTA"
+    },
+    {
+      "key": "roz",
+      "name": "RØZ"
+    },
+    {
+      "key": "matroda",
+      "name": "Matroda"
+    },
+    {
+      "key": "adela",
+      "name": "Adéla"
+    },
+    {
+      "key": "airwolf paradise",
+      "name": "Airwolf Paradise"
+    },
+    {
+      "key": "azzecca",
+      "name": "Azzecca"
+    },
+    {
+      "key": "bassvictim",
+      "name": "Bassvictim"
+    },
+    {
+      "key": "ben ufo",
+      "name": "Ben UFO"
+    },
+    {
+      "key": "brunello",
+      "name": "Brunello"
+    },
+    {
+      "key": "channel tres",
+      "name": "Channel Tres"
+    },
+    {
+      "key": "clearcast",
+      "name": "Clearcast"
+    },
+    {
+      "key": "daphni",
+      "name": "Daphni"
+    },
+    {
+      "key": "dean turnley",
+      "name": "Dean Turnley"
+    },
+    {
+      "key": "despacio",
+      "name": "Despacio"
+    },
+    {
+      "key": "ear",
+      "name": "Ear"
+    },
+    {
+      "key": "fatboy slim",
+      "name": "Fatboy Slim"
+    },
+    {
+      "key": "fcukers",
+      "name": "Fcukers"
+    },
+    {
+      "key": "felly fell",
+      "name": "Felly Fell"
+    },
+    {
+      "key": "four tet",
+      "name": "Four Tet"
+    },
+    {
+      "key": "gelli haha",
+      "name": "Gelli Haha"
+    },
+    {
+      "key": "groove armada",
+      "name": "Groove Armada"
+    },
+    {
+      "key": "horsegiirl",
+      "name": "Horsegiirl"
+    },
+    {
+      "key": "jigitz",
+      "name": "Jigitz"
+    },
+    {
+      "key": "jt",
+      "name": "JT"
+    },
+    {
+      "key": "jyoty",
+      "name": "Jyoty"
+    },
+    {
+      "key": "kaytree",
+      "name": "Kaytree"
+    },
+    {
+      "key": "kelela",
+      "name": "Kelela"
+    },
+    {
+      "key": "kettama",
+      "name": "Kettama"
+    },
+    {
+      "key": "marlon hoffstadt",
+      "name": "Marlon Hoffstadt"
+    },
+    {
+      "key": "max styler",
+      "name": "Max Styler"
+    },
+    {
+      "key": "mgna crrrta",
+      "name": "Mgna Crrrta"
+    },
+    {
+      "key": "mind enterprises",
+      "name": "Mind Enterprises"
+    },
+    {
+      "key": "mochakk",
+      "name": "Mochakk"
+    },
+    {
+      "key": "nate sib",
+      "name": "Nate Sib"
+    },
+    {
+      "key": "nimino",
+      "name": "Nimino"
+    },
+    {
+      "key": "ninajirachi",
+      "name": "Ninajirachi"
+    },
+    {
+      "key": "oskar med k",
+      "name": "Oskar Med K"
+    },
+    {
+      "key": "overmono",
+      "name": "Overmono"
+    },
+    {
+      "key": "parcels",
+      "name": "Parcels"
+    },
+    {
+      "key": "prospa",
+      "name": "Prospa"
+    },
+    {
+      "key": "riria",
+      "name": "Riria"
+    },
+    {
+      "key": "robyn",
+      "name": "Robyn"
+    },
+    {
+      "key": "silva bumpa",
+      "name": "Silva Bumpa"
+    },
+    {
+      "key": "six sex",
+      "name": "Six Sex"
+    },
+    {
+      "key": "soulwax",
+      "name": "Soulwax"
+    },
+    {
+      "key": "swedish house mafia",
+      "name": "Swedish House Mafia"
+    },
+    {
+      "key": "tiesto",
+      "name": "Tiësto"
+    },
+    {
+      "key": "torren foot",
+      "name": "Torren Foot"
+    },
+    {
+      "key": "tove lo",
+      "name": "Tove Lo"
+    },
+    {
+      "key": "tricky",
+      "name": "Tricky"
+    },
+    {
+      "key": "underscores",
+      "name": "Underscores"
+    },
+    {
+      "key": "vtss",
+      "name": "VTSS"
+    },
+    {
+      "key": "zara larsson",
+      "name": "Zara Larsson"
+    },
+    {
+      "key": "zulan",
+      "name": "Zulan"
+    },
+    {
+      "key": "loud luxury",
+      "name": "Loud Luxury"
+    },
+    {
+      "key": "regard",
+      "name": "Regard"
+    },
+    {
+      "key": "so tuff so cute",
+      "name": "So Tuff So Cute"
+    },
+    {
+      "key": "wolfgang gartner",
+      "name": "Wolfgang Gartner"
+    },
+    {
+      "key": "gareth emery",
+      "name": "Gareth Emery"
+    },
+    {
+      "key": "jess glynne",
+      "name": "Jess Glynne"
+    },
+    {
+      "key": "tsha",
+      "name": "TSha"
+    },
+    {
+      "key": "a n i",
+      "name": "A.N.I."
+    },
+    {
+      "key": "uicideboy",
+      "name": "$uicideboy$"
+    },
+    {
+      "key": "ejeca",
+      "name": "Ejeca"
+    },
+    {
+      "key": "rommulas",
+      "name": "rommulas"
+    },
+    {
+      "key": "testpilot",
+      "name": "TESTPILOT"
+    },
+    {
+      "key": "frank walker",
+      "name": "Frank Walker"
+    },
+    {
+      "key": "leland",
+      "name": "Leland"
+    },
+    {
+      "key": "hoang",
+      "name": "Hoang"
+    },
+    {
+      "key": "babsy",
+      "name": "Babsy"
+    },
+    {
+      "key": "flo",
+      "name": "FLO"
+    },
+    {
+      "key": "shlomo",
+      "name": "Shlømo"
+    },
+    {
+      "key": "addison grace",
+      "name": "Addison Grace"
+    },
+    {
+      "key": "aliyah s interlude",
+      "name": "Aliyah's Interlude"
+    },
+    {
+      "key": "altego",
+      "name": "Altego"
+    },
+    {
+      "key": "ashlee simpson",
+      "name": "Ashlee Simpson"
+    },
+    {
+      "key": "ava max",
+      "name": "Ava Max"
+    },
+    {
+      "key": "baby tate",
+      "name": "Baby Tate"
+    },
+    {
+      "key": "baby weight",
+      "name": "Baby Weight"
+    },
+    {
+      "key": "blue man group",
+      "name": "Blue Man Group"
+    },
+    {
+      "key": "cain culto",
+      "name": "Cain Culto"
+    },
+    {
+      "key": "confidence man",
+      "name": "Confidence Man"
+    },
+    {
+      "key": "countess luann",
+      "name": "Countess Luann"
+    },
+    {
+      "key": "daya",
+      "name": "Daya"
+    },
+    {
+      "key": "destin conrad",
+      "name": "Destin Conrad"
+    },
+    {
+      "key": "flowerovlove",
+      "name": "flowerovlove"
+    },
+    {
+      "key": "frost children",
+      "name": "Frost Children"
+    },
+    {
+      "key": "hercules and love affair",
+      "name": "Hercules & Love Affair"
+    },
+    {
+      "key": "isabella lovestory",
+      "name": "Isabella LoveStory"
+    },
+    {
+      "key": "jade",
+      "name": "Jade"
+    },
+    {
+      "key": "jae stephens",
+      "name": "Jae Stephens"
+    },
+    {
+      "key": "lsdxoxo",
+      "name": "LSDXOXO"
+    },
+    {
+      "key": "lydia night",
+      "name": "Lydia Night"
+    },
+    {
+      "key": "melanie c",
+      "name": "Melanie C"
+    },
+    {
+      "key": "mia moretti",
+      "name": "Mia Moretti"
+    },
+    {
+      "key": "mnek",
+      "name": "MNEK"
+    },
+    {
+      "key": "senses",
+      "name": "Senses"
+    },
+    {
+      "key": "ember",
+      "name": "EMBER"
+    },
+    {
+      "key": "health",
+      "name": "Health"
+    },
+    {
+      "key": "high vis",
+      "name": "High Vis"
+    },
+    {
+      "key": "ho99o9",
+      "name": "Ho99o9"
+    },
+    {
+      "key": "holy fawn",
+      "name": "Holy Fawn"
+    },
+    {
+      "key": "the pussycat dolls",
+      "name": "The Pussycat Dolls"
+    },
+    {
+      "key": "venessa michaels",
+      "name": "Venessa Michaels"
+    },
+    {
+      "key": "wolf and love",
+      "name": "Wolf and Love"
+    },
+    {
+      "key": "alvyn",
+      "name": "Alvyn"
+    },
+    {
+      "key": "armnhmr",
+      "name": "ARMNHMR"
+    },
+    {
+      "key": "audien",
+      "name": "Audien"
+    },
+    {
+      "key": "baauer",
+      "name": "Baauer"
+    },
+    {
+      "key": "chet porter",
+      "name": "Chet Porter"
+    },
+    {
+      "key": "covex",
+      "name": "Covex"
+    },
+    {
+      "key": "dabin",
+      "name": "Dabin"
+    },
+    {
+      "key": "elephante",
+      "name": "Elephante"
+    },
+    {
+      "key": "elohim",
+      "name": "Elohim"
+    },
+    {
+      "key": "hyo",
+      "name": "HYO"
+    },
+    {
+      "key": "iznyrs",
+      "name": "IZNYRS"
+    },
+    {
+      "key": "johnny chay",
+      "name": "Johnny Chay"
+    },
+    {
+      "key": "julienne by",
+      "name": "Julienne By"
+    },
+    {
+      "key": "raiden",
+      "name": "Raiden"
+    },
+    {
+      "key": "sabai",
+      "name": "SABAI"
+    },
+    {
+      "key": "sky sky",
+      "name": "Sky Sky"
+    },
+    {
+      "key": "sportmode",
+      "name": "SPORTMODE"
+    },
+    {
+      "key": "tfti",
+      "name": "TFTI"
+    },
+    {
+      "key": "wavedash",
+      "name": "Wavedash"
+    },
+    {
+      "key": "what so not",
+      "name": "What So Not"
+    },
+    {
+      "key": "william black",
+      "name": "William Black"
+    },
+    {
+      "key": "yung bae",
+      "name": "Yung Bae"
+    },
+    {
+      "key": "joel corry",
+      "name": "Joel Corry"
+    },
+    {
+      "key": "alan walker",
+      "name": "Alan Walker"
+    },
+    {
+      "key": "b",
+      "name": "B."
+    },
+    {
+      "key": "beauz",
+      "name": "BEAUZ"
+    },
+    {
+      "key": "crystal skies",
+      "name": "Crystal Skies"
+    },
+    {
+      "key": "eyezic",
+      "name": "Eyezic"
+    },
+    {
+      "key": "ghostdragon",
+      "name": "GhostDragon"
+    },
+    {
+      "key": "gryffin",
+      "name": "Gryffin"
+    },
+    {
+      "key": "jai wolf",
+      "name": "Jai Wolf"
+    },
+    {
+      "key": "juuku",
+      "name": "juuku"
+    },
+    {
+      "key": "oddkidout",
+      "name": "OddKidOut"
+    },
+    {
+      "key": "surf mesa",
+      "name": "Surf Mesa"
+    },
+    {
+      "key": "syence",
+      "name": "Syence"
+    },
+    {
+      "key": "jerro",
+      "name": "Jerro"
+    },
+    {
+      "key": "piques",
+      "name": "Piques"
+    },
+    {
+      "key": "white fence",
+      "name": "White Fence"
+    },
+    {
+      "key": "klo",
+      "name": "KLO"
+    },
+    {
+      "key": "ritmo",
+      "name": "Ritmo"
+    },
+    {
+      "key": "sarah de warren",
+      "name": "Sarah de Warren"
+    },
+    {
+      "key": "shingo nakamura",
+      "name": "Shingo Nakamura"
+    },
+    {
+      "key": "society",
+      "name": "SOCIETY"
+    },
+    {
+      "key": "space 92",
+      "name": "Space 92"
+    },
+    {
+      "key": "the amplified pianist",
+      "name": "The Amplified Pianist"
+    },
+    {
+      "key": "thomas kelly",
+      "name": "Thomas Kelly"
+    },
+    {
+      "key": "thomas schumacher",
+      "name": "Thomas Schumacher"
+    },
+    {
+      "key": "tristan",
+      "name": "Tristan"
+    },
+    {
+      "key": "victor ruiz",
+      "name": "Victor Ruiz"
+    },
+    {
+      "key": "good neighbours",
+      "name": "Good Neighbours"
+    },
+    {
+      "key": "will atkinson",
+      "name": "Will Atkinson"
+    },
+    {
+      "key": "asteroid",
+      "name": "Asteroid"
+    },
+    {
+      "key": "blazy",
+      "name": "Blazy"
+    },
+    {
+      "key": "blurr",
+      "name": "Blurr"
+    },
+    {
+      "key": "coexist",
+      "name": "Coexist"
+    },
+    {
+      "key": "darren tate",
+      "name": "Darren Tate"
+    },
+    {
+      "key": "mad maxx",
+      "name": "Mad Maxx"
+    },
+    {
+      "key": "novah",
+      "name": "NOVAH"
+    },
+    {
+      "key": "superstrings",
+      "name": "SUPERSTRINGS"
+    },
+    {
+      "key": "annika wolfe",
+      "name": "Annika Wolfe"
+    },
+    {
+      "key": "bae bae",
+      "name": "BAE BAE"
+    },
+    {
+      "key": "fun2bjane",
+      "name": "fun2bjane"
+    },
+    {
+      "key": "mitis",
+      "name": "MitiS"
+    },
+    {
+      "key": "pauline herr",
+      "name": "Pauline Herr"
+    },
+    {
+      "key": "ace ventura",
+      "name": "Ace Ventura"
+    },
+    {
+      "key": "adam stark",
+      "name": "Adam Stark"
+    },
+    {
+      "key": "aldor",
+      "name": "Aldor"
+    },
+    {
+      "key": "amy wiles",
+      "name": "Amy Wiles"
+    },
+    {
+      "key": "argy",
+      "name": "Argy"
+    },
+    {
+      "key": "astrix",
+      "name": "Astrix"
+    },
+    {
+      "key": "avalon",
+      "name": "Avalon"
+    },
+    {
+      "key": "bakari",
+      "name": "Bakari"
+    },
+    {
+      "key": "barakuda",
+      "name": "Barakuda"
+    },
+    {
+      "key": "ben hemsley",
+      "name": "Ben Hemsley"
+    },
+    {
+      "key": "ben nicky",
+      "name": "Ben Nicky"
+    },
+    {
+      "key": "billy gillies",
+      "name": "Billy Gillies"
+    },
+    {
+      "key": "bowers and bidwell",
+      "name": "Bowers & Bidwell"
+    },
+    {
+      "key": "bryan kearney",
+      "name": "Bryan Kearney"
+    },
+    {
+      "key": "burn in noise",
+      "name": "Burn in Noise"
+    },
+    {
+      "key": "cancelthecouch",
+      "name": "CancelTheCouch"
+    },
+    {
+      "key": "chicane",
+      "name": "Chicane"
+    },
+    {
+      "key": "chris giuliano",
+      "name": "Chris Giuliano"
+    },
+    {
+      "key": "darren porter",
+      "name": "Darren Porter"
+    },
+    {
+      "key": "david forbes",
+      "name": "David Forbes"
+    },
+    {
+      "key": "dust 2 0",
+      "name": "Dust 2.0"
+    },
+    {
+      "key": "dustin husain",
+      "name": "Dustin Husain"
+    },
+    {
+      "key": "eli and fur",
+      "name": "Eli & Fur"
+    },
+    {
+      "key": "ely oaks",
+      "name": "Ely Oaks"
+    },
+    {
+      "key": "factor b",
+      "name": "Factor B"
+    },
+    {
+      "key": "ferry corsten",
+      "name": "Ferry Corsten"
+    },
+    {
+      "key": "fish56octagon",
+      "name": "Fish56Octagon"
+    },
+    {
+      "key": "formula none",
+      "name": "Formula None"
+    },
+    {
+      "key": "freedom fighters",
+      "name": "Freedom Fighters"
+    },
+    {
+      "key": "giorgia angiuli",
+      "name": "Giorgia Angiuli"
+    },
+    {
+      "key": "giuseppe ottaviani",
+      "name": "Giuseppe Ottaviani"
+    },
+    {
+      "key": "gvx",
+      "name": "GVX"
+    },
+    {
+      "key": "hausman",
+      "name": "Hausman"
+    },
+    {
+      "key": "ilan bluestone",
+      "name": "Ilan Bluestone"
+    },
+    {
+      "key": "jeffrey sutorius",
+      "name": "Jeffrey Sutorius"
+    },
+    {
+      "key": "john 00 fleming",
+      "name": "John 00 Fleming"
+    },
+    {
+      "key": "john o callaghan",
+      "name": "John O'Callaghan"
+    },
+    {
+      "key": "jonny atom",
+      "name": "Jonny Atom"
+    },
+    {
+      "key": "jordan suckley",
+      "name": "Jordan Suckley"
+    },
+    {
+      "key": "juan rios",
+      "name": "Juan Rios"
+    },
+    {
+      "key": "key4050",
+      "name": "Key4050"
+    },
+    {
+      "key": "khromata",
+      "name": "Khromata"
+    },
+    {
+      "key": "killerwatts",
+      "name": "Killerwatts"
+    },
+    {
+      "key": "kristina sky",
+      "name": "Kristina Sky"
+    },
+    {
+      "key": "lilly palmer",
+      "name": "Lilly Palmer"
+    },
+    {
+      "key": "maddix",
+      "name": "Maddix"
+    },
+    {
+      "key": "mark sixma",
+      "name": "Mark Sixma"
+    },
+    {
+      "key": "maximizer",
+      "name": "Maximizer"
+    },
+    {
+      "key": "miss monique",
+      "name": "Miss Monique"
+    },
+    {
+      "key": "moon fazed",
+      "name": "Moon Fazed"
+    },
+    {
+      "key": "mystro",
+      "name": "Mystro"
+    },
+    {
+      "key": "nifra",
+      "name": "Nifra"
+    },
+    {
+      "key": "nilsix",
+      "name": "nilsix"
+    },
+    {
+      "key": "trance wax",
+      "name": "Trance Wax"
+    },
+    {
+      "key": "ram",
+      "name": "RAM"
+    },
+    {
+      "key": "twisted teens",
+      "name": "Twisted Teens"
+    },
+    {
+      "key": "vegas",
+      "name": "VEGAS"
+    },
+    {
+      "key": "k d",
+      "name": "K?D"
+    },
+    {
+      "key": "after",
+      "name": "After"
+    }
+  ],
+  "artist_aliases": [
+    {
+      "aliasNormalized": "tiesto in search of sunrise set 2025",
+      "artistKey": "tiesto"
+    },
+    {
+      "aliasNormalized": "ben nicky",
+      "artistKey": "ben nicky"
+    },
+    {
+      "aliasNormalized": "astrix",
+      "artistKey": "astrix"
+    },
+    {
+      "aliasNormalized": "avalon",
+      "artistKey": "avalon"
+    },
+    {
+      "aliasNormalized": "domina",
+      "artistKey": "domina"
+    },
+    {
+      "aliasNormalized": "giuseppi ottaviani",
+      "artistKey": "giuseppe ottaviani"
+    },
+    {
+      "aliasNormalized": "kaskade",
+      "artistKey": "kaskade"
+    },
+    {
+      "aliasNormalized": "lavern",
+      "artistKey": "lavern"
+    },
+    {
+      "aliasNormalized": "loud luxury",
+      "artistKey": "loud luxury"
+    },
+    {
+      "aliasNormalized": "ben hemsley",
+      "artistKey": "ben hemsley"
+    },
+    {
+      "aliasNormalized": "matroda",
+      "artistKey": "matroda"
+    },
+    {
+      "aliasNormalized": "max styler",
+      "artistKey": "max styler"
+    },
+    {
+      "aliasNormalized": "tiesto",
+      "artistKey": "tiesto"
+    },
+    {
+      "aliasNormalized": "baby wright",
+      "artistKey": "baby weight"
+    },
+    {
+      "aliasNormalized": "marlon hoffstadt",
+      "artistKey": "marlon hoffstadt"
+    },
+    {
+      "aliasNormalized": "mochakk",
+      "artistKey": "mochakk"
+    },
+    {
+      "aliasNormalized": "coexist",
+      "artistKey": "coexist"
+    },
+    {
+      "aliasNormalized": "magna carrta",
+      "artistKey": "mgna crrrta"
+    },
+    {
+      "aliasNormalized": "dj snake",
+      "artistKey": "dj snake"
+    },
+    {
+      "aliasNormalized": "ace ventura",
+      "artistKey": "ace ventura"
+    },
+    {
+      "aliasNormalized": "giorgia angiuli",
+      "artistKey": "giorgia angiuli"
+    },
+    {
+      "aliasNormalized": "giuseppe ottavani",
+      "artistKey": "giuseppe ottaviani"
+    },
+    {
+      "aliasNormalized": "giuseppe ottaviani",
+      "artistKey": "giuseppe ottaviani"
+    },
+    {
+      "aliasNormalized": "knock 2",
+      "artistKey": "knock2"
+    },
+    {
+      "aliasNormalized": "ninfra",
+      "artistKey": "nifra"
+    },
+    {
+      "aliasNormalized": "billy gillies",
+      "artistKey": "billy gillies"
+    },
+    {
+      "aliasNormalized": "ferry corsten",
+      "artistKey": "ferry corsten"
+    },
+    {
+      "aliasNormalized": "maddix",
+      "artistKey": "maddix"
+    },
+    {
+      "aliasNormalized": "audien",
+      "artistKey": "audien"
+    },
+    {
+      "aliasNormalized": "k d throwback set",
+      "artistKey": "k d"
+    },
+    {
+      "aliasNormalized": "sabai",
+      "artistKey": "sabai"
+    },
+    {
+      "aliasNormalized": "argy",
+      "artistKey": "argy"
+    },
+    {
+      "aliasNormalized": "hyo",
+      "artistKey": "hyo"
+    },
+    {
+      "aliasNormalized": "flowerovlove",
+      "artistKey": "flowerovlove"
+    },
+    {
+      "aliasNormalized": "zulan",
+      "artistKey": "zulan"
+    },
+    {
+      "aliasNormalized": "vtss",
+      "artistKey": "vtss"
+    },
+    {
+      "aliasNormalized": "madeon",
+      "artistKey": "madeon"
+    },
+    {
+      "aliasNormalized": "ben nicky presents emotional havoc",
+      "artistKey": "ben nicky"
+    },
+    {
+      "aliasNormalized": "ninajirachi",
+      "artistKey": "ninajirachi"
+    },
+    {
+      "aliasNormalized": "løren",
+      "artistKey": "loren"
+    },
+    {
+      "aliasNormalized": "shl0mo",
+      "artistKey": "shlomo"
+    },
+    {
+      "aliasNormalized": "john o callaghan",
+      "artistKey": "john o callaghan"
+    },
+    {
+      "aliasNormalized": "uicideboy",
+      "artistKey": "uicideboy"
+    },
+    {
+      "aliasNormalized": "victor ruiz",
+      "artistKey": "victor ruiz"
+    },
+    {
+      "aliasNormalized": "testpilot",
+      "artistKey": "testpilot"
+    },
+    {
+      "aliasNormalized": "tsha",
+      "artistKey": "tsha"
+    },
+    {
+      "aliasNormalized": "kettama",
+      "artistKey": "kettama"
+    },
+    {
+      "aliasNormalized": "superstrings",
+      "artistKey": "superstrings"
+    },
+    {
+      "aliasNormalized": "zedd",
+      "artistKey": "zedd"
+    },
+    {
+      "aliasNormalized": "armnhmr",
+      "artistKey": "armnhmr"
+    },
+    {
+      "aliasNormalized": "gorgon city",
+      "artistKey": "gorgon city"
+    },
+    {
+      "aliasNormalized": "torren foot",
+      "artistKey": "torren foot"
+    },
+    {
+      "aliasNormalized": "ben nicky presents xtreme",
+      "artistKey": "ben nicky"
+    },
+    {
+      "aliasNormalized": "æon mode sunrise set",
+      "artistKey": "aeon mode"
+    },
+    {
+      "aliasNormalized": "dømina",
+      "artistKey": "domina"
+    },
+    {
+      "aliasNormalized": "horsegiirl",
+      "artistKey": "horsegiirl"
+    },
+    {
+      "aliasNormalized": "underscores",
+      "artistKey": "underscores"
+    },
+    {
+      "aliasNormalized": "john o callaghan pres key4050",
+      "artistKey": "john o callaghan"
+    },
+    {
+      "aliasNormalized": "azzecca",
+      "artistKey": "azzecca"
+    },
+    {
+      "aliasNormalized": "ferry corsten marsh",
+      "artistKey": "ferry corsten"
+    },
+    {
+      "aliasNormalized": "confidence man dj set",
+      "artistKey": "confidence man"
+    },
+    {
+      "aliasNormalized": "burn in noise",
+      "artistKey": "burn in noise"
+    },
+    {
+      "aliasNormalized": "dj snake hip hop set",
+      "artistKey": "dj snake"
+    },
+    {
+      "aliasNormalized": "dj snake s pardon my french",
+      "artistKey": "dj snake"
+    },
+    {
+      "aliasNormalized": "fcukers dj set",
+      "artistKey": "fcukers"
+    },
+    {
+      "aliasNormalized": "gareth emery presents decades",
+      "artistKey": "gareth emery"
+    },
+    {
+      "aliasNormalized": "giuseppe ottaviani live 3 0",
+      "artistKey": "giuseppe ottaviani"
+    },
+    {
+      "aliasNormalized": "jai wol kpop set",
+      "artistKey": "jai wolf"
+    },
+    {
+      "aliasNormalized": "jai wolf dj set",
+      "artistKey": "jai wolf"
+    },
+    {
+      "aliasNormalized": "kaskade redux",
+      "artistKey": "kaskade"
+    },
+    {
+      "aliasNormalized": "madeon dj set",
+      "artistKey": "madeon"
+    },
+    {
+      "aliasNormalized": "matroda and friends",
+      "artistKey": "matroda"
+    },
+    {
+      "aliasNormalized": "melanie c dj set",
+      "artistKey": "melanie c"
+    },
+    {
+      "aliasNormalized": "darren porter sean tyas",
+      "artistKey": "darren porter"
+    },
+    {
+      "aliasNormalized": "david forbes john askew",
+      "artistKey": "david forbes"
+    },
+    {
+      "aliasNormalized": "nimino dj set",
+      "artistKey": "nimino"
+    },
+    {
+      "aliasNormalized": "nimino",
+      "artistKey": "nimino"
+    },
+    {
+      "aliasNormalized": "porter robinson dj set",
+      "artistKey": "porter robinson"
+    },
+    {
+      "aliasNormalized": "vtss in the round",
+      "artistKey": "vtss"
+    },
+    {
+      "aliasNormalized": "porter robinson",
+      "artistKey": "porter robinson"
+    },
+    {
+      "aliasNormalized": "suicideboys",
+      "artistKey": "uicideboy"
+    },
+    {
+      "aliasNormalized": "zensei セ ンセー",
+      "artistKey": "zensei"
+    },
+    {
+      "aliasNormalized": "øtta",
+      "artistKey": "otta"
+    },
+    {
+      "aliasNormalized": "roz",
+      "artistKey": "roz"
+    },
+    {
+      "aliasNormalized": "røz",
+      "artistKey": "roz"
+    },
+    {
+      "aliasNormalized": "shlømo",
+      "artistKey": "shlomo"
+    },
+    {
+      "aliasNormalized": "horsegirl",
+      "artistKey": "horsegiirl"
+    },
+    {
+      "aliasNormalized": "Billy Gillies",
+      "artistKey": "billy gillies"
+    },
+    {
+      "aliasNormalized": "Ferry Corsten",
+      "artistKey": "ferry corsten"
+    },
+    {
+      "aliasNormalized": "Maddix",
+      "artistKey": "maddix"
+    },
+    {
+      "aliasNormalized": "Ninajirachi",
+      "artistKey": "ninajirachi"
+    },
+    {
+      "aliasNormalized": "Porter Robinson",
+      "artistKey": "porter robinson"
+    },
+    {
+      "aliasNormalized": "æon mode",
+      "artistKey": "aeon mode"
+    },
+    {
+      "aliasNormalized": "laszewo",
+      "artistKey": "laszewo"
+    },
+    {
+      "aliasNormalized": "łaszewo",
+      "artistKey": "laszewo"
+    },
+    {
+      "aliasNormalized": "nøll",
+      "artistKey": "noll"
+    },
+    {
+      "aliasNormalized": "good neighbors",
+      "artistKey": "good neighbours"
+    }
+  ],
+  "canonical_venues": [
+    {
+      "id": "ven-001",
+      "name": "The Bellwether",
+      "city": "Los Angeles, CA"
+    },
+    {
+      "id": "ven-002",
+      "name": "Brooklyn Mirage",
+      "city": "Brooklyn, NY"
+    },
+    {
+      "id": "ven-003",
+      "name": "The Loft at Academy LA",
+      "city": "Los Angeles, CA"
+    },
+    {
+      "id": "ven-004",
+      "name": "Red Rocks",
+      "city": "Morrison, CO"
+    },
+    {
+      "id": "ven-005",
+      "name": "Sound Nightclub",
+      "city": "Los Angeles, CA"
+    },
+    {
+      "id": "ven-006",
+      "name": "Harbor House Rooftop DTLA"
+    },
+    {
+      "id": "ven-007",
+      "name": "Academy LA",
+      "city": "Los Angeles, CA",
+      "defaultFormat": "club_night"
+    },
+    {
+      "id": "ven-008",
+      "name": "Avalon Hollywood",
+      "defaultFormat": "club_night"
+    },
+    {
+      "id": "ven-009",
+      "name": "Empire Polo Club",
+      "city": "Indio",
+      "country": "United States"
+    },
+    {
+      "id": "ven-010",
+      "name": "Kia Forum",
+      "city": "Inglewood, CA",
+      "defaultFormat": "arena"
+    },
+    {
+      "id": "ven-011",
+      "name": "Shrine Expo Hall",
+      "city": "Los Angeles, CA",
+      "defaultFormat": "convention"
+    },
+    {
+      "id": "ven-012",
+      "name": "Shrine Expo Hall",
+      "city": "Los Angeles",
+      "country": "United States",
+      "defaultFormat": "convention"
+    },
+    {
+      "id": "ven-013",
+      "name": "Hollywood Palladium",
+      "city": "Hollywood, CA",
+      "defaultFormat": "concert"
+    },
+    {
+      "id": "ven-014",
+      "name": "Paragon Hall",
+      "city": "Bangkok",
+      "country": "Thailand"
+    },
+    {
+      "id": "ven-015",
+      "name": "The Gorge",
+      "city": "George"
+    },
+    {
+      "id": "ven-016",
+      "name": "Showbox SoDo"
+    },
+    {
+      "id": "ven-017",
+      "name": "Warehouse (6AM)"
+    },
+    {
+      "id": "ven-018",
+      "name": "The Gorge"
+    },
+    {
+      "id": "ven-019",
+      "name": "Substation"
+    },
+    {
+      "id": "ven-020",
+      "name": "Climate Pledge Arena"
+    },
+    {
+      "id": "ven-021",
+      "name": "Gorge Amph"
+    },
+    {
+      "id": "ven-022",
+      "name": "The Fonda Theatre",
+      "region": "CA"
+    },
+    {
+      "id": "ven-023",
+      "name": "Academy LA",
+      "defaultFormat": "club_night"
+    },
+    {
+      "id": "ven-024",
+      "name": "Kia Forum",
+      "city": "Inglewood",
+      "country": "United States",
+      "defaultFormat": "arena"
+    },
+    {
+      "id": "ven-025",
+      "name": "OMNIA Nightclub",
+      "city": "Las Vegas",
+      "region": "NV",
+      "country": "United States"
+    },
+    {
+      "id": "ven-026",
+      "name": "Palladium",
+      "city": "Cologne",
+      "region": "North Rhine-Westphalia",
+      "country": "Germany"
+    },
+    {
+      "id": "ven-027",
+      "name": "Tacoma Dome",
+      "city": "Tacoma",
+      "region": "WA",
+      "country": "United States"
+    },
+    {
+      "id": "ven-028",
+      "name": "Red Rocks Amphitheatre",
+      "defaultFormat": "amphitheatre"
+    },
+    {
+      "id": "ven-029",
+      "name": "Exchange LA",
+      "city": "Los Angeles",
+      "country": "United States",
+      "defaultFormat": "club_night"
+    },
+    {
+      "id": "ven-030",
+      "name": "Hollywood Palladium",
+      "city": "Los Angeles",
+      "region": "CA",
+      "country": "United States",
+      "defaultFormat": "arena"
+    },
+    {
+      "id": "ven-031",
+      "name": "West Hollywood Park",
+      "city": "West Hollywood",
+      "country": "United States"
+    },
+    {
+      "id": "ven-032",
+      "name": "Red Rocks Amphitheatre",
+      "city": "Morrison",
+      "region": "CO",
+      "country": "United States",
+      "defaultFormat": "concert"
+    },
+    {
+      "id": "ven-033",
+      "name": "The Gorge Amphitheatre",
+      "city": "George",
+      "region": "WA",
+      "country": "United States",
+      "defaultFormat": "amphitheatre"
+    },
+    {
+      "id": "ven-034",
+      "name": "Kia Forum",
+      "city": "Inglewood",
+      "region": "CA",
+      "country": "United States",
+      "defaultFormat": "arena"
+    }
+  ],
+  "venue_aliases": [
+    {
+      "aliasNormalized": "empire polo club",
+      "venueId": "ven-009"
+    },
+    {
+      "aliasNormalized": "west hollywood park",
+      "venueId": "ven-031"
+    },
+    {
+      "aliasNormalized": "shrine expo hall",
+      "venueId": "ven-011"
+    },
+    {
+      "aliasNormalized": "kia forum",
+      "venueId": "ven-010"
+    },
+    {
+      "aliasNormalized": "the bellwether",
+      "venueId": "ven-001"
+    },
+    {
+      "aliasNormalized": "brooklyn mirage",
+      "venueId": "ven-002"
+    },
+    {
+      "aliasNormalized": "the loft at academy la",
+      "venueId": "ven-003"
+    },
+    {
+      "aliasNormalized": "academy la",
+      "venueId": "ven-007"
+    },
+    {
+      "aliasNormalized": "red rocks",
+      "venueId": "ven-004"
+    },
+    {
+      "aliasNormalized": "shrine expo hall",
+      "venueId": "ven-012"
+    },
+    {
+      "aliasNormalized": "exchange la",
+      "venueId": "ven-029"
+    },
+    {
+      "aliasNormalized": "avalon hollywood",
+      "venueId": "ven-008"
+    },
+    {
+      "aliasNormalized": "hollywood palladium",
+      "venueId": "ven-013"
+    },
+    {
+      "aliasNormalized": "red rocks amphitheatre",
+      "venueId": "ven-028"
+    },
+    {
+      "aliasNormalized": "sound nightclub",
+      "venueId": "ven-005"
+    },
+    {
+      "aliasNormalized": "harbor house rooftop dtla",
+      "venueId": "ven-006"
+    },
+    {
+      "aliasNormalized": "paragon hall",
+      "venueId": "ven-014"
+    },
+    {
+      "aliasNormalized": "kia forum",
+      "venueId": "ven-024"
+    },
+    {
+      "aliasNormalized": "the gorge",
+      "venueId": "ven-015"
+    },
+    {
+      "aliasNormalized": "showbox sodo",
+      "venueId": "ven-016"
+    },
+    {
+      "aliasNormalized": "warehouse 6am",
+      "venueId": "ven-017"
+    },
+    {
+      "aliasNormalized": "the gorge",
+      "venueId": "ven-018"
+    },
+    {
+      "aliasNormalized": "substation",
+      "venueId": "ven-019"
+    },
+    {
+      "aliasNormalized": "climate pledge arena",
+      "venueId": "ven-020"
+    },
+    {
+      "aliasNormalized": "gorge amph",
+      "venueId": "ven-021"
+    },
+    {
+      "aliasNormalized": "the fonda theatre",
+      "venueId": "ven-022"
+    },
+    {
+      "aliasNormalized": "academy la",
+      "venueId": "ven-023"
+    },
+    {
+      "aliasNormalized": "red rocks amphitheatre",
+      "venueId": "ven-032"
+    },
+    {
+      "aliasNormalized": "omnia nightclub",
+      "venueId": "ven-025"
+    },
+    {
+      "aliasNormalized": "the gorge amphitheatre",
+      "venueId": "ven-033"
+    },
+    {
+      "aliasNormalized": "kia forum",
+      "venueId": "ven-034"
+    },
+    {
+      "aliasNormalized": "gorge amphitheatre",
+      "venueId": "ven-033"
+    },
+    {
+      "aliasNormalized": "the showbox sodo",
+      "venueId": "ven-016"
+    },
+    {
+      "aliasNormalized": "substation seattle",
+      "venueId": "ven-019"
+    },
+    {
+      "aliasNormalized": "omnia",
+      "venueId": "ven-025"
+    },
+    {
+      "aliasNormalized": "harbor house",
+      "venueId": "ven-006"
+    },
+    {
+      "aliasNormalized": "shrine auditorium and expo hall",
+      "venueId": "ven-012"
+    },
+    {
+      "aliasNormalized": "shrine auditorium and expo hall",
+      "venueId": "ven-011"
+    },
+    {
+      "aliasNormalized": "fonda theatre",
+      "venueId": "ven-022"
+    },
+    {
+      "aliasNormalized": "palladium",
+      "venueId": "ven-026"
+    },
+    {
+      "aliasNormalized": "hollywood palladium",
+      "venueId": "ven-030"
+    },
+    {
+      "aliasNormalized": "tacoma dome",
+      "venueId": "ven-027"
+    },
+    {
+      "aliasNormalized": "the gorge",
+      "venueId": "ven-033"
+    },
+    {
+      "aliasNormalized": "gorge amph",
+      "venueId": "ven-033"
+    },
+    {
+      "aliasNormalized": "omnia las vegas",
+      "venueId": "ven-025"
+    },
+    {
+      "aliasNormalized": "omnia las vegas nightclub",
+      "venueId": "ven-025"
+    }
+  ],
+  "event_series": [
+    {
+      "slug": "seven-lions-red-rocks-after-party",
+      "name": "Seven Lions red rocks after party"
+    },
+    {
+      "slug": "white-party-bangkok",
+      "name": "White Party Bangkok",
+      "kind": "festival",
+      "city": "Bangkok",
+      "region": "Bangkok"
+    },
+    {
+      "slug": "lucky-me-tour",
+      "name": "Hilary Duff: Lucky Me Tour",
+      "kind": "tour"
+    },
+    {
+      "slug": "seven-lions-higher-love",
+      "name": "Seven Lions: Higher Love",
+      "kind": "tour"
+    },
+    {
+      "slug": "experts-only",
+      "name": "Experts Only",
+      "kind": "festival"
+    },
+    {
+      "slug": "sneijder-pres-alt1",
+      "name": "Sneijder: ALT1",
+      "kind": "tour"
+    },
+    {
+      "slug": "beyond-wonderland-pnw",
+      "name": "Beyond Wonderland PNW",
+      "kind": "festival",
+      "city": "George",
+      "region": "WA"
+    },
+    {
+      "slug": "jason-ross-atlas-tour",
+      "name": "Jason Ross: Atlas Tour",
+      "kind": "tour"
+    },
+    {
+      "slug": "bb-u-ok-north-american-tour",
+      "name": "San Holo: bb u ok? North American Tour",
+      "kind": "tour"
+    },
+    {
+      "slug": "sabai-ikigai-live",
+      "name": "SABAI: IKIGAI LIVE",
+      "kind": "tour"
+    },
+    {
+      "slug": "madeon-victory-live",
+      "name": "MADEON: Victory Live",
+      "kind": "tour"
+    },
+    {
+      "slug": "timmy-trumpet-freakshow-tour",
+      "name": "Timmy Trumpet: Freakshow Tour",
+      "kind": "tour"
+    },
+    {
+      "slug": "everything-always",
+      "name": "Everything Always",
+      "kind": "festival"
+    },
+    {
+      "slug": "10-years-of-gryffin",
+      "name": "Gryffin: 10 Years of Gryffin",
+      "kind": "tour"
+    },
+    {
+      "slug": "illenium-gorge",
+      "name": "Illenium: The Gorge",
+      "kind": "festival",
+      "city": "George",
+      "region": "WA"
+    },
+    {
+      "slug": "alive-tour",
+      "name": "Gryffin: Alive Tour",
+      "kind": "tour"
+    },
+    {
+      "slug": "john-summit-ctrl-escape",
+      "name": "John Summit: CTRL ESCAPE",
+      "kind": "tour"
+    },
+    {
+      "slug": "the-last-goodbye-tour",
+      "name": "ODESZA: The Last Goodbye Tour",
+      "kind": "tour"
+    },
+    {
+      "slug": "anemoia-live-tour",
+      "name": "SG Lewis: Anemoia Live Tour",
+      "kind": "tour"
+    },
+    {
+      "slug": "industrial-sunset-memories-tour",
+      "name": "Starjunk 95: Industrial Sunset Memories Tour",
+      "kind": "tour"
+    },
+    {
+      "slug": "porter-robinson-and-ninajirachi",
+      "name": "Porter Robinson & Ninajirachi",
+      "kind": "tour"
+    },
+    {
+      "slug": "oliver-smith-footprints-album-tour",
+      "name": "Oliver Smith: Footprints Album Tour",
+      "kind": "tour"
+    },
+    {
+      "slug": "gareth-emery-lsr-city",
+      "name": "Gareth Emery: LSR/CITY",
+      "kind": "tour"
+    },
+    {
+      "slug": "i-love-my-computer",
+      "name": "Ninajirachi: I Love My Computer and It Loves Me",
+      "kind": "tour"
+    },
+    {
+      "slug": "places-we-ve-never-been-tour",
+      "name": "Fred Again..: places we've never been tour",
+      "kind": "tour"
+    },
+    {
+      "slug": "beyond-the-veil-the-journey-iii-tour",
+      "name": "Seven Lions: Beyond the Veil – The Journey III Tour",
+      "kind": "tour"
+    },
+    {
+      "slug": "above-and-beyond-group-therapy-weekender",
+      "name": "Above & Beyond Group Therapy Weekender",
+      "kind": "festival",
+      "city": "George",
+      "region": "WA"
+    },
+    {
+      "slug": "coachella",
+      "name": "Coachella",
+      "kind": "festival",
+      "city": "Indio",
+      "region": "CA"
+    },
+    {
+      "slug": "zedd-in-the-park",
+      "name": "Zedd in the Park Los Angeles",
+      "kind": "festival",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "slug": "outloud-music-festival-in-west-hollywood",
+      "name": "OUTLOUD Music Festival West Hollywood",
+      "kind": "festival",
+      "city": "West Hollywood",
+      "region": "CA"
+    },
+    {
+      "slug": "planet-pride",
+      "name": "Planet Pride",
+      "kind": "festival",
+      "city": "Brooklyn",
+      "region": "NY"
+    },
+    {
+      "slug": "earth-magic",
+      "name": "INZO: Earth Magic",
+      "kind": "tour"
+    },
+    {
+      "slug": "americas-tour",
+      "name": "Martin Garrix: Americas Tour",
+      "kind": "tour"
+    },
+    {
+      "slug": "iheartradio-alter-ego",
+      "name": "iHeartRadio ALTer EGO",
+      "kind": "festival",
+      "city": "Inglewood",
+      "region": "CA"
+    },
+    {
+      "slug": "lost-in-dreams",
+      "name": "Lost In Dreams Los Angeles",
+      "kind": "festival",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "slug": "john-summit-comfort-in-chaos-tour",
+      "name": "John Summit: Comfort In Chaos Tour",
+      "kind": "tour"
+    },
+    {
+      "slug": "robyn-the-sexistential-tour",
+      "name": "Robyn: The Sexistential Tour",
+      "kind": "tour"
+    },
+    {
+      "slug": "horsegiirl-nature-is-healing-tour",
+      "name": "horsegiirL: Nature Is Healing Tour",
+      "kind": "tour"
+    }
+  ],
+  "event_editions": [
+    {
+      "id": "ed-027",
+      "name": "Planet Pride",
+      "year": 2023,
+      "startDate": "2023-06-24",
+      "venue": "Brooklyn Mirage",
+      "venueId": "ven-002",
+      "city": "Brooklyn",
+      "region": "NY",
+      "seriesSlug": "planet-pride",
+      "seriesName": "Planet Pride",
+      "status": "verified"
+    },
+    {
+      "id": "ed-017",
+      "name": "Seven Lions red rocks after party",
+      "year": 2024,
+      "startDate": "2024-09-27",
+      "seriesSlug": "seven-lions-red-rocks-after-party",
+      "seriesName": "Seven Lions red rocks after party",
+      "status": "provisional"
+    },
+    {
+      "id": "ed-028",
+      "name": "White Party Bangkok",
+      "year": 2026,
+      "startDate": "2026-12-29",
+      "endDate": "2027-01-03",
+      "venue": "Paragon Hall",
+      "venueId": "ven-014",
+      "city": "Bangkok",
+      "seriesSlug": "white-party-bangkok",
+      "seriesName": "White Party Bangkok",
+      "status": "verified"
+    },
+    {
+      "id": "ed-029",
+      "name": "Americas Tour",
+      "year": 2026,
+      "startDate": "2026-05-09",
+      "venue": "The Gorge Amphitheatre",
+      "venueId": "ven-033",
+      "city": "George",
+      "region": "WA",
+      "seriesSlug": "americas-tour",
+      "seriesName": "Martin Garrix: Americas Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-030",
+      "name": "Alive Tour",
+      "year": 2022,
+      "startDate": "2022-10-21",
+      "venue": "Red Rocks Amphitheatre",
+      "venueId": "ven-032",
+      "city": "Morrison",
+      "region": "CO",
+      "seriesSlug": "alive-tour",
+      "seriesName": "Gryffin: Alive Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-024",
+      "name": "White Party Bangkok",
+      "year": 2024,
+      "startDate": "2024-12-27",
+      "endDate": "2025-01-01",
+      "venue": "Paragon Hall",
+      "venueId": "ven-014",
+      "city": "Bangkok",
+      "seriesSlug": "white-party-bangkok",
+      "seriesName": "White Party Bangkok",
+      "status": "verified"
+    },
+    {
+      "id": "ed-026",
+      "name": "Anemoia Live Tour",
+      "year": 2025,
+      "startDate": "2025-10-10",
+      "venue": "Shrine Expo Hall",
+      "venueId": "ven-012",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "anemoia-live-tour",
+      "seriesName": "SG Lewis: Anemoia Live Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-031",
+      "name": "Lucky Me Tour",
+      "year": 2026,
+      "startDate": "2026-07-08",
+      "venue": "Kia Forum",
+      "venueId": "ven-034",
+      "city": "Inglewood",
+      "region": "CA",
+      "seriesSlug": "lucky-me-tour",
+      "seriesName": "Hilary Duff: Lucky Me Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-032",
+      "name": "Everything Always",
+      "year": 2024,
+      "startDate": "2024-09-13",
+      "venue": "The Gorge Amphitheatre",
+      "venueId": "ven-033",
+      "city": "George",
+      "region": "WA",
+      "seriesSlug": "everything-always",
+      "seriesName": "Everything Always",
+      "status": "verified"
+    },
+    {
+      "id": "ed-007",
+      "name": "places we've never been tour",
+      "year": 2024,
+      "startDate": "2024-09-19",
+      "venue": "Climate Pledge Arena",
+      "venueId": "ven-020",
+      "city": "Seattle",
+      "region": "WA",
+      "seriesSlug": "places-we-ve-never-been-tour",
+      "seriesName": "Fred Again..: places we've never been tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-033",
+      "name": "Industrial Sunset Memories Tour",
+      "year": 2026,
+      "startDate": "2026-05-02",
+      "venue": "The Fonda Theatre",
+      "venueId": "ven-022",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "industrial-sunset-memories-tour",
+      "seriesName": "Starjunk 95: Industrial Sunset Memories Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-005",
+      "name": "bb u ok? North American Tour",
+      "year": 2021,
+      "startDate": "2021-11-26",
+      "venue": "Showbox SoDo",
+      "venueId": "ven-016",
+      "city": "Seattle",
+      "region": "WA",
+      "seriesSlug": "bb-u-ok-north-american-tour",
+      "seriesName": "San Holo: bb u ok? North American Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-034",
+      "name": "Atlas Tour",
+      "year": 2024,
+      "startDate": "2024-01-12",
+      "venue": "Hollywood Palladium",
+      "venueId": "ven-013",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "jason-ross-atlas-tour",
+      "seriesName": "Jason Ross: Atlas Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-009",
+      "name": "David Archuleta Presents: Afterhours",
+      "year": 2025,
+      "startDate": "2025-05-03",
+      "venue": "The Bellwether",
+      "venueId": "ven-001",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-035",
+      "name": "Elephante",
+      "year": 2024,
+      "startDate": "2024-08-24",
+      "venue": "Avalon Hollywood",
+      "venueId": "ven-008",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-036",
+      "name": "Tritonal",
+      "year": 2024,
+      "startDate": "2024-06-29",
+      "venue": "Academy LA",
+      "venueId": "ven-007",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-037",
+      "name": "OUTLOUD Music Festival West Hollywood",
+      "year": 2026,
+      "startDate": "2026-06-05",
+      "endDate": "2026-06-07",
+      "venue": "West Hollywood Park",
+      "venueId": "ven-031",
+      "city": "West Hollywood",
+      "region": "CA",
+      "seriesSlug": "outloud-music-festival-in-west-hollywood",
+      "seriesName": "OUTLOUD Music Festival West Hollywood",
+      "status": "verified"
+    },
+    {
+      "id": "ed-038",
+      "name": "ALT1",
+      "year": 2026,
+      "startDate": "2026-06-18",
+      "venue": "Warehouse (6AM)",
+      "venueId": "ven-017",
+      "seriesSlug": "sneijder-pres-alt1",
+      "seriesName": "Sneijder: ALT1",
+      "status": "provisional"
+    },
+    {
+      "id": "ed-039",
+      "name": "Illenium: The Gorge",
+      "year": 2023,
+      "startDate": "2023-05-27",
+      "endDate": "2023-05-28",
+      "venue": "Gorge Amphitheatre",
+      "venueId": "ven-033",
+      "city": "George",
+      "region": "WA",
+      "seriesSlug": "illenium-gorge",
+      "seriesName": "Illenium: The Gorge",
+      "status": "verified"
+    },
+    {
+      "id": "ed-008",
+      "name": "The Last Goodbye Tour",
+      "year": 2022,
+      "startDate": "2022-07-29",
+      "venue": "Climate Pledge Arena",
+      "venueId": "ven-020",
+      "city": "Seattle",
+      "region": "WA",
+      "seriesSlug": "the-last-goodbye-tour",
+      "seriesName": "ODESZA: The Last Goodbye Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-040",
+      "name": "Higher Love",
+      "year": 2024,
+      "startDate": "2024-09-27",
+      "venue": "Red Rocks Amphitheatre",
+      "venueId": "ven-032",
+      "city": "Morrison",
+      "region": "CO",
+      "seriesSlug": "seven-lions-higher-love",
+      "seriesName": "Seven Lions: Higher Love",
+      "status": "verified"
+    },
+    {
+      "id": "ed-041",
+      "name": "Illenium: The Gorge",
+      "year": 2022,
+      "startDate": "2022-05-28",
+      "endDate": "2022-05-29",
+      "venue": "Gorge Amphitheatre",
+      "venueId": "ven-033",
+      "city": "George",
+      "region": "WA",
+      "seriesSlug": "illenium-gorge",
+      "seriesName": "Illenium: The Gorge",
+      "status": "verified"
+    },
+    {
+      "id": "ed-042",
+      "name": "Earth Magic",
+      "year": 2023,
+      "startDate": "2023-06-09",
+      "venue": "The Showbox SoDo",
+      "venueId": "ven-016",
+      "city": "Seattle",
+      "region": "WA",
+      "seriesSlug": "earth-magic",
+      "seriesName": "INZO: Earth Magic",
+      "status": "verified"
+    },
+    {
+      "id": "ed-002",
+      "name": "Beyond the Veil – The Journey III Tour",
+      "year": 2023,
+      "startDate": "2023-04-01",
+      "venue": "Tacoma Dome",
+      "venueId": "ven-027",
+      "city": "Tacoma",
+      "region": "WA",
+      "seriesSlug": "beyond-the-veil-the-journey-iii-tour",
+      "seriesName": "Seven Lions: Beyond the Veil – The Journey III Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-043",
+      "name": "Porter Robinson & Ninajirachi",
+      "year": 2027,
+      "startDate": "2027-03-25",
+      "venue": "Red Rocks Amphitheatre",
+      "venueId": "ven-032",
+      "city": "Morrison",
+      "region": "CO",
+      "seriesSlug": "porter-robinson-and-ninajirachi",
+      "seriesName": "Porter Robinson & Ninajirachi",
+      "status": "verified"
+    },
+    {
+      "id": "ed-044",
+      "name": "OUTLOUD Music Festival West Hollywood",
+      "year": 2027,
+      "startDate": "2027-06-04",
+      "endDate": "2027-06-06",
+      "venue": "West Hollywood Park",
+      "venueId": "ven-031",
+      "city": "West Hollywood",
+      "region": "CA",
+      "seriesSlug": "outloud-music-festival-in-west-hollywood",
+      "seriesName": "OUTLOUD Music Festival West Hollywood",
+      "status": "verified"
+    },
+    {
+      "id": "ed-045",
+      "name": "Fairlane",
+      "year": 2026,
+      "startDate": "2026-05-24",
+      "venue": "Exchange LA",
+      "venueId": "ven-029",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-046",
+      "name": "Coachella",
+      "year": 2019,
+      "startDate": "2019-04-12",
+      "endDate": "2019-04-21",
+      "venue": "Empire Polo Club",
+      "venueId": "ven-009",
+      "city": "Indio",
+      "region": "CA",
+      "seriesSlug": "coachella",
+      "seriesName": "Coachella",
+      "status": "verified"
+    },
+    {
+      "id": "ed-047",
+      "name": "Coachella",
+      "year": 2023,
+      "startDate": "2023-04-14",
+      "endDate": "2023-04-23",
+      "venue": "Empire Polo Club",
+      "venueId": "ven-009",
+      "city": "Indio",
+      "region": "CA",
+      "seriesSlug": "coachella",
+      "seriesName": "Coachella",
+      "status": "verified"
+    },
+    {
+      "id": "ed-048",
+      "name": "Coachella",
+      "year": 2024,
+      "startDate": "2024-04-12",
+      "endDate": "2024-04-21",
+      "venue": "Empire Polo Club",
+      "venueId": "ven-009",
+      "city": "Indio",
+      "region": "CA",
+      "seriesSlug": "coachella",
+      "seriesName": "Coachella",
+      "status": "verified"
+    },
+    {
+      "id": "ed-049",
+      "name": "IKIGAI LIVE",
+      "year": 2024,
+      "startDate": "2024-12-07",
+      "venue": "Hollywood Palladium",
+      "venueId": "ven-013",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "sabai-ikigai-live",
+      "seriesName": "SABAI: IKIGAI LIVE",
+      "status": "verified"
+    },
+    {
+      "id": "ed-050",
+      "name": "CTRL ESCAPE",
+      "year": 2027,
+      "startDate": "2027-02-19",
+      "venue": "Palladium",
+      "venueId": "ven-026",
+      "city": "Cologne",
+      "region": "North Rhine-Westphalia",
+      "seriesSlug": "john-summit-ctrl-escape",
+      "seriesName": "John Summit: CTRL ESCAPE",
+      "status": "verified"
+    },
+    {
+      "id": "ed-051",
+      "name": "Beyond Wonderland PNW",
+      "year": 2022,
+      "startDate": "2022-06-18",
+      "endDate": "2022-06-19",
+      "venue": "The Gorge Amphitheatre",
+      "venueId": "ven-033",
+      "city": "George",
+      "region": "WA",
+      "seriesSlug": "beyond-wonderland-pnw",
+      "seriesName": "Beyond Wonderland PNW",
+      "status": "verified"
+    },
+    {
+      "id": "ed-052",
+      "name": "Experts Only",
+      "year": 2026,
+      "startDate": "2026-10-03",
+      "endDate": "2026-10-04",
+      "venue": "The Gorge Amphitheatre",
+      "venueId": "ven-033",
+      "city": "George",
+      "region": "WA",
+      "seriesSlug": "experts-only",
+      "seriesName": "Experts Only",
+      "status": "verified"
+    },
+    {
+      "id": "ed-053",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-10-24",
+      "venue": "Red Rocks Amphitheatre",
+      "venueId": "ven-032",
+      "city": "Morrison",
+      "region": "CO",
+      "status": "verified"
+    },
+    {
+      "id": "ed-006",
+      "name": "OUTLOUD Music Festival West Hollywood",
+      "year": 2024,
+      "startDate": "2024-05-31",
+      "endDate": "2024-06-02",
+      "venue": "West Hollywood Park",
+      "venueId": "ven-031",
+      "city": "West Hollywood",
+      "region": "CA",
+      "seriesSlug": "outloud-music-festival-in-west-hollywood",
+      "seriesName": "OUTLOUD Music Festival West Hollywood",
+      "status": "verified"
+    },
+    {
+      "id": "ed-054",
+      "name": "OUTLOUD Music Festival West Hollywood",
+      "year": 2025,
+      "startDate": "2025-05-30",
+      "endDate": "2025-06-01",
+      "venue": "West Hollywood Park",
+      "venueId": "ven-031",
+      "city": "West Hollywood",
+      "seriesSlug": "outloud-music-festival-in-west-hollywood",
+      "seriesName": "OUTLOUD Music Festival West Hollywood",
+      "status": "verified"
+    },
+    {
+      "id": "ed-055",
+      "name": "LSR/CITY",
+      "year": 2025,
+      "startDate": "2025-03-22",
+      "venue": "Kia Forum",
+      "venueId": "ven-034",
+      "city": "Inglewood",
+      "region": "CA",
+      "seriesSlug": "gareth-emery-lsr-city",
+      "seriesName": "Gareth Emery: LSR/CITY",
+      "status": "verified"
+    },
+    {
+      "id": "ed-001",
+      "name": "Oliver Smith: Footprints Album Tour – Afterparty",
+      "year": 2025,
+      "startDate": "2025-05-23",
+      "venue": "Substation",
+      "venueId": "ven-019",
+      "city": "Seattle",
+      "region": "WA",
+      "seriesSlug": "oliver-smith-footprints-album-tour",
+      "seriesName": "Oliver Smith: Footprints Album Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-056",
+      "name": "iHeartRadio ALTer EGO",
+      "year": 2025,
+      "startDate": "2025-01-11",
+      "endDate": "2025-01-11",
+      "venue": "Kia Forum",
+      "venueId": "ven-034",
+      "city": "Inglewood",
+      "region": "CA",
+      "seriesSlug": "iheartradio-alter-ego",
+      "seriesName": "iHeartRadio ALTer EGO",
+      "status": "verified"
+    },
+    {
+      "id": "ed-057",
+      "name": "iHeartRadio ALTer EGO",
+      "year": 2027,
+      "startDate": "2027-01-16",
+      "endDate": "2027-01-16",
+      "venue": "Kia Forum",
+      "venueId": "ven-034",
+      "city": "Inglewood",
+      "region": "CA",
+      "seriesSlug": "iheartradio-alter-ego",
+      "seriesName": "iHeartRadio ALTer EGO",
+      "status": "verified"
+    },
+    {
+      "id": "ed-003",
+      "name": "Above & Beyond Group Therapy Weekender",
+      "year": 2022,
+      "startDate": "2022-07-22",
+      "endDate": "2022-07-24",
+      "venue": "The Gorge Amphitheatre",
+      "venueId": "ven-033",
+      "city": "George",
+      "region": "WA",
+      "seriesSlug": "above-and-beyond-group-therapy-weekender",
+      "seriesName": "Above & Beyond Group Therapy Weekender",
+      "status": "verified"
+    },
+    {
+      "id": "ed-058",
+      "name": "DubVision",
+      "year": 2025,
+      "startDate": "2025-04-25",
+      "venue": "Academy LA",
+      "venueId": "ven-007",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-059",
+      "name": "KREAM",
+      "year": 2024,
+      "startDate": "2024-12-21",
+      "venue": "Showbox SoDo",
+      "venueId": "ven-016",
+      "city": "Seattle",
+      "region": "WA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-060",
+      "name": "Restricted",
+      "year": 2026,
+      "startDate": "2026-03-05",
+      "venue": "Hollywood Palladium",
+      "venueId": "ven-013",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-061",
+      "name": "Telykast x DubVision",
+      "year": 2026,
+      "startDate": "2026-06-19",
+      "venue": "Academy LA",
+      "venueId": "ven-007",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-010",
+      "name": "Agents of Time, Henri Bergmann",
+      "year": 2026,
+      "startDate": "2026-07-03",
+      "venue": "Avalon Hollywood",
+      "venueId": "ven-008",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-062",
+      "name": "Restricted",
+      "year": 2026,
+      "startDate": "2026-03-06",
+      "venue": "Warehouse (6AM)",
+      "venueId": "ven-017",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-014",
+      "name": "Forester (DJ Set)",
+      "year": 2025,
+      "startDate": "2025-03-14",
+      "venue": "Academy LA",
+      "venueId": "ven-007",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-019",
+      "name": "WORK presents: Jeff Mills 30 Year Anniversary Liquid Room Mix",
+      "year": 2026,
+      "startDate": "2026-03-08",
+      "venue": "Warehouse (6AM)",
+      "venueId": "ven-017",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-018",
+      "name": "Grand Park Afterparty",
+      "year": 2025,
+      "startDate": "2025-09-27",
+      "venue": "Exchange LA",
+      "venueId": "ven-029",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-063",
+      "name": "Andrew Rayel",
+      "year": 2024,
+      "startDate": "2024-05-11",
+      "venue": "Substation",
+      "venueId": "ven-019",
+      "city": "Seattle",
+      "region": "WA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-021",
+      "name": "Max Styler",
+      "year": 2026,
+      "startDate": "2026-10-03",
+      "venue": "Shrine Expo Hall",
+      "venueId": "ven-012",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-020",
+      "name": "Max Styler",
+      "year": 2025,
+      "startDate": "2025-06-26",
+      "venue": "Sound Nightclub",
+      "venueId": "ven-005",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-011",
+      "name": "Laszewo – Los Angeles",
+      "year": 2027,
+      "startDate": "2027-01-30",
+      "venue": "Hollywood Palladium",
+      "venueId": "ven-013",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-064",
+      "name": "Ben Nicky",
+      "year": 2024,
+      "startDate": "2024-01-27",
+      "venue": "Hollywood Palladium",
+      "venueId": "ven-013",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-065",
+      "name": "RÜFÜS DU SOL",
+      "year": 2026,
+      "startDate": "2026-06-05",
+      "venue": "Gorge Amphitheatre",
+      "venueId": "ven-033",
+      "city": "George",
+      "region": "WA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-066",
+      "name": "Loud Luxury",
+      "year": 2024,
+      "startDate": "2024-03-29",
+      "venue": "The Showbox SoDo",
+      "venueId": "ven-016",
+      "city": "Seattle",
+      "region": "WA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-067",
+      "name": "Nora En Pure",
+      "year": 2024,
+      "startDate": "2024-02-02",
+      "venue": "The Showbox SoDo",
+      "venueId": "ven-016",
+      "city": "Seattle",
+      "region": "WA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-068",
+      "name": "Armin van Buuren",
+      "year": 2024,
+      "startDate": "2024-11-14",
+      "venue": "Red Rocks Amphitheatre",
+      "venueId": "ven-032",
+      "city": "Morrison",
+      "region": "CO",
+      "status": "verified"
+    },
+    {
+      "id": "ed-069",
+      "name": "RÜFÜS DU SOL at the Gorge",
+      "year": 2022,
+      "startDate": "2022-10-01",
+      "venue": "The Gorge Amphitheatre",
+      "venueId": "ven-033",
+      "city": "George",
+      "region": "WA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-070",
+      "name": "DJ Hyo",
+      "year": 2024,
+      "startDate": "2024-03-22",
+      "venue": "Academy LA",
+      "venueId": "ven-007",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-071",
+      "name": "Cash Cash",
+      "year": 2024,
+      "startDate": "2024-11-30",
+      "venue": "Avalon Hollywood",
+      "venueId": "ven-008",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-072",
+      "name": "Nora En Pure",
+      "year": 2026,
+      "startDate": "2026-01-24",
+      "venue": "Avalon Hollywood",
+      "venueId": "ven-008",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-073",
+      "name": "Nora En Pure",
+      "year": 2025,
+      "startDate": "2025-05-08",
+      "venue": "Showbox SoDo",
+      "venueId": "ven-016",
+      "city": "Seattle",
+      "region": "WA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-074",
+      "name": "K?D w/ Special Guest 1788-L",
+      "year": 2026,
+      "startDate": "2026-03-20",
+      "venue": "Academy LA",
+      "venueId": "ven-007",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-012",
+      "name": "Vegas Residency – Las Vegas",
+      "year": 2018,
+      "startDate": "2018-04-28",
+      "venue": "Omnia Las Vegas",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-075",
+      "name": "Martin Garrix at OMNIA Nightclub",
+      "year": 2024,
+      "startDate": "2024-07-19",
+      "venue": "OMNIA Las Vegas Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-013",
+      "name": "EMBRZ at Harbor House Rooftop",
+      "year": 2026,
+      "startDate": "2026-08-08",
+      "venue": "Harbor House Rooftop DTLA",
+      "venueId": "ven-006",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-076",
+      "name": "True North Album Release",
+      "year": 2026,
+      "startDate": "2026-05-28",
+      "venue": "The Loft at Academy LA",
+      "venueId": "ven-003",
+      "city": "Los Angeles",
+      "region": "CA",
+      "status": "verified"
+    },
+    {
+      "id": "ed-077",
+      "name": "Above & Beyond Group Therapy Weekender",
+      "year": 2023,
+      "startDate": "2023-07-21",
+      "endDate": "2023-07-23",
+      "venue": "The Gorge Amphitheatre",
+      "venueId": "ven-033",
+      "city": "George",
+      "region": "WA",
+      "seriesSlug": "above-and-beyond-group-therapy-weekender",
+      "seriesName": "Above & Beyond Group Therapy Weekender",
+      "status": "verified"
+    },
+    {
+      "id": "ed-078",
+      "name": "Above & Beyond Group Therapy Weekender",
+      "year": 2026,
+      "startDate": "2026-09-11",
+      "endDate": "2026-09-13",
+      "venue": "The Gorge Amphitheatre",
+      "venueId": "ven-033",
+      "city": "George",
+      "region": "WA",
+      "seriesSlug": "above-and-beyond-group-therapy-weekender",
+      "seriesName": "Above & Beyond Group Therapy Weekender",
+      "status": "verified"
+    },
+    {
+      "id": "ed-079",
+      "name": "Coachella",
+      "year": 2027,
+      "startDate": "2027-04-09",
+      "endDate": "2027-04-18",
+      "venue": "Empire Polo Club",
+      "venueId": "ven-009",
+      "city": "Indio",
+      "region": "CA",
+      "seriesSlug": "coachella",
+      "seriesName": "Coachella",
+      "status": "verified"
+    },
+    {
+      "id": "ed-025",
+      "name": "Coachella",
+      "year": 2026,
+      "startDate": "2026-04-10",
+      "endDate": "2026-04-19",
+      "venue": "Empire Polo Club",
+      "venueId": "ven-009",
+      "city": "Indio",
+      "region": "CA",
+      "seriesSlug": "coachella",
+      "seriesName": "Coachella",
+      "status": "verified"
+    },
+    {
+      "id": "ed-080",
+      "name": "Coachella",
+      "year": 2025,
+      "startDate": "2025-04-11",
+      "endDate": "2025-04-20",
+      "venue": "Empire Polo Club",
+      "venueId": "ven-009",
+      "city": "Indio",
+      "region": "CA",
+      "seriesSlug": "coachella",
+      "seriesName": "Coachella",
+      "status": "verified"
+    },
+    {
+      "id": "ed-081",
+      "name": "Porter Robinson & Ninajirachi",
+      "year": 2027,
+      "startDate": "2027-03-24",
+      "venue": "Red Rocks Amphitheatre",
+      "venueId": "ven-032",
+      "city": "Morrison",
+      "region": "CO",
+      "seriesSlug": "porter-robinson-and-ninajirachi",
+      "seriesName": "Porter Robinson & Ninajirachi",
+      "status": "verified"
+    },
+    {
+      "id": "ed-082",
+      "name": "Victory Live",
+      "year": 2025,
+      "startDate": "2025-10-03",
+      "venue": "Red Rocks Amphitheatre",
+      "venueId": "ven-032",
+      "city": "Morrison",
+      "region": "CO",
+      "seriesSlug": "madeon-victory-live",
+      "seriesName": "MADEON: Victory Live",
+      "status": "verified"
+    },
+    {
+      "id": "ed-022",
+      "name": "Victory Live",
+      "year": 2026,
+      "startDate": "2026-10-24",
+      "venue": "Shrine Expo Hall",
+      "venueId": "ven-012",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "madeon-victory-live",
+      "seriesName": "MADEON: Victory Live",
+      "status": "verified"
+    },
+    {
+      "id": "ed-083",
+      "name": "Freakshow Tour",
+      "year": 2024,
+      "startDate": "2024-03-30",
+      "venue": "The Showbox SoDo",
+      "venueId": "ven-016",
+      "city": "Seattle",
+      "region": "WA",
+      "seriesSlug": "timmy-trumpet-freakshow-tour",
+      "seriesName": "Timmy Trumpet: Freakshow Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-084",
+      "name": "Comfort In Chaos Tour",
+      "year": 2024,
+      "startDate": "2024-11-16",
+      "venue": "Kia Forum",
+      "venueId": "ven-034",
+      "city": "Inglewood",
+      "region": "CA",
+      "seriesSlug": "john-summit-comfort-in-chaos-tour",
+      "seriesName": "John Summit: Comfort In Chaos Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-085",
+      "name": "The Sexistential Tour",
+      "year": 2026,
+      "startDate": "2026-09-23",
+      "venue": "Kia Forum",
+      "venueId": "ven-034",
+      "city": "Inglewood",
+      "region": "CA",
+      "seriesSlug": "robyn-the-sexistential-tour",
+      "seriesName": "Robyn: The Sexistential Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-023",
+      "name": "Nature Is Healing Tour",
+      "year": 2025,
+      "startDate": "2025-10-04",
+      "venue": "Shrine Expo Hall",
+      "venueId": "ven-012",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "horsegiirl-nature-is-healing-tour",
+      "seriesName": "horsegiirL: Nature Is Healing Tour",
+      "status": "verified"
+    },
+    {
+      "id": "ed-086",
+      "name": "I Love My Computer and It Loves Me",
+      "year": 2026,
+      "startDate": "2026-11-12",
+      "venue": "The Fonda Theatre",
+      "venueId": "ven-022",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "i-love-my-computer",
+      "seriesName": "Ninajirachi: I Love My Computer and It Loves Me",
+      "status": "verified"
+    },
+    {
+      "id": "ed-004",
+      "name": "I Love My Computer and It Loves Me",
+      "year": 2026,
+      "startDate": "2026-11-13",
+      "venue": "The Fonda Theatre",
+      "venueId": "ven-022",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "i-love-my-computer",
+      "seriesName": "Ninajirachi: I Love My Computer and It Loves Me",
+      "status": "verified"
+    },
+    {
+      "id": "ed-087",
+      "name": "10 Years of Gryffin",
+      "year": 2026,
+      "startDate": "2026-11-13",
+      "venue": "Red Rocks Amphitheatre",
+      "venueId": "ven-032",
+      "city": "Morrison",
+      "region": "CO",
+      "seriesSlug": "10-years-of-gryffin",
+      "seriesName": "Gryffin: 10 Years of Gryffin",
+      "status": "verified"
+    },
+    {
+      "id": "ed-088",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-10-23",
+      "venue": "Red Rocks Amphitheatre",
+      "venueId": "ven-032",
+      "city": "Morrison",
+      "region": "CO",
+      "status": "verified"
+    },
+    {
+      "id": "ed-089",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-10-10",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-090",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-10-17",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-091",
+      "name": "Martin Garrix",
+      "year": 2026,
+      "startDate": "2026-03-20",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-092",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-05-23",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-093",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-08-29",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-094",
+      "name": "Martin Garrix",
+      "year": 2026,
+      "startDate": "2026-02-28",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-095",
+      "name": "Martin Garrix",
+      "year": 2024,
+      "startDate": "2024-09-20",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-096",
+      "name": "Martin Garrix",
+      "year": 2024,
+      "startDate": "2024-10-04",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-097",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-08-01",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-098",
+      "name": "Martin Garrix",
+      "year": 2024,
+      "startDate": "2024-05-17",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-099",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-06-13",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-100",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-10-25",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-101",
+      "name": "Martin Garrix",
+      "year": 2024,
+      "startDate": "2024-06-07",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-102",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-05-16",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-103",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-05-20",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-104",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-06-06",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-105",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-10-20",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-106",
+      "name": "Martin Garrix",
+      "year": 2025,
+      "startDate": "2025-11-21",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-107",
+      "name": "Martin Garrix",
+      "year": 2026,
+      "startDate": "2026-04-25",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-108",
+      "name": "Martin Garrix",
+      "year": 2026,
+      "startDate": "2026-11-20",
+      "venue": "OMNIA Nightclub",
+      "venueId": "ven-025",
+      "city": "Las Vegas",
+      "region": "NV",
+      "status": "verified"
+    },
+    {
+      "id": "ed-109",
+      "name": "Lost In Dreams Los Angeles – LA Pop Up",
+      "year": 2026,
+      "startDate": "2026-08-26",
+      "venue": "Academy LA",
+      "venueId": "ven-007",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "lost-in-dreams",
+      "seriesName": "Lost In Dreams Los Angeles",
+      "status": "verified"
+    },
+    {
+      "id": "ed-110",
+      "name": "Lost In Dreams Los Angeles – LA Pop Up",
+      "year": 2026,
+      "startDate": "2026-08-27",
+      "venue": "The Loft at Academy LA",
+      "venueId": "ven-003",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "lost-in-dreams",
+      "seriesName": "Lost In Dreams Los Angeles",
+      "status": "verified"
+    },
+    {
+      "id": "ed-016",
+      "name": "Lost In Dreams Los Angeles – After Party",
+      "year": 2024,
+      "startDate": "2024-07-13",
+      "venue": "Avalon Hollywood",
+      "venueId": "ven-008",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "lost-in-dreams",
+      "seriesName": "Lost In Dreams Los Angeles",
+      "status": "verified"
+    },
+    {
+      "id": "ed-111",
+      "name": "Zedd in the Park Los Angeles – Official Afterparty",
+      "year": 2024,
+      "startDate": "2024-09-06",
+      "venue": "Exchange LA",
+      "venueId": "ven-029",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "zedd-in-the-park",
+      "seriesName": "Zedd in the Park Los Angeles",
+      "status": "verified"
+    },
+    {
+      "id": "ed-015",
+      "name": "Zedd in the Park Los Angeles – Official Afterparty",
+      "year": 2024,
+      "startDate": "2024-09-07",
+      "venue": "Avalon Hollywood",
+      "venueId": "ven-008",
+      "city": "Los Angeles",
+      "region": "CA",
+      "seriesSlug": "zedd-in-the-park",
+      "seriesName": "Zedd in the Park Los Angeles",
+      "status": "verified"
+    }
+  ],
+  "eventSummaries": [
+    {
+      "id": "evt-016",
+      "name": "zedd and madeon b2b los angeles",
+      "year": 2024,
+      "startDate": "2024-09-07",
+      "venue": "Avalon Hollywood",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-026",
+      "name": "Max Styler",
+      "year": 2025,
+      "startDate": "2025-06-26",
+      "venue": "Sound Nightclub",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-027",
+      "name": "Max Styler",
+      "year": 2026,
+      "startDate": "2026-10-03",
+      "venue": "Shrine Expo Hall",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-033",
+      "name": "Elephante",
+      "year": 2024,
+      "startDate": "2024-08-24",
+      "venue": "Avalon Hollywood",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-010",
+      "name": "Agents of Time, Henri Bergmann",
+      "year": 2026,
+      "startDate": "2026-07-03",
+      "venue": "Avalon Hollywood",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-034",
+      "name": "EDC Las Vegas",
+      "year": 2024,
+      "startDate": "2024-05-17",
+      "endDate": "2024-05-19",
+      "venue": "Las Vegas Motor Speedway",
+      "city": "Las Vegas",
+      "region": "NV"
+    },
+    {
+      "id": "evt-028",
+      "name": "Victory Live",
+      "year": 2026,
+      "startDate": "2026-10-24",
+      "venue": "Shrine Expo Hall",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-029",
+      "name": "Nature Is Healing Tour",
+      "year": 2025,
+      "startDate": "2025-10-04",
+      "venue": "Shrine Expo Hall",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-030",
+      "name": "White Party Bangkok",
+      "year": 2024,
+      "startDate": "2024-12-27",
+      "endDate": "2025-01-01",
+      "venue": "Paragon Hall",
+      "city": "Bangkok"
+    },
+    {
+      "id": "evt-035",
+      "name": "IKIGAI LIVE",
+      "year": 2024,
+      "startDate": "2024-12-07",
+      "venue": "Hollywood Palladium",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-009",
+      "name": "David Archuleta Presents: Afterhours",
+      "year": 2025,
+      "startDate": "2025-05-03",
+      "venue": "The Bellwether",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-036",
+      "name": "Higher Love",
+      "year": 2024,
+      "startDate": "2024-09-27",
+      "venue": "Red Rocks Amphitheatre",
+      "city": "Morrison",
+      "region": "CO"
+    },
+    {
+      "id": "evt-037",
+      "name": "Cash Cash",
+      "year": 2024,
+      "startDate": "2024-11-30",
+      "venue": "Avalon Hollywood",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-038",
+      "name": "Clinic Thanksgiving Food Drive",
+      "year": 2024,
+      "startDate": "2024-11-20",
+      "venue": "Jungle Hollywood",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-014",
+      "name": "Forester (DJ Set)",
+      "year": 2025,
+      "startDate": "2025-03-14",
+      "venue": "Academy LA",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-039",
+      "name": "Dom Dolla",
+      "year": 2024,
+      "startDate": "2024-10-19",
+      "venue": "Los Angeles State Historic Park",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-012",
+      "name": "Vegas Residency – Las Vegas",
+      "year": 2018,
+      "startDate": "2018-04-28",
+      "venue": "Omnia Las Vegas",
+      "city": "Las Vegas",
+      "region": "NV"
+    },
+    {
+      "id": "evt-031",
+      "name": "Coachella",
+      "year": 2026,
+      "startDate": "2026-04-17",
+      "endDate": "2026-04-19",
+      "venue": "Empire Polo Club",
+      "city": "Indio",
+      "region": "CA"
+    },
+    {
+      "id": "evt-040",
+      "name": "Zedd in the Park Los Angeles",
+      "year": 2024,
+      "startDate": "2024-09-07",
+      "venue": "Los Angeles State Historic Park",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-041",
+      "name": "Tritonal",
+      "year": 2024,
+      "startDate": "2024-06-29",
+      "venue": "Academy LA",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-032",
+      "name": "Anemoia Live Tour",
+      "year": 2025,
+      "startDate": "2025-10-10",
+      "venue": "Shrine Expo Hall",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-042",
+      "name": "Our House",
+      "year": 2024,
+      "startDate": "2024-04-05",
+      "venue": "The Torch at Los Angeles Memorial Coliseum",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-011",
+      "name": "Laszewo – Los Angeles",
+      "year": 2027,
+      "startDate": "2027-01-30",
+      "venue": "Hollywood Palladium",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-043",
+      "name": "DJ Hyo",
+      "year": 2024,
+      "startDate": "2024-03-22",
+      "venue": "Academy LA",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-044",
+      "name": "Trilogy",
+      "year": 2024,
+      "startDate": "2024-02-03",
+      "venue": "SoFi Stadium",
+      "city": "Inglewood",
+      "region": "CA"
+    },
+    {
+      "id": "evt-045",
+      "name": "Lost In Dreams Los Angeles",
+      "year": 2024,
+      "startDate": "2024-07-12",
+      "endDate": "2024-07-13",
+      "venue": "LA State Historic Park",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-004",
+      "name": "I Love My Computer and It Loves Me",
+      "year": 2026,
+      "startDate": "2026-11-13",
+      "venue": "The Fonda Theatre",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-006",
+      "name": "OUTLOUD Music Festival West Hollywood",
+      "year": 2024,
+      "startDate": "2024-05-31",
+      "endDate": "2024-06-02",
+      "venue": "West Hollywood Park",
+      "city": "West Hollywood",
+      "region": "CA"
+    },
+    {
+      "id": "evt-046",
+      "name": "Comfort In Chaos Tour",
+      "year": 2024,
+      "startDate": "2024-11-16",
+      "venue": "Kia Forum",
+      "city": "Inglewood",
+      "region": "CA"
+    },
+    {
+      "id": "evt-047",
+      "name": "Dreamstate SoCal",
+      "year": 2024,
+      "startDate": "2024-11-22",
+      "endDate": "2024-11-23",
+      "venue": "Queen Mary Waterfront",
+      "city": "Long Beach",
+      "region": "CA"
+    },
+    {
+      "id": "evt-048",
+      "name": "Vertigo",
+      "year": 2024,
+      "startDate": "2024-10-07",
+      "venue": "The Wiltern",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-013",
+      "name": "EMBRZ at Harbor House Rooftop",
+      "year": 2026,
+      "startDate": "2026-08-08",
+      "venue": "Harbor House Rooftop DTLA",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-049",
+      "name": "Together As One",
+      "year": 2024,
+      "startDate": "2024-12-31",
+      "venue": "WAMU Theater",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-050",
+      "name": "FVDED in the Park",
+      "year": 2024,
+      "startDate": "2024-07-05",
+      "endDate": "2024-07-06",
+      "venue": "Holland Park",
+      "city": "Surrey",
+      "region": "BC"
+    },
+    {
+      "id": "evt-051",
+      "name": "Loud Luxury",
+      "year": 2024,
+      "startDate": "2024-03-29",
+      "venue": "Showbox SoDo",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-052",
+      "name": "Dreamstate SoCal",
+      "year": 2024,
+      "startDate": "2024-11-22",
+      "endDate": "2024-11-23",
+      "venue": "The Queen Mary Waterfront",
+      "city": "Long Beach",
+      "region": "CA"
+    },
+    {
+      "id": "evt-053",
+      "name": "Everything Always",
+      "year": 2024,
+      "startDate": "2024-09-13",
+      "venue": "The Gorge",
+      "city": "George",
+      "region": "WA"
+    },
+    {
+      "id": "evt-005",
+      "name": "San Holo",
+      "year": 2021,
+      "startDate": "2021-11-26",
+      "venue": "Showbox SoDo",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-054",
+      "name": "Timmy Trumpet",
+      "year": 2024,
+      "startDate": "2024-03-30",
+      "venue": "Showbox SoDo",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-055",
+      "name": "A State of Trance",
+      "year": 2024,
+      "startDate": "2024-02-23",
+      "endDate": "2024-02-24",
+      "venue": "Rotterdam Ahoy",
+      "city": "Rotterdam"
+    },
+    {
+      "id": "evt-001",
+      "name": "Oliver Smith",
+      "year": 2025,
+      "startDate": "2025-05-23",
+      "venue": "Substation",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-056",
+      "name": "Maz",
+      "year": 2024,
+      "startDate": "2024-05-31",
+      "venue": "Q Nightclub",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-003",
+      "name": "ABGT Weekender",
+      "year": 2022,
+      "startDate": "2022-07-22",
+      "endDate": "2022-07-24",
+      "venue": "The Gorge",
+      "city": "George",
+      "region": "WA"
+    },
+    {
+      "id": "evt-008",
+      "name": "ODESZA",
+      "year": 2022,
+      "startDate": "2022-07-29",
+      "venue": "Climate Pledge Arena",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-057",
+      "name": "ISOKNOCK 4",
+      "year": 2024,
+      "startDate": "2024-05-04",
+      "venue": "WaMu Theater",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-058",
+      "name": "KREAM",
+      "year": 2024,
+      "startDate": "2024-12-21",
+      "venue": "Showbox SoDo",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-002",
+      "name": "Seven Lions",
+      "year": 2023,
+      "startDate": "2023-04-01",
+      "venue": "Tacoma Dome",
+      "city": "Tacoma",
+      "region": "WA"
+    },
+    {
+      "id": "evt-007",
+      "name": "Fred again..",
+      "year": 2024,
+      "startDate": "2024-09-19",
+      "venue": "Climate Pledge Arena",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-025",
+      "name": "Jeff Mills",
+      "year": 2026,
+      "startDate": "2026-03-08",
+      "venue": "Warehouse (6AM)",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-059",
+      "name": "Andrew Rayel",
+      "year": 2024,
+      "startDate": "2024-05-11",
+      "venue": "Substation",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-060",
+      "name": "Blastoyz",
+      "year": 2024,
+      "startDate": "2024-07-26",
+      "venue": "Q Nightclub",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-061",
+      "name": "EDC Las Vegas",
+      "year": 2024,
+      "startDate": "2024-05-17",
+      "endDate": "2024-05-19",
+      "venue": "Las Vegas Motor Speedway",
+      "city": "Las Vegas",
+      "region": "NV"
+    },
+    {
+      "id": "evt-062",
+      "name": "Nora En Pure",
+      "year": 2024,
+      "startDate": "2024-02-02",
+      "venue": "The Showbox SoDo",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-063",
+      "name": "Jason Ross",
+      "year": 2024,
+      "startDate": "2024-01-12",
+      "venue": "Hollywood Palladium",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-064",
+      "name": "Ben Nicky",
+      "year": 2024,
+      "startDate": "2024-01-27",
+      "venue": "Hollywood Palladium",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-065",
+      "name": "Manila Killa",
+      "year": 2024,
+      "startDate": "2024-12-20",
+      "venue": "Q Nightclub",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-066",
+      "name": "Armin van Buuren",
+      "year": 2024,
+      "startDate": "2024-11-14",
+      "venue": "Red Rocks Amphitheatre",
+      "city": "Denver",
+      "region": "CO"
+    },
+    {
+      "id": "evt-067",
+      "name": "Oliver Smith",
+      "year": 2024,
+      "startDate": "2024-04-07",
+      "venue": "Ora",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-068",
+      "name": "Sara Landry",
+      "year": 2024,
+      "startDate": "2024-08-31",
+      "venue": "516 S Anderson Street",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-069",
+      "name": "Dom Dolla",
+      "year": 2024,
+      "startDate": "2024-10-19",
+      "venue": "LA State Historic Park",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-070",
+      "name": "Morten",
+      "year": 2024,
+      "startDate": "2024-04-05",
+      "venue": "Ora",
+      "city": "Seattle",
+      "region": "WA"
+    },
+    {
+      "id": "evt-071",
+      "name": "Space Yacht Anniversary: Tech My House: Secret House Lineup",
+      "year": 2024,
+      "startDate": "2024-01-06",
+      "venue": "Exchange LA",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-072",
+      "name": "MAURICE",
+      "year": 2024,
+      "startDate": "2024-01-06",
+      "venue": "Los Globos",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-073",
+      "name": "DRAG: The Musical",
+      "year": 2024,
+      "startDate": "2024-03-15",
+      "venue": "The Bourbon Room",
+      "city": "Los Angeles",
+      "region": "CA"
+    },
+    {
+      "id": "evt-074",
+      "name": "BenDeLaCreme & Jinkx Monsoon: The Jinkx & DeLa Holiday Show",
+      "year": 2024,
+      "startDate": "2024-12-16",
+      "venue": "Dolby Theatre",
+      "city": "Hollywood",
+      "region": "CA"
+    },
+    {
+      "id": "evt-075",
+      "name": "Hot Dog Sunday",
+      "year": 2024,
+      "startDate": "2024-10-06",
+      "venue": "El Cid",
+      "city": "Los Angeles",
+      "region": "CA"
+    }
+  ]
+}

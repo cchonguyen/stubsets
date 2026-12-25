@@ -1,0 +1,210 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { decomposeBlurb } from '../../src/server/events/blurb.ts';
+import { researchEvent, type DetailFinder } from '../../src/server/events/details.ts';
+import { checkedCandidate } from '../../src/server/events/detailsGemini.ts';
+import { newEvent } from '../../src/server/events/service.ts';
+import { normalizeName } from '../../src/server/lineup/text.ts';
+import type { Fetcher } from '../../src/server/lineup/types.ts';
+import {
+  checkBraveBudget,
+  EVAL_BRAVE_MONTHLY_CAP,
+} from '../../scripts/record-golden-cassettes.ts';
+import {
+  createInMemoryBlurbStore,
+  findForbiddenPiiKeys,
+  formatScorecardTable,
+  maskCatalogForCase,
+  scoreEvalResults,
+  type CatalogSnapshot,
+  type EvalCaseResult,
+  type GoldenEvalCase,
+} from './goldenSchema.ts';
+
+const DIR = path.dirname(fileURLToPath(import.meta.url));
+const NOW = new Date('2026-12-25T12:00:00Z');
+
+let originalFetch: typeof globalThis.fetch;
+
+before(() => {
+  originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: unknown) => {
+    throw new Error(`Unmocked network call blocked inside goldenEval.test.ts: ${String(input)}`);
+  }) as typeof globalThis.fetch;
+});
+
+after(() => {
+  globalThis.fetch = originalFetch;
+});
+
+const blockedFetcher: Fetcher = {
+  async get(url: string) {
+    throw new Error(`Unmocked Fetcher.get blocked inside goldenEval.test.ts: ${url}`);
+  },
+};
+
+async function loadFixtures(): Promise<{ cases: GoldenEvalCase[]; snapshot: CatalogSnapshot }> {
+  const [rawCases, rawSnapshot] = await Promise.all([
+    readFile(path.join(DIR, 'fixtures/goldenEvents.json'), 'utf8'),
+    readFile(path.join(DIR, 'fixtures/catalogSnapshot.json'), 'utf8'),
+  ]);
+  return {
+    cases: JSON.parse(rawCases) as GoldenEvalCase[],
+    snapshot: JSON.parse(rawSnapshot) as CatalogSnapshot,
+  };
+}
+
+test('invariant: golden fixtures contain zero forbidden PII keys', async () => {
+  const { cases, snapshot } = await loadFixtures();
+  assert.ok(cases.length >= 10, `expected at least 10 golden cases, got ${cases.length}`);
+  assert.deepEqual(findForbiddenPiiKeys(cases, 'goldenEvents'), []);
+  assert.deepEqual(findForbiddenPiiKeys(snapshot, 'catalogSnapshot'), []);
+});
+
+test('invariant: LOO masking hides target event/edition while keeping sibling anchor events queryable', async () => {
+  const { snapshot } = await loadFixtures();
+  const sampleCase: GoldenEvalCase = {
+    id: 'loo-check',
+    bucket: 'afterparty_sibling',
+    mode: 'warm',
+    rawBlurb: 'Seven Lions red rocks after party',
+    looExclude: {
+      eventId: snapshot.eventSummaries[0]?.id,
+      editionId: snapshot.event_editions[0]?.id,
+    },
+    expected: { artistName: 'Seven Lions', venue: 'Gothic Theatre', allowAutoApply: false },
+  };
+  const masked = maskCatalogForCase(snapshot, sampleCase);
+  if (sampleCase.looExclude?.eventId) {
+    assert.ok(!masked.eventSummaries.some((e) => e.id === sampleCase.looExclude!.eventId));
+  }
+  if (sampleCase.looExclude?.editionId) {
+    assert.ok(!masked.event_editions.some((e) => e.id === sampleCase.looExclude!.editionId));
+  }
+  if (snapshot.eventSummaries.length > 1) {
+    assert.equal(masked.eventSummaries.length, snapshot.eventSummaries.length - 1);
+  }
+
+  // Cold mode also strips case-specific artist/venue rows.
+  const firstArtist = snapshot.canonical_artists[0];
+  if (firstArtist) {
+    const coldMasked = maskCatalogForCase(snapshot, {
+      ...sampleCase,
+      mode: 'cold',
+      expected: { artistName: firstArtist.name, allowAutoApply: false },
+    });
+    assert.ok(!coldMasked.canonical_artists.some((a) => a.key === firstArtist.key));
+  }
+});
+
+test('invariant: automated Brave eval budget guard enforces 250/month hard cap', () => {
+  assert.equal(EVAL_BRAVE_MONTHLY_CAP, 250);
+  const ok = checkBraveBudget({ '2026-12': { used: 225, updatedAt: NOW.toISOString() } }, '2026-12', 25);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.remaining, 0);
+
+  const blocked = checkBraveBudget({ '2026-12': { used: 230, updatedAt: NOW.toISOString() } }, '2026-12', 25);
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.reason, /exceeded/i);
+
+  const nextMonth = checkBraveBudget({ '2026-12': { used: 250, updatedAt: NOW.toISOString() } }, '2027-01', 25);
+  assert.equal(nextMonth.ok, true);
+  assert.equal(nextMonth.remaining, 225);
+});
+
+test('golden dataset offline replay: zero false auto-applies and baseline scorecard', async () => {
+  const { cases, snapshot } = await loadFixtures();
+  const results: EvalCaseResult[] = [];
+
+  for (const c of cases) {
+    const masked = maskCatalogForCase(snapshot, c);
+    const store = createInMemoryBlurbStore(masked);
+    const blurb = await decomposeBlurb(
+      {
+        name: c.rawBlurb,
+        year: c.inputHints?.year,
+        city: c.inputHints?.city,
+        eventId: c.looExclude?.eventId,
+      },
+      store,
+    );
+
+    const cassetteFinders: DetailFinder[] = [];
+    const structured = c.mockUpstream?.structured ?? [];
+    if (structured.length > 0) {
+      cassetteFinders.push({
+        id: 'setlistfm',
+        enabled: () => true,
+        withoutYear: true,
+        async find() {
+          return structured.map((s, idx) => ({
+            id: `${c.id}-s-${idx}`,
+            name: s.name,
+            startDate: s.startDate,
+            endDate: s.endDate,
+            venue: s.venue,
+            city: s.city,
+            region: s.region,
+            country: s.country,
+            ...(s.chooseOnly ? { chooseOnly: true } : {}),
+            sources: [{ sourceType: s.sourceType, sourceUrl: s.sourceUrl, fields: ['startDate', 'venue', 'city'] }],
+          }));
+        },
+      });
+    }
+
+    const geminiPages = c.mockUpstream?.geminiPages;
+    const reader =
+      geminiPages && Object.keys(geminiPages).length > 0
+        ? {
+            async read(q: { name: string; year?: number }) {
+              const out = [];
+              for (const [url, p] of Object.entries(geminiPages)) {
+                const text = p.text ?? [p.dateQuote, p.placeQuote].filter(Boolean).join(' ');
+                const cand = checkedCandidate(q, url, text, p);
+                if (cand) out.push(cand);
+              }
+              return out;
+            },
+          }
+        : undefined;
+
+    const eventInput = [c.rawBlurb, c.inputHints?.year].filter(Boolean).join(' ');
+    const ev = {
+      ...newEvent(eventInput, NOW),
+      ...(c.inputHints?.city ? { city: c.inputHints.city } : {}),
+    };
+    const resolved = await researchEvent(ev, cassetteFinders, blockedFetcher, NOW, reader as any, undefined, { store });
+
+    const autoApplied = resolved.details.status === 'matched';
+    const falseAutoApply = !c.expected.allowAutoApply && autoApplied;
+
+    const sameText = (a?: string | null, b?: string | null) =>
+      Boolean(a && b && normalizeName(a) === normalizeName(b));
+
+    results.push({
+      id: c.id,
+      bucket: c.bucket,
+      mode: c.mode,
+      autoApplied,
+      allowAutoApply: c.expected.allowAutoApply,
+      falseAutoApply,
+      metrics: {
+        artistParsed: c.expected.artistName ? sameText(blurb.artistName, c.expected.artistName) : null,
+        anchorInferred: c.bucket === 'afterparty_sibling' ? blurb.anchorSource !== 'none' : null,
+        date: c.expected.startDate ? resolved.startDate === c.expected.startDate : null,
+        venue: c.expected.venue ? sameText(resolved.venue, c.expected.venue) : null,
+        region: c.expected.region ? sameText(resolved.region, c.expected.region) : null,
+        format: c.expected.format ? false : null,
+        series: c.expected.seriesName ? false : null,
+      },
+    });
+  }
+
+  const scorecard = scoreEvalResults(results);
+  console.log(`\nGolden Eval Baseline Scorecard (${snapshot.source}):\n${formatScorecardTable(scorecard)}\n`);
+  assert.equal(scorecard.overall.falseAutoApplyCount, 0, 'falseAutoApplyCount must be 0 across all golden cases');
+});
