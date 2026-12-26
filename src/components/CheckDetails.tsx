@@ -766,6 +766,11 @@ export function CheckDetails({
                   <dt>Deep / snippets</dt>
                   <dd className="text-text">
                     {resolvedDiagnostics.deep.braveResultCount} Brave · {resolvedDiagnostics.deep.fetchedCandidateCount} page hits · {resolvedDiagnostics.deep.snippetsWithDateCount} dated snippets · snippet AI: {resolvedDiagnostics.deep.snippetGeminiCalled ? `yes (${resolvedDiagnostics.deep.snippetCandidateCount})` : 'no'}
+                    {(resolvedDiagnostics.deep.pagesAttempted ?? 0) > 0 && (
+                      <>
+                        {' · '}{resolvedDiagnostics.deep.pagesAttempted} fetched ({resolvedDiagnostics.deep.fetchBlockedCount ?? 0} blocked, {resolvedDiagnostics.deep.fetchErrorCount ?? 0} err, {resolvedDiagnostics.deep.pagesFailedNamesEvent ?? 0} off-topic)
+                      </>
+                    )}
                   </dd>
                 </>
               )}

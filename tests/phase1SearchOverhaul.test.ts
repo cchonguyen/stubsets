@@ -1053,3 +1053,73 @@ test('Slice 3: POST /details/pick enforces replaceFormat guard, skips null artis
   assert.equal(r2.status, 200);
   assert.equal(r2.json().event.format, 'afterparty');
 });
+
+test('geminiReader records fetch-outcome counters in details_lookup diagnostics without leaking URLs or HTML', async () => {
+  process.env.BRAVE_SEARCH_API_KEY = 'k';
+  const prevReader = globalThis.fetch;
+  try {
+    const blocked403 = 'https://blocked403.example/event/1';
+    const blocked429 = 'https://blocked429.example/event/2';
+    const error500 = 'https://error500.example/event/3';
+    const thrownUrl = 'https://timeout.example/event/4';
+    const offTopicUrl = 'https://offtopic.example/event/5';
+    const SECRET_HTML = 'SUPER_SECRET_OFFTOPIC_HTML_BODY_XYZ789';
+
+    const fetcher = {
+      async get(url: string) {
+        if (url.startsWith('https://api.search.brave.com/')) {
+          return {
+            url,
+            status: 200,
+            headers: {},
+            body: JSON.stringify({
+              web: {
+                results: [
+                  { url: blocked403, title: 'Seven Lions Red Rocks 2024', description: 'Show info' },
+                  { url: blocked429, title: 'Seven Lions Red Rocks 2024', description: 'Show info' },
+                  { url: error500, title: 'Seven Lions Red Rocks 2024', description: 'Show info' },
+                  { url: thrownUrl, title: 'Seven Lions Red Rocks 2024', description: 'Show info' },
+                  { url: offTopicUrl, title: 'Seven Lions Red Rocks 2024', description: 'Show info' },
+                ],
+              },
+            }),
+          };
+        }
+        if (url === blocked403) return { url, status: 403, headers: {}, body: 'Forbidden' };
+        if (url === blocked429) return { url, status: 429, headers: {}, body: 'Rate limited' };
+        if (url === error500) return { url, status: 500, headers: {}, body: 'Internal Error' };
+        if (url === thrownUrl) throw new Error('network timeout');
+        if (url === offTopicUrl) return { url, status: 200, headers: {}, body: `<html><body>Unrelated festival page header padding text before body ${SECRET_HTML}</body></html>` };
+        return { url, status: 404, headers: {}, body: '' };
+      },
+    };
+
+    const dummyReader = {
+      async extractEventDetails() {
+        throw new Error('should not call reader when no page passes namesEvent');
+      },
+    };
+
+    const ev = newEvent('seven lions red rocks 2024', NOW);
+    let diag: DetailsLookupDiagnostics | undefined;
+    await researchEvent(ev, [braveFinder], fetcher as any, NOW, geminiReader(dummyReader as any, ev.id, () => NOW), undefined, {
+      onDiagnostics: (d) => { diag = d; },
+    });
+
+    assert.ok(diag?.deep);
+    assert.equal(diag.deep.braveResultCount, 5);
+    assert.equal(diag.deep.pagesAttempted, 5);
+    assert.equal(diag.deep.fetchBlockedCount, 2);
+    assert.equal(diag.deep.fetchErrorCount, 2);
+    assert.equal(diag.deep.pagesFailedNamesEvent, 1);
+    assert.equal(diag.deep.fetchedCandidateCount, 0);
+
+    const serialized = JSON.stringify(diag);
+    for (const secret of [blocked403, blocked429, error500, thrownUrl, offTopicUrl, SECRET_HTML]) {
+      assert.ok(!serialized.includes(secret), `diagnostics must not leak ${secret}`);
+    }
+  } finally {
+    globalThis.fetch = prevReader;
+    delete process.env.BRAVE_SEARCH_API_KEY;
+  }
+});

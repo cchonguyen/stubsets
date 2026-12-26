@@ -59,6 +59,10 @@ export interface DetailsLookupDiagnostics {
     snippetsWithDateCount: number;
     snippetGeminiCalled: boolean;
     snippetCandidateCount: number;
+    pagesAttempted: number;
+    fetchBlockedCount: number;
+    fetchErrorCount: number;
+    pagesFailedNamesEvent: number;
   };
   relevance: {
     droppedCount: number;
@@ -1130,7 +1134,7 @@ export async function researchEvent(
         fallbackSkipReason,
         fallbackCount,
       },
-      ...(stats.deep ? { deep: stats.deep } : mode === 'deep' ? { deep: { braveResultCount: 0, fetchedCandidateCount: 0, snippetsWithDateCount: 0, snippetGeminiCalled: false, snippetCandidateCount: 0 } } : {}),
+      ...(stats.deep ? { deep: stats.deep } : mode === 'deep' ? { deep: { braveResultCount: 0, fetchedCandidateCount: 0, snippetsWithDateCount: 0, snippetGeminiCalled: false, snippetCandidateCount: 0, pagesAttempted: 0, fetchBlockedCount: 0, fetchErrorCount: 0, pagesFailedNamesEvent: 0 } } : {}),
       relevance: {
         droppedCount: stats.droppedCount,
         ...(droppedSamples ? { droppedSamples } : {}),
