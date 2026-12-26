@@ -135,6 +135,32 @@ function scrubSourceUrl(rawUrl: string): string {
   }
 }
 
+export type StructuredCassetteEntry = NonNullable<GoldenEvalCase['mockUpstream']>['structured'];
+
+// Merge structured cassettes per sourceType: replace a provider's entries ONLY when
+// the current run returned non-empty hits for that provider; preserve existing entries otherwise.
+export function mergeStructuredByProvider(
+  existing: StructuredCassetteEntry,
+  incoming: StructuredCassetteEntry,
+): NonNullable<StructuredCassetteEntry> {
+  const byProvider = new Map<string, NonNullable<StructuredCassetteEntry>>();
+  for (const row of existing ?? []) {
+    const list = byProvider.get(row.sourceType) ?? [];
+    list.push(row);
+    byProvider.set(row.sourceType, list);
+  }
+  const incomingByProvider = new Map<string, NonNullable<StructuredCassetteEntry>>();
+  for (const row of incoming ?? []) {
+    const list = incomingByProvider.get(row.sourceType) ?? [];
+    list.push(row);
+    incomingByProvider.set(row.sourceType, list);
+  }
+  for (const [provider, rows] of incomingByProvider.entries()) {
+    if (rows.length > 0) byProvider.set(provider, rows);
+  }
+  return [...byProvider.values()].flat();
+}
+
 async function main() {
   const args = parseRecorderArgs(process.argv.slice(2));
   const month = currentMonthKey();
@@ -207,6 +233,7 @@ async function main() {
               sourceType,
               sourceUrl: scrubSourceUrl(src.sourceUrl),
               ...(c.name ? { name: c.name } : {}),
+              ...(c.tourName ? { tourName: c.tourName } : {}),
               ...(c.startDate ? { startDate: c.startDate } : {}),
               ...(c.endDate ? { endDate: c.endDate } : {}),
               ...(c.venue ? { venue: c.venue } : {}),
@@ -224,8 +251,9 @@ async function main() {
           errors.push(`${evalCase.id}/${finder.id}: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
-      if (structured.length > 0) casesWithHits += 1;
-      evalCase.mockUpstream = { ...(evalCase.mockUpstream ?? {}), structured };
+      const mergedStructured = mergeStructuredByProvider(evalCase.mockUpstream?.structured, structured);
+      if (mergedStructured.length > 0) casesWithHits += 1;
+      evalCase.mockUpstream = { ...(evalCase.mockUpstream ?? {}), structured: mergedStructured };
     }
 
     const piiHits = findForbiddenPiiKeys(allCases, 'goldenEvents');

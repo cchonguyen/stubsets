@@ -58,6 +58,7 @@ export interface DetailCandidate {
   seriesName?: string;
   weekends?: EditionWeekend[];
   name?: string;
+  tourName?: string;
   startDate?: string;
   endDate?: string;
   venue?: string;

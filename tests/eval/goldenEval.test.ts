@@ -64,6 +64,8 @@ test('invariant: golden fixtures contain zero forbidden PII keys and preserve al
   assert.ok(cases.length >= 10, `expected at least 10 golden cases, got ${cases.length}`);
   const braveCount = cases.filter((c) => (c.mockUpstream?.brave?.length ?? 0) >= 1).length;
   assert.ok(braveCount >= 25, `expected at least 25 preserved Brave cassettes, got ${braveCount}`);
+  const clashfinderCount = cases.filter((c) => (c.mockUpstream?.structured ?? []).some((s) => s.sourceType === 'clashfinder')).length;
+  assert.ok(clashfinderCount >= 2, `expected at least 2 preserved Clashfinder cassettes, got ${clashfinderCount}`);
   assert.deepEqual(findForbiddenPiiKeys(cases, 'goldenEvents'), []);
   assert.deepEqual(findForbiddenPiiKeys(snapshot, 'catalogSnapshot'), []);
 });
@@ -158,6 +160,7 @@ test('golden dataset offline replay: zero false auto-applies and baseline scorec
               return rows.map((s, idx) => ({
                 id: `${c.id}-${provider}-${idx}`,
                 name: s.name,
+                ...(s.tourName ? { tourName: s.tourName } : {}),
                 startDate: s.startDate,
                 endDate: s.endDate,
                 venue: s.venue,
