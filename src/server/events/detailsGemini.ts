@@ -63,6 +63,10 @@ export function geminiReader(
             snippetsWithDateCount: 0,
             snippetGeminiCalled: false,
             snippetCandidateCount: 0,
+            pagesAttempted: 0,
+            fetchBlockedCount: 0,
+            fetchErrorCount: 0,
+            pagesFailedNamesEvent: 0,
           })
         : undefined;
       let pages = urls;
@@ -116,15 +120,24 @@ export function geminiReader(
       for (const url of pages) {
         if (read >= MAX_GEMINI_PAGES || fetched >= MAX_GEMINI_FETCHES) break;
         fetched += 1;
+        if (deepStats) deepStats.pagesAttempted += 1;
         let text: string;
         try {
           const res = await fetcher.get(url, { headers: { Accept: 'text/html' }, timeoutMs: 15000 });
-          if (res.status !== 200) continue;
+          if (res.status !== 200) {
+            if (deepStats) {
+              if (res.status === 403 || res.status === 429) deepStats.fetchBlockedCount += 1;
+              else deepStats.fetchErrorCount += 1;
+            }
+            continue;
+          }
           text = htmlToText(res.body);
         } catch {
+          if (deepStats) deepStats.fetchErrorCount += 1;
           continue; // an unreachable page just gives nothing
         }
         if (!namesEvent(text, q)) {
+          if (deepStats) deepStats.pagesFailedNamesEvent += 1;
           if (stats) {
             stats.droppedCount += 1;
             if (stats.droppedSamples.length < 2) {
