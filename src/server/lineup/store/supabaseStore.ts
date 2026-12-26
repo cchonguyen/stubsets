@@ -4026,11 +4026,12 @@ export class SupabaseLineupStore implements LineupStore {
 
   async updateVenueFormat(
     venueId: string,
-    patch: { defaultFormat?: string | null; setting?: CanonicalVenue['setting'] | null },
+    patch: { defaultFormat?: string | null; setting?: CanonicalVenue['setting'] | null; region?: string | null },
   ): Promise<CanonicalVenue | null> {
     const body: Record<string, unknown> = {};
     if ('defaultFormat' in patch) body.default_format = patch.defaultFormat ?? null;
     if ('setting' in patch) body.setting = patch.setting ?? null;
+    if ('region' in patch) body.region = patch.region ?? null;
     if (!Object.keys(body).length) {
       const row = this.check(
         await this.db.from('canonical_venues').select('id, name, city, region, country, default_format, setting, created_at').eq('id', venueId).maybeSingle(),
@@ -4466,6 +4467,42 @@ export class SupabaseLineupStore implements LineupStore {
       ),
       'addVenueAlias (apply 0041_shared_occurrences.sql)',
     );
+  }
+
+  async listAllVenueAliases(): Promise<Array<{ venueId: string; aliasNormalized: string }>> {
+    const rows = this.check(
+      await this.db.from('venue_aliases').select('venue_id, alias_normalized').limit(5000),
+      'listAllVenueAliases',
+    ) as Array<{ venue_id: string; alias_normalized: string }> | null;
+    return (rows ?? []).map((r) => ({ venueId: r.venue_id, aliasNormalized: r.alias_normalized }));
+  }
+
+  async repointVenueAliases(fromVenueIds: string[], toVenueId: string): Promise<number> {
+    const uniqueFrom = [...new Set(fromVenueIds)].filter((id) => id && id !== toVenueId);
+    if (!uniqueFrom.length) return 0;
+    const rows = this.check(
+      await this.db.from('venue_aliases').select('alias_normalized').in('venue_id', uniqueFrom),
+      'repointVenueAliases select',
+    ) as Array<{ alias_normalized: string }> | null;
+    const aliases = [...new Set((rows ?? []).map((r) => r.alias_normalized).filter(Boolean))];
+    if (!aliases.length) return 0;
+    this.check(
+      await this.db.from('venue_aliases').upsert(
+        aliases.map((aliasNormalized) => ({
+          venue_id: toVenueId,
+          alias_normalized: aliasNormalized,
+          source: null,
+          external_id: null,
+        })),
+        { onConflict: 'alias_normalized,venue_id', ignoreDuplicates: true },
+      ),
+      'repointVenueAliases upsert',
+    );
+    this.check(
+      await this.db.from('venue_aliases').delete().in('venue_id', uniqueFrom),
+      'repointVenueAliases delete',
+    );
+    return aliases.length;
   }
 
   async findEditionByExternalId(source: string, externalId: string): Promise<Edition | null> {

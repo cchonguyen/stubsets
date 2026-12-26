@@ -28,14 +28,16 @@ export const VenueMergePanel: React.FC = () => {
   };
 
   // One group per call; a call that ran out of request budget reports what is left, so it repeats until done.
-  const mergeGroup = async (g: VenueGroup): Promise<number> => {
+  const mergeGroup = async (g: VenueGroup): Promise<{ moved: number; aliases: number }> => {
     let moved = 0;
+    let aliases = 0;
     for (let tries = 0; tries < 10; tries++) {
       const r = await canonicalApi.venueMergeApply({ keepId: g.keep.id, dropIds: g.drop.map((d) => d.id) });
       moved += r.moved.length;
+      aliases += r.aliases;
       if (r.left === 0) break;
     }
-    return moved;
+    return { moved, aliases };
   };
 
   const run = async (list: VenueGroup[], key: string) => {
@@ -43,8 +45,17 @@ export const VenueMergePanel: React.FC = () => {
     setNotice(null);
     try {
       let moved = 0;
-      for (const g of list) moved += await mergeGroup(g);
-      setNotice(`Merged ${list.length} ${list.length === 1 ? 'venue' : 'venues'}; ${shows(moved)} moved. Each move can be undone from the edition's Changes.`);
+      let aliases = 0;
+      for (const g of list) {
+        const r = await mergeGroup(g);
+        moved += r.moved;
+        aliases += r.aliases;
+      }
+      setNotice(
+        moved === 0 && aliases > 0
+          ? `Consolidated ${aliases} ${aliases === 1 ? 'alias' : 'aliases'} across ${list.length} ${list.length === 1 ? 'venue' : 'venues'}.`
+          : `Merged ${list.length} ${list.length === 1 ? 'venue' : 'venues'}; ${shows(moved)} moved${aliases > 0 ? `, ${aliases} ${aliases === 1 ? 'alias' : 'aliases'} consolidated` : ''}. Each move can be undone from the edition's Changes.`,
+      );
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not merge the venues.');

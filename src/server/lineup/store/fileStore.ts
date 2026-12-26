@@ -2751,7 +2751,7 @@ export class FileLineupStore implements LineupStore {
 
   async updateVenueFormat(
     venueId: string,
-    patch: { defaultFormat?: string | null; setting?: CanonicalVenue['setting'] | null },
+    patch: { defaultFormat?: string | null; setting?: CanonicalVenue['setting'] | null; region?: string | null },
   ): Promise<CanonicalVenue | null> {
     const state = await this.load();
     const v = state.venues?.[venueId];
@@ -2763,6 +2763,10 @@ export class FileLineupStore implements LineupStore {
     if ('setting' in patch) {
       if (patch.setting) v.setting = patch.setting;
       else delete v.setting;
+    }
+    if ('region' in patch) {
+      if (patch.region) v.region = patch.region;
+      else delete v.region;
     }
     await this.save();
     return clone(v);
@@ -2912,6 +2916,25 @@ export class FileLineupStore implements LineupStore {
     const state = await this.load();
     if (!state.venues?.[venueId]) throw new Error(`addVenueAlias: venue ${venueId} not found`);
     if (this.putAlias(state, venueId, aliasNormalized, source, externalId)) await this.save();
+  }
+
+  async listAllVenueAliases(): Promise<Array<{ venueId: string; aliasNormalized: string }>> {
+    const state = await this.load();
+    return (state.venueAliases ?? []).map((a) => ({ venueId: a.venueId, aliasNormalized: a.aliasNormalized }));
+  }
+
+  async repointVenueAliases(fromVenueIds: string[], toVenueId: string): Promise<number> {
+    const state = await this.load();
+    if (!state.venues?.[toVenueId]) return 0;
+    const fromSet = new Set(fromVenueIds.filter((id) => id && id !== toVenueId));
+    if (!fromSet.size) return 0;
+    state.venueAliases ??= [];
+    const moving = [...new Set(state.venueAliases.filter((a) => fromSet.has(a.venueId)).map((a) => a.aliasNormalized))];
+    if (!moving.length) return 0;
+    state.venueAliases = state.venueAliases.filter((a) => !fromSet.has(a.venueId));
+    for (const alias of moving) this.putAlias(state, toVenueId, alias);
+    await this.save();
+    return moving.length;
   }
 
   async findEditionByExternalId(source: string, externalId: string) {

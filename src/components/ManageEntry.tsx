@@ -29,6 +29,7 @@ import { useIsOwner } from './MeContext';
 
 const SharedVenueFormat: React.FC<{ venueName: string }> = ({ venueName }) => {
   const [venues, setVenues] = useState<CanonicalVenue[] | null>(null);
+  const [regionDrafts, setRegionDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,7 +38,10 @@ const SharedVenueFormat: React.FC<{ venueName: string }> = ({ venueName }) => {
     canonicalApi
       .venueFormatFor(venueName)
       .then((r) => {
-        if (live) setVenues(r.venues);
+        if (live) {
+          setVenues(r.venues);
+          setRegionDrafts(Object.fromEntries(r.venues.map((v) => [v.id, v.region ?? ''])));
+        }
       })
       .catch(() => {
         if (live) setVenues([]);
@@ -49,12 +53,15 @@ const SharedVenueFormat: React.FC<{ venueName: string }> = ({ venueName }) => {
 
   if (!venues || venues.length === 0) return null;
 
-  const save = async (venueId: string, patch: { defaultFormat?: string | null; setting?: Setting | null }) => {
+  const save = async (venueId: string, patch: { defaultFormat?: string | null; setting?: Setting | null; region?: string | null }) => {
     setBusy(true);
     setError(null);
     try {
       const r = await canonicalApi.setVenueFormat(venueId, patch);
       setVenues((prev) => prev?.map((v) => (v.id === venueId ? r.venue : v)) ?? null);
+      if ('region' in patch) {
+        setRegionDrafts((prev) => ({ ...prev, [venueId]: r.venue.region ?? '' }));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save venue format.');
     } finally {
@@ -117,6 +124,33 @@ const SharedVenueFormat: React.FC<{ venueName: string }> = ({ venueName }) => {
               ))}
             </select>
           </label>
+          <div className="space-y-1">
+            <span className="text-xs text-text-muted">State / Region</span>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                aria-label="State / Region"
+                placeholder="CO, CA, NY…"
+                disabled={busy}
+                value={regionDrafts[v.id] ?? ''}
+                onChange={(e) => setRegionDrafts((prev) => ({ ...prev, [v.id]: e.target.value }))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const next = (regionDrafts[v.id] ?? '').trim() || null;
+                    if (next !== (v.region ?? null)) void save(v.id, { region: next });
+                  }
+                }}
+                className={control}
+              />
+              <Button
+                disabled={busy || ((regionDrafts[v.id] ?? '').trim() || null) === (v.region ?? null)}
+                onClick={() => void save(v.id, { region: (regionDrafts[v.id] ?? '').trim() || null })}
+              >
+                Save
+              </Button>
+            </div>
+          </div>
         </div>
       ))}
       <p className="text-xs text-text-muted">
