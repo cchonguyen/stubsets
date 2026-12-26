@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { EditionWeekend, Fetcher } from '../lineup/types';
 import { QuotaExhaustedError } from '../lineup/quota';
 import { BudgetExhausted, currentBudget } from '../lineup/budget';
+import { HttpError } from '../lineup/http';
 import type { GuardedReader } from '../reader/guardedReader';
 import { domainOf, htmlToText, isVerbatim, normalizeName } from '../lineup/text';
 import { braveWebSearch, matchesEventRelevance } from '../lineup/search';
@@ -38,6 +39,26 @@ const BUDGET_STOP_NOTE = 'gemini: stopped early to stay within request budget.';
 function budgetRemaining(): number {
   const b = currentBudget();
   return b ? b.limit - b.reserve - (b.hold ?? 0) - b.used : Number.POSITIVE_INFINITY;
+}
+
+function geminiErrorStatus(err: unknown): number | null {
+  if (err instanceof HttpError) return err.status;
+  const e = err as { status?: unknown; code?: unknown; message?: unknown } | null;
+  if (typeof e?.status === 'number' && e.status >= 400 && e.status <= 599) return e.status;
+  if (typeof e?.code === 'number' && e.code >= 400 && e.code <= 599) return e.code;
+  const msg = typeof e?.message === 'string' ? e.message : '';
+  const m = /"code"\s*:\s*(\d{3})/.exec(msg);
+  if (m) {
+    const code = Number(m[1]);
+    if (code >= 400 && code <= 599) return code;
+  }
+  if (/FAILED_PRECONDITION/i.test(msg)) return 400;
+  return null;
+}
+
+function geminiUnavailableNote(err: unknown): string {
+  const status = geminiErrorStatus(err);
+  return status ? `gemini: reader unavailable (HTTP ${status})` : 'gemini: reader unavailable';
 }
 
 const isAxs = (url: string) => /(^|\.)axs\.com$/.test(domainOf(url));
@@ -132,6 +153,7 @@ export function geminiReader(
       let fetched = 0;
       let stoppedOnQuota = false;
       let stoppedOnBudget = false;
+      let stoppedOnError = false;
       for (const url of pages) {
         if (read >= MAX_GEMINI_PAGES || fetched >= MAX_GEMINI_FETCHES) break;
         if (budgetRemaining() < MIN_FETCH_BUDGET) {
@@ -194,9 +216,13 @@ export function geminiReader(
             notes.push(BUDGET_STOP_NOTE);
             break;
           }
-          if (!(err instanceof QuotaExhaustedError)) throw err;
-          notes.push(`gemini: stopped, ${err.reason}`);
-          stoppedOnQuota = true;
+          if (err instanceof QuotaExhaustedError) {
+            notes.push(`gemini: stopped, ${err.reason}`);
+            stoppedOnQuota = true;
+            break;
+          }
+          notes.push(geminiUnavailableNote(err));
+          stoppedOnError = true;
           break;
         }
         const c = checkedCandidate(q, url, text, got);
@@ -226,7 +252,7 @@ export function geminiReader(
 
       // Brave snippet fallback (zero extra Brave queries, never stored in source_documents).
       // Only spend a reader call when at least one snippet actually contains a parseable date.
-      if (out.length === 0 && !stoppedOnQuota && !stoppedOnBudget && braveSnippets.length > 0) {
+      if (out.length === 0 && !stoppedOnQuota && !stoppedOnBudget && !stoppedOnError && braveSnippets.length > 0) {
         const snippetDoc = braveSnippets
           .map((s) => `${s.title}\n${s.description}`.trim())
           .filter(Boolean)
@@ -261,9 +287,11 @@ export function geminiReader(
               if (err instanceof BudgetExhausted) {
                 stoppedOnBudget = true;
                 notes.push(BUDGET_STOP_NOTE);
-              } else {
-                if (!(err instanceof QuotaExhaustedError)) throw err;
+              } else if (err instanceof QuotaExhaustedError) {
                 notes.push(`gemini: stopped, ${err.reason}`);
+              } else {
+                notes.push(geminiUnavailableNote(err));
+                stoppedOnError = true;
               }
             }
           }

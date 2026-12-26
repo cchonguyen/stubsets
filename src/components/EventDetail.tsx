@@ -1509,11 +1509,19 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
   const event = useMemo(() => {
     if (!hydrated || hydrated.id !== propEvent.id) return propEvent;
     const hNewer = hydrated.updatedAt >= propEvent.updatedAt;
+    const sameStatus = hydrated.details.status === propEvent.details.status;
+    const hDetailsRicher =
+      sameStatus &&
+      hNewer &&
+      ((!propEvent.details.checkedAt && Boolean(hydrated.details.checkedAt)) ||
+        (propEvent.details.notes.length === 0 && hydrated.details.notes.length > 0) ||
+        (hydrated.details.candidates.length > propEvent.details.candidates.length) ||
+        (!propEvent.details.nearMatches?.length && Boolean(hydrated.details.nearMatches?.length)));
     return {
       ...propEvent,
       input: hydrated.input || propEvent.input,
       sources: hNewer || !Object.keys(propEvent.sources).length ? hydrated.sources : propEvent.sources,
-      details: hNewer || (hydrated.details.candidates.length > propEvent.details.candidates.length) ? hydrated.details : propEvent.details,
+      details: hNewer || hDetailsRicher || (hydrated.details.candidates.length > propEvent.details.candidates.length) ? hydrated.details : propEvent.details,
       ...(hydrated.captured && !propEvent.captured ? { captured: hydrated.captured } : {}),
     };
   }, [propEvent, hydrated]);
@@ -1707,7 +1715,10 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
     setError(null);
     try {
       const updated = await fn();
-      if (updated) onChange(updated);
+      if (updated) {
+        setHydrated(updated);
+        onChange(updated);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

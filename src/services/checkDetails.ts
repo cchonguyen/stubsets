@@ -1,5 +1,5 @@
 // The source rows of the Check details card. Pure, so the rows can be tested against the reply alone.
-import type { DetailCandidate, DetailsStatus } from '../server/events/types';
+import type { DetailCandidate, DetailsStatus, LoggedEvent } from '../server/events/types';
 import { MONTH_SHORT } from '../server/lineup/months';
 import { cityWithRegion, regionCode } from '../server/events/regions';
 
@@ -89,4 +89,35 @@ export function candidateRowParts(c: DetailCandidate): CandidateRowParts {
     sourceCount,
     sourceText: sourceCount === 1 ? '1 source' : `${sourceCount} sources`,
   };
+}
+
+// Preserves richer in-memory details (checkedAt, notes, candidates, nearMatches) when a background
+// GET /api/events slim-list poll returns a trimmed projection for the same status and updatedAt.
+// Genuine status transitions or newer server timestamps always replace cleanly.
+export function mergeSlimEvents(prev: LoggedEvent[], incoming: LoggedEvent[]): LoggedEvent[] {
+  if (!prev.length) return incoming;
+  const byId = new Map(prev.map((e) => [e.id, e]));
+  return incoming.map((inc) => {
+    const old = byId.get(inc.id);
+    if (!old) return inc;
+    if (old.details.status !== inc.details.status) return inc;
+    if (inc.updatedAt > old.updatedAt) return inc;
+    const oldDetails = old.details;
+    const incDetails = inc.details;
+    const keepCheckedAt = !incDetails.checkedAt && Boolean(oldDetails.checkedAt);
+    const keepNotes = incDetails.notes.length === 0 && oldDetails.notes.length > 0;
+    const keepCandidates = incDetails.candidates.length === 0 && oldDetails.candidates.length > 0;
+    const keepNear = !incDetails.nearMatches?.length && Boolean(oldDetails.nearMatches?.length);
+    if (!keepCheckedAt && !keepNotes && !keepCandidates && !keepNear) return inc;
+    return {
+      ...inc,
+      details: {
+        ...incDetails,
+        ...(keepCheckedAt ? { checkedAt: oldDetails.checkedAt } : {}),
+        ...(keepNotes ? { notes: oldDetails.notes } : {}),
+        ...(keepCandidates ? { candidates: oldDetails.candidates } : {}),
+        ...(keepNear ? { nearMatches: oldDetails.nearMatches } : {}),
+      },
+    };
+  });
 }

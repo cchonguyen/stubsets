@@ -8,7 +8,8 @@ import { decomposeBlurb, type BlurbStore } from '../src/server/events/blurb.ts';
 import { parsePastedEventText } from '../src/server/events/pasteEventText.ts';
 import { matchesEventRelevance } from '../src/server/lineup/search.ts';
 import { braveFinder, braveResults, mergeCandidates, researchEvent, type DetailFinder, type DetailsLookupDiagnostics } from '../src/server/events/details.ts';
-import { candidateRowParts } from '../src/services/checkDetails.ts';
+import { candidateRowParts, mergeSlimEvents } from '../src/services/checkDetails.ts';
+import { readFileSync } from 'node:fs';
 import { BudgetExhausted, makeBudget, runWithBudget } from '../src/server/lineup/budget.ts';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -1263,4 +1264,38 @@ test('hotfix: candidateRowParts dedupes Denver, CO + CO, and CheckDetails shows 
   );
   assert.ok(html.includes('Anchored to: 2024-09-27 (±1 day) in Morrison, CO from matching event'));
   assert.ok(html.includes('Paste event / ticket text…'));
+});
+
+test('mergeSlimEvents preserves richer in-memory details across slim GET /api/events polls and applies real status transitions', () => {
+  const rich = {
+    ...newEvent('Seven Lions red rocks after party', NOW),
+    id: 'ev-1',
+    updatedAt: '2026-12-26T01:00:00.000Z',
+    details: {
+      status: 'needs_date' as const,
+      checkedAt: '2026-12-26T01:00:00.000Z',
+      notes: ['anchor: using 2024-09-27 (±1 day) in Morrison, CO from matching event.'],
+      candidates: [],
+    },
+  };
+  const slimSame = {
+    ...rich,
+    details: { status: 'needs_date' as const, notes: [], candidates: [] },
+  };
+  const merged = mergeSlimEvents([rich], [slimSame]);
+  assert.equal(merged[0].details.checkedAt, '2026-12-26T01:00:00.000Z');
+  assert.deepEqual(merged[0].details.notes, rich.details.notes);
+
+  const transitioned = {
+    ...rich,
+    updatedAt: '2026-12-26T01:01:00.000Z',
+    details: { status: 'choose' as const, notes: ['found 1'], candidates: [] },
+  };
+  const mergedTransition = mergeSlimEvents([rich], [transitioned]);
+  assert.equal(mergedTransition[0].details.status, 'choose');
+  assert.deepEqual(mergedTransition[0].details.notes, ['found 1']);
+
+  // Guard: EventDetail resets openRow only when event.id changes, never on whole event reference.
+  const src = readFileSync(path.join(process.cwd(), 'src/components/EventDetail.tsx'), 'utf8');
+  assert.match(src, /setOpenRow\(null\);\s*\},\s*\[event\.id\]\);/);
 });
