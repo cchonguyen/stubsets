@@ -522,11 +522,6 @@ export class SupabaseLineupStore implements LineupStore {
 
   // Evidence --------------------------------------------------------------
 
-  private isMissingR2DocCols(error: { code?: string; message?: string } | null | undefined): boolean {
-    if (!error) return false;
-    return error.code === '42703' || error.code === '23502' || /r2_key|byte_size|null value in column "body"/i.test(error.message ?? '');
-  }
-
   private mapDocumentRow(row: any, bodyOverride?: string): SourceDocument {
     return {
       id: row.id,
@@ -549,45 +544,22 @@ export class SupabaseLineupStore implements LineupStore {
       .eq('content_hash', contentHash)
       .maybeSingle();
     if (res.error) {
-      if (this.isMissingR2DocCols(res.error)) {
-        const legacy = this.check(
-          await this.db
-            .from('source_documents')
-            .select('id, url, source_type, fetched_at, content_hash, content_type')
-            .eq('url', url)
-            .eq('content_hash', contentHash)
-            .maybeSingle(),
-          'findDocumentByHash',
-        );
-        return legacy ? this.mapDocumentRow(legacy) : null;
-      }
       throw dbError(res.error, `Supabase findDocumentByHash failed: ${res.error.message}`);
     }
     return res.data ? this.mapDocumentRow(res.data) : null;
   }
 
-  async getPendingR2Documents(limit: number): Promise<SourceDocument[]> {
-    const res = await this.db
-      .from('source_documents')
-      .select('id, url, source_type, fetched_at, content_hash, content_type, body')
-      .is('r2_key', null)
-      .not('body', 'is', null)
-      .order('fetched_at', { ascending: true })
-      .limit(limit);
-    if (res.error) {
-      if (this.isMissingR2DocCols(res.error)) return [];
-      throw dbError(res.error, `Supabase getPendingR2Documents failed: ${res.error.message}`);
-    }
-    return (res.data ?? []).map((r: any) => this.mapDocumentRow(r));
+  async getPendingR2Documents(_limit: number): Promise<SourceDocument[]> {
+    // Migration 0100 dropped source_documents.body after all rows drained to R2.
+    return [];
   }
 
   async markDocumentOffloaded(id: string, r2Key: string, byteSize: number): Promise<void> {
     const res = await this.db
       .from('source_documents')
-      .update({ r2_key: r2Key, byte_size: byteSize, body: null })
+      .update({ r2_key: r2Key, byte_size: byteSize })
       .eq('id', id);
     if (res.error) {
-      if (this.isMissingR2DocCols(res.error)) return;
       throw dbError(res.error, `Supabase markDocumentOffloaded failed: ${res.error.message}`);
     }
   }
@@ -597,24 +569,6 @@ export class SupabaseLineupStore implements LineupStore {
     if (existing) {
       return { ...existing, body: doc.body };
     }
-    if (doc.r2Key) {
-      const res = await this.db.from('source_documents').insert({
-        id: doc.id,
-        url: doc.url,
-        source_type: doc.sourceType,
-        fetched_at: doc.fetchedAt,
-        content_hash: doc.contentHash,
-        content_type: doc.contentType,
-        r2_key: doc.r2Key,
-        byte_size: doc.byteSize ?? null,
-        body: null,
-      });
-      if (!res.error) return doc;
-      if (!this.isMissingR2DocCols(res.error)) {
-        throw dbError(res.error, `Supabase putDocument failed: ${res.error.message}`);
-      }
-      // Deploy-window fallback before migration 0092 adds r2_key / drops NOT NULL on body.
-    }
     this.check(
       await this.db.from('source_documents').insert({
         id: doc.id,
@@ -623,7 +577,8 @@ export class SupabaseLineupStore implements LineupStore {
         fetched_at: doc.fetchedAt,
         content_hash: doc.contentHash,
         content_type: doc.contentType,
-        body: doc.body,
+        r2_key: doc.r2Key ?? null,
+        byte_size: doc.byteSize ?? null,
       }),
       'putDocument',
     );
@@ -633,21 +588,10 @@ export class SupabaseLineupStore implements LineupStore {
   async getDocument(id: string) {
     const res = await this.db
       .from('source_documents')
-      .select('id, url, source_type, fetched_at, content_hash, content_type, r2_key, byte_size, body')
+      .select('id, url, source_type, fetched_at, content_hash, content_type, r2_key, byte_size')
       .eq('id', id)
       .maybeSingle();
     if (res.error) {
-      if (this.isMissingR2DocCols(res.error)) {
-        const legacy = this.check(
-          await this.db
-            .from('source_documents')
-            .select('id, url, source_type, fetched_at, content_hash, content_type, body')
-            .eq('id', id)
-            .maybeSingle(),
-          'getDocument',
-        );
-        return legacy ? this.mapDocumentRow(legacy) : null;
-      }
       throw dbError(res.error, `Supabase getDocument failed: ${res.error.message}`);
     }
     return res.data ? this.mapDocumentRow(res.data) : null;
@@ -1803,7 +1747,6 @@ export class SupabaseLineupStore implements LineupStore {
 
   // Hybrid read RPC (0098) bundling slim events, grouped sets, edition headers (with series/brands),
   // venue formats, tour siblings, lineup facts, and job summaries (no candidate JSONB) in 1 subrequest.
-  // Returns null during the brief deploy window before migration 0098 is applied.
   async getMemberEventsBundle(): Promise<import('./types').MemberEventsBundle | null> {
     const client = this.scope?.db ?? this.db;
     if (typeof (client as any).rpc !== 'function') return null;
@@ -1811,13 +1754,6 @@ export class SupabaseLineupStore implements LineupStore {
       p_user_id: this.scope?.userId ?? null,
     });
     if (res.error) {
-      if (
-        res.error.code === 'PGRST202' ||
-        res.error.code === '42883' ||
-        /get_member_events_bundle/i.test(res.error.message ?? '')
-      ) {
-        return null;
-      }
       throw dbError(res.error, `Supabase getMemberEventsBundle failed: ${res.error.message}`);
     }
     const raw = res.data as any;
