@@ -1,15 +1,89 @@
 import { useEffect, useState } from 'react';
 import { Check, ExternalLink, RefreshCw, Search } from 'lucide-react';
 import { Equalizer } from './ui/Equalizer';
-import type { DetailCandidate, DetailsStatus } from '../server/events/types';
+import type { BundleApplyPayload, DetailCandidate, DetailsStatus, StagedPerformer } from '../server/events/types';
 import type { LineupStatus } from '../services/lineupApi';
 import { getDetailsDiagnostics, setCandidateResolutionOrigin, SOURCE_LABELS, type DetailsLookupDiagnostics, type DetailsPasteDiagnostics, type ResolutionOrigin } from '../services/lineupApi';
 import { candidateDateLabel, candidateRowParts, checkedLabel, checkRows, type CheckRow } from '../services/checkDetails';
 import { weekendLabel } from '../services/format';
+import { formatLabel } from '../shared/formats';
 import { buildPickerView, type PickerChip } from '../services/pickerGroups';
 import { Button } from './ui/Button';
 import { Pill } from './ui/Pill';
 import { SourceIcon } from './ui/SourceIcon';
+
+export type FormatSelectionState =
+  | { mode: 'hidden' }
+  | { mode: 'default_on'; format: string; label: string; reason: string; replaceFormat: false }
+  | { mode: 'confirmed'; format: string; label: string }
+  | { mode: 'conflict'; currentFormat: string; currentLabel: string; format: string; label: string; reason: string; replaceFormat: true };
+
+// 4-state inferredFormat UI rule:
+// 1. current null -> checked by default (sends format)
+// 2. current === inferred -> read-only confirmation pill (omitted from payload)
+// 3. current !== inferred -> unchecked diff toggle (sends replaceFormat: true only when checked)
+// 4. inferred null -> hidden
+export function initialFormatSelection(
+  currentFormat: string | null | undefined,
+  inferred?: { format: string; reason: string } | null,
+): FormatSelectionState {
+  if (!inferred?.format) return { mode: 'hidden' };
+  const label = formatLabel(inferred.format) ?? inferred.format;
+  const cur = currentFormat?.trim() || null;
+  if (!cur) return { mode: 'default_on', format: inferred.format, label, reason: inferred.reason, replaceFormat: false };
+  if (cur === inferred.format) return { mode: 'confirmed', format: inferred.format, label };
+  return {
+    mode: 'conflict',
+    currentFormat: cur,
+    currentLabel: formatLabel(cur) ?? cur,
+    format: inferred.format,
+    label,
+    reason: inferred.reason,
+    replaceFormat: true,
+  };
+}
+
+// Default checked state for stagedPerformers chips:
+// - already in logged_event_sets -> disabled ("Added")
+// - unmatched (artistKey === null) -> read-only "Unlinked" (logged_event_sets.artist_key is NOT NULL)
+// - matched & non-festival (<= 6 acts and format !== 'festival') -> checked by default
+// - matched & festival (format === 'festival' or > 6 acts) -> unchecked by default
+export function initialPerformerSelection(
+  performers: StagedPerformer[] | undefined,
+  existingSeenKeys: string[],
+  effectiveFormat?: string | null,
+): { checked: string[]; addedKeys: Set<string>; isFestivalBill: boolean } {
+  const addedKeys = new Set(existingSeenKeys.map((k) => k.trim().toLowerCase()).filter(Boolean));
+  const list = performers ?? [];
+  const isFestivalBill = effectiveFormat === 'festival' || list.length > 6;
+  const checked: string[] = [];
+  if (!isFestivalBill) {
+    for (const p of list) {
+      if (!p.artistKey) continue;
+      const norm = p.artistKey.trim().toLowerCase();
+      if (!addedKeys.has(norm)) checked.push(p.artistKey);
+    }
+  }
+  return { checked, addedKeys, isFestivalBill };
+}
+
+export function candidateProvenanceLabel(c: DetailCandidate): string {
+  if (c.origin === 'catalog_tier0') return 'From catalog';
+  if (c.origin === 'snippet') return 'From search preview';
+  if (c.origin === 'pasted') return 'From pasted text';
+  const primary = c.sources[0];
+  if (primary?.sourceType === 'ticketmaster') return 'From Ticketmaster';
+  if (primary?.sourceType === 'setlistfm') return 'From Setlist.fm';
+  if (primary?.sourceType === 'clashfinder') return 'From Clashfinder';
+  if (primary?.sourceType === 'discovered' && primary.readBy === 'gemini') return 'From web page';
+  return 'From web';
+}
+
+export function candidateCacheKey(eventId: string | undefined, effectiveSearchQuery: string): string {
+  return `${eventId ?? ''}::${effectiveSearchQuery.trim().toLowerCase().replace(/\s+/g, ' ')}`;
+}
+
+const retainedCandidatesByKey = new Map<string, DetailCandidate[]>();
 
 export interface Suggestion {
   key: string;
@@ -31,7 +105,7 @@ interface Props {
   suggestions: Suggestion[];
   onCheck: () => void;
   onGemini: () => void;
-  onPick: (id: string) => void;
+  onPick: (id: string, bundle?: BundleApplyPayload) => void;
   onNone: () => void;
   onDismissCanon?: () => void;
   dismissBusy?: boolean;
@@ -43,7 +117,10 @@ interface Props {
   nearMatches?: DetailCandidate[];
   yours?: { startDate?: string; venue?: string; city?: string };
   onKeepMine?: () => void;
-  // Phase 1 escape hatches: transient "Search as…" query (never mutates event.name) and inline pasted text.
+  // Phase 1 escape hatches & Enrichment Bundle context.
+  eventId?: string;
+  eventFormat?: string | null;
+  existingSeenKeys?: string[];
   eventName?: string;
   eventYear?: number;
   eventCity?: string;
@@ -98,6 +175,9 @@ export function CheckDetails({
   nearMatches,
   yours,
   onKeepMine,
+  eventId,
+  eventFormat = null,
+  existingSeenKeys = [],
   eventName,
   eventYear,
   eventCity,
@@ -106,11 +186,12 @@ export function CheckDetails({
   pasteBusy = false,
   diagnostics,
 }: Props) {
-  const mapResolutionOrigin = (c: DetailCandidate): ResolutionOrigin =>
-    c.origin === 'pasted' ? 'pasted' : c.origin === 'snippet' ? 'snippet' : c.chooseOnly ? 'fallback' : 'structured';
-  const pickWithOrigin = (c: DetailCandidate) => {
-    setCandidateResolutionOrigin(c.id, mapResolutionOrigin(c));
-    onPick(c.id);
+  const mapResolutionOrigin = (c: DetailCandidate): ResolutionOrigin => {
+    if (c.origin === 'catalog_tier0') return 'catalog_tier0';
+    if (c.origin === 'pasted') return 'pasted';
+    if (c.origin === 'snippet') return 'snippet';
+    if (c.sources.some((s) => s.readBy === 'gemini')) return 'deep_page';
+    return c.chooseOnly ? 'fallback' : 'structured';
   };
   const resolvedDiagnostics = diagnostics !== undefined ? diagnostics : getDetailsDiagnostics(checkedAt);
   const [used, setUsed] = useState<string[]>([]);
@@ -118,74 +199,227 @@ export function CheckDetails({
   const [searchAsOpen, setSearchAsOpen] = useState(false);
   const [searchAs, setSearchAs] = useState(eventName ?? '');
   const [pasteText, setPasteText] = useState('');
+  // Per-candidate toggle states for Enrichment Bundle format & stagedPerformers chips.
+  const [formatToggles, setFormatToggles] = useState<Record<string, boolean>>({});
+  const [performerSelections, setPerformerSelections] = useState<Record<string, string[]>>({});
   useEffect(() => {
     setUsed([]);
+    setFormatToggles({});
+    setPerformerSelections({});
   }, [checkedAt]);
   useEffect(() => {
     setSearchAs(eventName ?? '');
   }, [eventName]);
+
+  // Keyed (eventId, effectiveSearchQuery) Run 1 candidate retention.
+  // Invalidates immediately when eventId, eventName, or Search as query changes.
+  const effectiveQuery = (searchAsOpen ? searchAs : eventName) ?? '';
+  const cacheKey = candidateCacheKey(eventId, effectiveQuery);
+  useEffect(() => {
+    if (eventId && candidates.length > 0) {
+      if (retainedCandidatesByKey.size >= 30) {
+        const oldest = retainedCandidatesByKey.keys().next().value;
+        if (oldest !== undefined) retainedCandidatesByKey.delete(oldest);
+      }
+      retainedCandidatesByKey.set(cacheKey, candidates);
+    }
+  }, [eventId, cacheKey, candidates]);
+  const displayCandidates =
+    candidates.length > 0
+      ? candidates
+      : eventId && status !== 'none' && status !== 'resolved'
+        ? (retainedCandidatesByKey.get(cacheKey) ?? [])
+        : [];
+
+  const pickWithOrigin = (c: DetailCandidate) => {
+    setCandidateResolutionOrigin(c.id, mapResolutionOrigin(c));
+    const fmtState = initialFormatSelection(eventFormat, c.inferredFormat);
+    const fmtChecked =
+      fmtState.mode === 'default_on'
+        ? (formatToggles[c.id] ?? true)
+        : fmtState.mode === 'conflict'
+          ? (formatToggles[c.id] ?? false)
+          : false;
+    const perfDefaults = initialPerformerSelection(
+      c.stagedPerformers,
+      existingSeenKeys,
+      fmtState.mode === 'default_on' || fmtState.mode === 'conflict' ? fmtState.format : eventFormat,
+    );
+    const selectedKeys = new Set(performerSelections[c.id] ?? perfDefaults.checked);
+    const pickedPerformers = (c.stagedPerformers ?? [])
+      .filter((p) => p.artistKey && selectedKeys.has(p.artistKey))
+      .map((p) => ({ rawName: p.rawName, artistKey: p.artistKey }));
+    const bundle: BundleApplyPayload = {
+      ...(c.endDate ? { endDate: c.endDate } : {}),
+      ...(c.region ? { region: c.region } : {}),
+      ...(c.seriesSlug ? { seriesSlug: c.seriesSlug } : {}),
+      ...(c.seriesName ? { seriesName: c.seriesName } : {}),
+      ...(fmtChecked && (fmtState.mode === 'default_on' || fmtState.mode === 'conflict')
+        ? { format: fmtState.format, ...(fmtState.replaceFormat ? { replaceFormat: true } : {}) }
+        : {}),
+      ...(pickedPerformers.length ? { performers: pickedPerformers } : {}),
+    };
+    onPick(c.id, bundle);
+  };
   const [search, setSearch] = useState('');
   const [city, setCity] = useState<string | null>(null);
   const [month, setMonth] = useState<string | null>(null);
-  const view = buildPickerView(candidates, { city, month, search }, (c) =>
+  const view = buildPickerView(displayCandidates, { city, month, search }, (c) =>
     [...new Set(c.sources.map((s) => SOURCE_LABELS[s.sourceType] + (s.readBy === 'gemini' ? ' (read by AI)' : '')))].join(', '),
   );
   const renderCandidate = (c: DetailCandidate) => {
     const row = candidateRowParts(c);
-    if (c.editionId) {
-      return (
-        <div
-          key={c.id}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-line bg-page p-2.5 text-left"
-        >
+    const provenance = candidateProvenanceLabel(c);
+    const fmtState = initialFormatSelection(eventFormat, c.inferredFormat);
+    const fmtChecked =
+      fmtState.mode === 'default_on'
+        ? (formatToggles[c.id] ?? true)
+        : fmtState.mode === 'conflict'
+          ? (formatToggles[c.id] ?? false)
+          : false;
+    const perfDefaults = initialPerformerSelection(
+      c.stagedPerformers,
+      existingSeenKeys,
+      fmtState.mode === 'default_on' || fmtState.mode === 'conflict' ? fmtState.format : eventFormat,
+    );
+    const selectedKeys = new Set(performerSelections[c.id] ?? perfDefaults.checked);
+    const togglePerformer = (artistKey: string) => {
+      setPerformerSelections((prev) => {
+        const cur = new Set(prev[c.id] ?? perfDefaults.checked);
+        if (cur.has(artistKey)) cur.delete(artistKey);
+        else cur.add(artistKey);
+        return { ...prev, [c.id]: [...cur] };
+      });
+    };
+    const dateSpan =
+      c.startDate && c.endDate && c.endDate !== c.startDate
+        ? `${candidateDateLabel(c.startDate) ?? c.startDate} – ${candidateDateLabel(c.endDate) ?? c.endDate}`
+        : row.date;
+    const placeLine = [row.place, c.region && !row.place.includes(c.region) ? c.region : null].filter(Boolean).join(', ');
+    const isCanonLink = Boolean(c.editionId);
+    return (
+      <div
+        key={c.id}
+        className="space-y-2 rounded-control border border-line bg-page p-2.5 text-left"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="truncate text-sm font-medium text-text">{row.name}</span>
+              <Pill tone={c.origin === 'catalog_tier0' ? 'good' : 'neutral'}>{provenance}</Pill>
               {c.seriesName && <Pill tone="neutral">{c.seriesName}</Pill>}
             </div>
             <p className="truncate text-xs text-text-muted">
-              {row.date} · {row.venue} · {row.place}
+              {dateSpan} · {row.venue} · {placeLine}
             </p>
             {c.weekends && c.weekends.length > 1 && (
-              <p className="text-[11px] text-text-muted">{c.weekends.length} weekends</p>
+              <p className="text-[11px] text-accent">
+                {c.weekends.length} weekends ({c.weekends.map((w) => weekendLabel(w, 'WK')).join(' · ')})
+              </p>
+            )}
+            {!isCanonLink && (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-text-muted">
+                {[...new Map(c.sources.map((s) => [`${s.sourceType}|${s.readBy ?? ''}`, s])).values()].map((s) => (
+                  <SourceIcon key={`${s.sourceType}|${s.readBy ?? ''}`} source={s.sourceType} readBy={s.readBy} />
+                ))}
+              </div>
             )}
           </div>
-          <Button variant="primary" onClick={() => pickWithOrigin(c)} disabled={dismissBusy}>
-            Link
-          </Button>
+          <div className="flex shrink-0 items-center gap-2">
+            {!isCanonLink && <Pill tone={row.sourceCount > 1 ? 'good' : 'neutral'}>{row.sourceText}</Pill>}
+            <Button variant="primary" onClick={() => pickWithOrigin(c)} disabled={dismissBusy}>
+              {isCanonLink ? 'Link' : (
+                <>
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" /> Apply
+                </>
+              )}
+            </Button>
+          </div>
         </div>
-      );
-    }
-    return (
-      <button
-        key={c.id}
-        type="button"
-        onClick={() => pickWithOrigin(c)}
-        className="min-h-11 sm:min-h-9 flex w-full items-start justify-between gap-3 rounded-control border border-line bg-page p-2.5 text-left hover:border-accent"
-      >
-        <span className="min-w-0">
-          <span className="flex flex-wrap items-center gap-1.5">
-            <span className="truncate text-sm text-text">{row.name}</span>
-            {c.origin === 'snippet' && <Pill tone="neutral">From search preview</Pill>}
-            {c.origin === 'pasted' && <Pill tone="neutral">From pasted text</Pill>}
-          </span>
-          <span className="block truncate text-xs text-text-muted">{row.date} · {row.venue} · {row.place}</span>
-          {c.weekends && c.weekends.length > 1 && (
-            <span className="block truncate text-[11px] text-accent">
-              {c.weekends.length} weekends ({c.weekends.map((w) => weekendLabel(w, 'WK')).join(' · ')})
+
+        {fmtState.mode === 'confirmed' && (
+          <div className="flex items-center gap-1.5 text-[11px] text-good">
+            <Pill tone="good">✓ {fmtState.label}</Pill>
+          </div>
+        )}
+        {fmtState.mode === 'default_on' && (
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-text" title={fmtState.reason}>
+            <input
+              type="checkbox"
+              checked={fmtChecked}
+              onChange={(e) => setFormatToggles((prev) => ({ ...prev, [c.id]: e.target.checked }))}
+              className="rounded border-line-strong"
+            />
+            <span>Format: <span className="font-medium">{fmtState.label}</span></span>
+            <span className="text-[11px] text-text-muted">({fmtState.reason})</span>
+          </label>
+        )}
+        {fmtState.mode === 'conflict' && (
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-text" title={fmtState.reason}>
+            <input
+              type="checkbox"
+              checked={fmtChecked}
+              onChange={(e) => setFormatToggles((prev) => ({ ...prev, [c.id]: e.target.checked }))}
+              className="rounded border-line-strong"
+            />
+            <span>
+              {fmtChecked
+                ? <>Switch to <span className="font-medium">{fmtState.label}</span></>
+                : <>Keep &ldquo;{fmtState.currentLabel}&rdquo; (switch to &ldquo;{fmtState.label}&rdquo;)</>}
             </span>
-          )}
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-text-muted">
-            {[...new Map(c.sources.map((s) => [`${s.sourceType}|${s.readBy ?? ''}`, s])).values()].map((s) => (
-              <SourceIcon key={`${s.sourceType}|${s.readBy ?? ''}`} source={s.sourceType} readBy={s.readBy} />
-            ))}
-          </span>
-        </span>
-        <span className="flex shrink-0 items-center gap-2">
-          <Pill tone={row.sourceCount > 1 ? 'good' : 'neutral'}>{row.sourceText}</Pill>
-          <Check className="h-4 w-4 text-accent" aria-hidden="true" />
-        </span>
-      </button>
+            <span className="text-[11px] text-text-muted">({fmtState.reason})</span>
+          </label>
+        )}
+
+        {c.stagedPerformers && c.stagedPerformers.length > 0 && (
+          <div className="space-y-1">
+            {perfDefaults.isFestivalBill && (
+              <p className="text-[11px] text-text-muted">Select sets you saw</p>
+            )}
+            <div className="flex flex-wrap gap-1.5">
+              {c.stagedPerformers.map((p) => {
+                if (!p.artistKey) {
+                  return (
+                    <span
+                      key={`unlinked-${p.rawName}`}
+                      className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[11px] text-text-muted"
+                      title="Unlinked artist — add in Lineup"
+                    >
+                      {p.rawName} · Unlinked
+                    </span>
+                  );
+                }
+                const isAdded = perfDefaults.addedKeys.has(p.artistKey.trim().toLowerCase());
+                if (isAdded) {
+                  return (
+                    <span
+                      key={`added-${p.artistKey}`}
+                      className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] text-text-muted"
+                    >
+                      {p.rawName} · Added
+                    </span>
+                  );
+                }
+                const checked = selectedKeys.has(p.artistKey);
+                return (
+                  <button
+                    key={p.artistKey}
+                    type="button"
+                    aria-pressed={checked}
+                    onClick={() => togglePerformer(p.artistKey!)}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] ${
+                      checked ? 'border-accent bg-accent-tint text-text' : 'border-line text-text-muted hover:border-line-strong'
+                    }`}
+                  >
+                    {checked ? <Check className="h-3 w-3 text-accent" aria-hidden="true" /> : null}
+                    {p.rawName}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
     );
   };
   const left = lineupStatus?.quota ? Math.max(0, lineupStatus.quota.limit - lineupStatus.quota.used) : null;
@@ -205,8 +439,8 @@ export function CheckDetails({
       {busy ? 'Checking details' : rows.length ? 'Check finished' : ''}
     </p>
   );
-  const hasCanonCandidates = candidates.some((c) => Boolean(c.editionId));
-  const showChoice = status === 'choose' || (status === 'candidates' && candidates.length > 0);
+  const hasCanonCandidates = displayCandidates.some((c) => Boolean(c.editionId));
+  const showChoice = status === 'choose' || (status === 'candidates' && displayCandidates.length > 0);
   const near = status === 'matched' ? (nearMatches ?? []) : [];
   const showEmptyHelpers = status === 'none' || status === 'needs_date';
   const showSearchAs = Boolean(onSearchAs) && (showEmptyHelpers || searchAsOpen);
@@ -384,7 +618,14 @@ export function CheckDetails({
                 Still missing something? Deep search has AI read the pages found above for details the quick check missed.
                 {left !== null && lineupStatus.quota ? ` Uses up to 3 of the ${left} AI reads left today (of ${lineupStatus.quota.limit}).` : ''}
               </p>
-              <Button onClick={onGemini} disabled={busy || geminiBusy || left === 0}>
+              <Button
+                onClick={() => {
+                  const trimmed = searchAsOpen ? searchAs.trim() : '';
+                  if (trimmed && onSearchAs) onSearchAs(trimmed, true);
+                  else onGemini();
+                }}
+                disabled={busy || geminiBusy || left === 0}
+              >
                 {geminiBusy ? <Equalizer size="sm" /> : <Search className="h-3.5 w-3.5" />} Deep search with AI
               </Button>
             </>

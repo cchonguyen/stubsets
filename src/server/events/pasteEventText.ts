@@ -22,12 +22,38 @@ const PURE_DATE_LINE_RE = new RegExp(
 );
 const IGNORE_TITLE_LINE_RE = /^(?:your tickets?|order(?: confirmation|#)?|confirmation|receipt|doors?|showtime|date|time|venue|location|where|city|place|tickets?|price|total|subtotal|fees?|section|row|seat|buy tickets?)\b/i;
 
+const PURCHASE_DATE_LABEL_RE =
+  /(?:order\s+date|date\s+ordered|purchased(?:\s+on)?|issued(?:\s+on)?|receipt\s+date|transaction\s+date)\s*[:\-–—]?\s*$/i;
+const EVENT_DATE_LABEL_RE =
+  /(?:show\s+date|event\s+date|concert\s+date|date\s+of\s+event|doors|when)\s*[:\-–—]?\s*$/i;
+
+function clausePrefixBefore(text: string, quote: string): string {
+  const idx = text.indexOf(quote);
+  if (idx < 0) return '';
+  const before = text.slice(0, idx);
+  const clause = before.split(/[\n;|—–]/).pop() ?? '';
+  return clause;
+}
+
 function extractDate(
   text: string,
   fallbackYear?: number,
 ): { startDate: string; endDate?: string; quote: string; datesFoundCount: number } | null {
   const allFull = findDates(text);
-  if (allFull.length) return { ...allFull[0], datesFoundCount: allFull.length };
+  if (allFull.length) {
+    const scored = allFull.map((hit) => {
+      const prefix = clausePrefixBefore(text, hit.quote);
+      const isPurchase = PURCHASE_DATE_LABEL_RE.test(prefix);
+      const isEvent = EVENT_DATE_LABEL_RE.test(prefix);
+      return { hit, isPurchase, isEvent };
+    });
+    const nonPurchase = scored.filter((s) => !s.isPurchase);
+    // Exclude purchase/order dates ONLY when another distinct event-context or later date exists.
+    // Keep solitary dates (e.g. same-day walk-up or "Order #8421 — Show Date: Oct 12, 2024").
+    const pool = nonPurchase.length > 0 ? nonPurchase : scored;
+    pool.sort((a, b) => Number(b.isEvent) - Number(a.isEvent) || b.hit.startDate.localeCompare(a.hit.startDate));
+    return { ...pool[0].hit, datesFoundCount: allFull.length };
+  }
   if (!fallbackYear) return null;
   const md = text.match(MONTH_DAY_RE);
   if (md) {

@@ -49,6 +49,19 @@ export interface StagedPerformer {
   role: 'headliner' | 'support' | 'unknown';
 }
 
+export type AcceptedBundleField = 'date' | 'endDate' | 'venue' | 'region' | 'format' | 'series' | 'performers';
+
+export interface BundleApplyPayload {
+  endDate?: string;
+  region?: string;
+  format?: string;
+  replaceFormat?: boolean;
+  seriesSlug?: string;
+  seriesName?: string;
+  editionId?: string;
+  performers?: Array<{ rawName: string; artistKey: string | null }>;
+}
+
 // A suggestion from a structured source during stage 1 research, or a canonical
 // series edition waiting for disambiguation.
 export interface DetailCandidate {
