@@ -12,6 +12,7 @@ import { newEvent } from '../src/server/events/service.ts';
 import { readReaderConfig } from '../src/server/reader/config.ts';
 import { guardedFromGemini } from '../src/server/reader/guardedReader.ts';
 import { QuotaExhaustedError, QuotaLedger } from '../src/server/lineup/quota.ts';
+import { BudgetExhausted, makeBudget, runWithBudget } from '../src/server/lineup/budget.ts';
 import { FileLineupStore } from '../src/server/lineup/store/fileStore.ts';
 import { fakeFetcher } from './fakes.ts';
 
@@ -500,8 +501,8 @@ test('geminiReader fetches Brave results whose snippet omits words, checks full 
       'https://api.search.brave.com/': { body: { web: { results } } },
     };
     for (const u of urls) pages[u] = { body: '<p>Unrelated show</p>' };
-    // Put the matching page at index 5 (the 6th fetch — right at MAX_GEMINI_FETCHES).
-    pages[urls[5]] = {
+    // Put the matching page at index 3 (the 4th fetch — right at MAX_GEMINI_FETCHES).
+    pages[urls[3]] = {
       body: '<p>Seven Lions - Official Higher Love Red Rocks Afterparty · September 27, 2024 at Gothic Theatre, Englewood, CO</p>',
     };
     const { fetcher, calls: fetched } = fakeFetcher(pages);
@@ -545,4 +546,101 @@ test('geminiReader fetches Brave results whose snippet omits words, checks full 
   );
   assert.deepEqual(noKeyOut, []);
   assert.deepEqual(noKeyNotes, ['gemini: no web page to read (web search is not configured; set BRAVE_SEARCH_API_KEY).']);
+});
+
+test('geminiReader stops gracefully on BudgetExhausted in full-page loop and snippet fallback without throwing', async () => {
+  process.env.BRAVE_SEARCH_API_KEY = 'k';
+  try {
+    // 1. Full-page loop budget exhaustion: stops early, returns note, never throws BudgetExhausted.
+    const pageCalls = { n: 0 };
+    const { reader } = await readerFor(
+      fakeGemini(
+        () => ({ dateQuote: 'September 27, 2024', venue: 'Gothic Theatre', city: 'Englewood, CO', placeQuote: 'Gothic Theatre, Englewood, CO' }),
+        pageCalls,
+      ),
+    );
+    const tightBudget = makeBudget();
+    tightBudget.limit = 10;
+    tightBudget.reserve = 4; // ordinary ceiling = 6
+    const braveOnlyFetcher = {
+      async get(url: string) {
+        if (url.startsWith('https://api.search.brave.com/')) {
+          return {
+            url,
+            status: 200,
+            headers: {},
+            body: JSON.stringify({
+              web: {
+                results: [
+                  { url: 'https://p1.example/a', title: 'Seven Lions Afterparty September 27, 2024', description: 'Show' },
+                ],
+              },
+            }),
+          };
+        }
+        throw new BudgetExhausted(tightBudget.used, tightBudget.limit);
+      },
+    };
+    const notes1: string[] = [];
+    const out1 = await runWithBudget(tightBudget, () =>
+      geminiReader(reader, 'evt-b1', () => NOW).read({ name: 'seven lions afterparty', year: 2024 }, [], braveOnlyFetcher, notes1),
+    );
+    assert.equal(out1.length, 0);
+    assert.ok(notes1.some((n) => n.includes('stopped early to stay within request budget')));
+    assert.equal(pageCalls.n, 0);
+
+    // 2. Snippet fallback budget guard: skips Gemini call when remaining ordinary budget < 7.
+    const snippetBudget = makeBudget();
+    snippetBudget.limit = 12;
+    snippetBudget.reserve = 4; // ordinary ceiling = 8
+    snippetBudget.used = 2; // remaining = 6 (< 7)
+    const snippetNotes: string[] = [];
+    const out2 = await runWithBudget(snippetBudget, () =>
+      geminiReader(reader, 'evt-b2', () => NOW).read(
+        { name: 'seven lions afterparty', year: 2024 },
+        [],
+        {
+          async get(url: string) {
+            if (url.startsWith('https://api.search.brave.com/')) {
+              return {
+                url,
+                status: 200,
+                headers: {},
+                body: JSON.stringify({
+                  web: {
+                    results: [
+                      { url: 'https://www.axs.com/e/1', title: 'Seven Lions Afterparty September 27, 2024', description: 'Gothic Theatre' },
+                    ],
+                  },
+                }),
+              };
+            }
+            return { url, status: 404, headers: {}, body: '' };
+          },
+        },
+        snippetNotes,
+      ),
+    );
+    assert.equal(out2.length, 0);
+    assert.ok(snippetNotes.some((n) => n.includes('stopped early to stay within request budget')));
+    assert.equal(pageCalls.n, 0);
+  } finally {
+    delete process.env.BRAVE_SEARCH_API_KEY;
+  }
+});
+
+test('researchEvent with reader defers braveFinder so only 1 Brave search runs during Deep search', async () => {
+  process.env.BRAVE_SEARCH_API_KEY = 'k';
+  try {
+    const { reader } = await readerFor(fakeGemini(() => ({}), { n: 0 }));
+    const { fetcher, calls } = fakeFetcher({
+      'https://api.search.brave.com/': { body: { web: { results: [] } } },
+    });
+    const ev = newEvent('Seven Lions red rocks after party', NOW);
+    const out = await researchEvent(ev, [braveFinder], fetcher, NOW, geminiReader(reader, ev.id, () => NOW));
+    assert.equal(calls.filter((u) => u.startsWith('https://api.search.brave.com/')).length, 1);
+    assert.ok(out.details.notes.some((n) => n.includes('deferred to deep search')));
+  } finally {
+    delete process.env.BRAVE_SEARCH_API_KEY;
+  }
 });

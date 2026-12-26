@@ -7,7 +7,12 @@ import path from 'node:path';
 import { decomposeBlurb, type BlurbStore } from '../src/server/events/blurb.ts';
 import { parsePastedEventText } from '../src/server/events/pasteEventText.ts';
 import { matchesEventRelevance } from '../src/server/lineup/search.ts';
-import { braveFinder, mergeCandidates, researchEvent, type DetailFinder, type DetailsLookupDiagnostics } from '../src/server/events/details.ts';
+import { braveFinder, braveResults, mergeCandidates, researchEvent, type DetailFinder, type DetailsLookupDiagnostics } from '../src/server/events/details.ts';
+import { candidateRowParts } from '../src/services/checkDetails.ts';
+import { BudgetExhausted, makeBudget, runWithBudget } from '../src/server/lineup/budget.ts';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { CheckDetails } from '../src/components/CheckDetails.tsx';
 import { checkedCandidate, geminiReader, namesEvent } from '../src/server/events/detailsGemini.ts';
 import { eventsRouter } from '../src/server/events/routes.ts';
 import { newEvent } from '../src/server/events/service.ts';
@@ -552,6 +557,12 @@ test('Phase 1.5: undated afterparty converges date, venue, city, and region in a
               fields: ['startDate', 'venue', 'city', 'region', 'country'] as const,
               quote: 'Sep 27, 2024 … Gothic Theatre\n3263 S Broadway, 80113, Englewood, CO, United States',
               readBy: 'gemini' as const,
+            },
+            {
+              sourceType: 'discovered' as const,
+              sourceUrl: 'https://www.redrocksonline.com/events/seven-lions-511941/',
+              fields: ['startDate'] as const,
+              quote: 'September 27th, 2024',
             },
           ],
         },
@@ -1108,10 +1119,10 @@ test('geminiReader records fetch-outcome counters in details_lookup diagnostics 
 
     assert.ok(diag?.deep);
     assert.equal(diag.deep.braveResultCount, 5);
-    assert.equal(diag.deep.pagesAttempted, 5);
+    assert.equal(diag.deep.pagesAttempted, 4);
     assert.equal(diag.deep.fetchBlockedCount, 2);
     assert.equal(diag.deep.fetchErrorCount, 2);
-    assert.equal(diag.deep.pagesFailedNamesEvent, 1);
+    assert.equal(diag.deep.pagesFailedNamesEvent, 0);
     assert.equal(diag.deep.fetchedCandidateCount, 0);
 
     const serialized = JSON.stringify(diag);
@@ -1122,4 +1133,134 @@ test('geminiReader records fetch-outcome counters in details_lookup diagnostics 
     globalThis.fetch = prevReader;
     delete process.env.BRAVE_SEARCH_API_KEY;
   }
+});
+
+test('hotfix: afterparty braveResults with anchor dateWindow keeps Gothic Theatre / party-guru result lacking Morrison', async () => {
+  process.env.BRAVE_SEARCH_API_KEY = 'k';
+  try {
+    const { fetcher } = fakeFetcher({
+      'https://api.search.brave.com/': {
+        body: {
+          web: {
+            results: [
+              {
+                url: 'https://party-guru.com/seven-lions-afterparty',
+                title: 'Seven Lions Official Red Rocks After Party',
+                description: 'Friday September 27, 2024 at Gothic Theatre, Englewood, CO.',
+              },
+            ],
+          },
+        },
+      },
+    });
+    const hits = await braveResults(
+      {
+        name: 'Seven Lions red rocks after party',
+        artistName: 'Seven Lions',
+        city: 'Morrison, CO',
+        dateWindow: { from: '2024-09-26', to: '2024-09-28' },
+      },
+      fetcher,
+    );
+    assert.equal(hits.length, 1);
+    assert.equal(hits[0].url, 'https://party-guru.com/seven-lions-afterparty');
+  } finally {
+    delete process.env.BRAVE_SEARCH_API_KEY;
+  }
+});
+
+test('hotfix: POST /events/:id/details hydrates Tier 0 editionId & editionFormat without completeEditionLink, and survives BudgetExhausted via runReserved', async () => {
+  const store = new FileLineupStore(await mkdtemp(path.join(tmpdir(), 'ct-hotfix-')));
+  const ev = newEvent('ABGT Weekender 2022-07-22', NOW);
+  await store.putEvent(ev);
+  const ed = {
+    id: 'ed-abgt-2022',
+    name: 'Above & Beyond Group Therapy Weekender',
+    seriesSlug: 'abgt-weekender',
+    seriesName: 'ABGT Weekender',
+    seriesKind: 'festival' as const,
+    year: 2022,
+    startDate: '2022-07-22',
+    endDate: '2022-07-24',
+    venue: 'The Gorge Amphitheatre',
+    city: 'George',
+    region: 'WA',
+    country: 'United States',
+    status: 'verified' as const,
+    format: 'festival',
+    performances: [],
+    sources: [],
+    createdAt: NOW.toISOString(),
+    updatedAt: NOW.toISOString(),
+  };
+  (store as any).getEdition = async (id: string) => (id === ed.id ? ed : null);
+  (store as any).getEditionHeader = async (id: string) => (id === ed.id ? ed : null);
+  (store as any).findSeriesByAliases = async () => [{ slug: 'abgt-weekender', name: 'ABGT Weekender', kind: 'festival', aliases: ['abgt weekender'] }];
+  (store as any).listEditionsBySeriesSlugs = async () => [ed];
+
+  const noopFinder: DetailFinder = { id: 'ticketmaster', enabled: () => true, async find() { return []; } };
+  const app = express();
+  app.use(express.json());
+  app.use(
+    '/api',
+    eventsRouter(
+      { store, fetcher: fakeFetcher({}).fetcher, now: () => NOW } as any,
+      { kick: () => undefined },
+      [noopFinder],
+    ),
+  );
+
+  // 1. Tier 0 unique verified edition auto-match hydrates editionId + editionFormat.
+  const res = await dispatch(app, { method: 'POST', url: `/api/events/${ev.id}/details`, body: {} });
+  assert.equal(res.status, 200);
+  const body = res.json() as { event: { editionId?: string; editionFormat?: string; details: { status: string } } };
+  assert.equal(body.event.details.status, 'matched');
+  assert.equal(body.event.editionId, 'ed-abgt-2022');
+  assert.equal(body.event.editionFormat, 'festival');
+
+  // 2. Under tight BudgetExhausted at ordinary ceiling, saveEvent still succeeds via runReserved -> HTTP 200.
+  const ev2 = newEvent('Budget Test Show 2024', NOW);
+  await store.putEvent(ev2);
+  const tight = makeBudget();
+  tight.limit = 8;
+  tight.reserve = 4; // ordinary ceiling = 4
+  const bRes = await runWithBudget(tight, async () => {
+    tight.used = 4; // ordinary exhausted; reserve (4) still available
+    return dispatch(app, { method: 'POST', url: `/api/events/${ev2.id}/details`, body: {} });
+  });
+  assert.equal(bRes.status, 200);
+});
+
+test('hotfix: candidateRowParts dedupes Denver, CO + CO, and CheckDetails shows Anchored to pill and paste toggle after dismiss', () => {
+  const parts = candidateRowParts({
+    id: 'c1',
+    name: 'Seven Lions',
+    startDate: '2024-12-30',
+    venue: 'Colorado Convention Center',
+    city: 'Denver, CO',
+    region: 'CO',
+    sources: [{ sourceType: 'setlistfm', sourceUrl: 'https://setlist.fm/1', fields: ['startDate', 'venue', 'city', 'region'] }],
+  });
+  assert.equal(parts.place, 'Denver, CO');
+
+  const html = renderToStaticMarkup(
+    createElement(CheckDetails, {
+      busy: false,
+      geminiBusy: false,
+      checkedAt: NOW.toISOString(),
+      status: 'resolved',
+      candidates: [],
+      notes: ['anchor: using 2024-09-27 (±1 day) in Morrison, CO from matching event.'],
+      lineupStatus: null,
+      suggestions: [],
+      onCheck: () => undefined,
+      onGemini: () => undefined,
+      onPick: () => undefined,
+      onNone: () => undefined,
+      onPasteText: () => undefined,
+      onSearchAs: () => undefined,
+    }),
+  );
+  assert.ok(html.includes('Anchored to: 2024-09-27 (±1 day) in Morrison, CO from matching event'));
+  assert.ok(html.includes('Paste event / ticket text…'));
 });

@@ -197,6 +197,7 @@ export function CheckDetails({
   const [used, setUsed] = useState<string[]>([]);
   const [nearOpen, setNearOpen] = useState(false);
   const [searchAsOpen, setSearchAsOpen] = useState(false);
+  const [pasteOpen, setPasteOpen] = useState(false);
   const [searchAs, setSearchAs] = useState(eventName ?? '');
   const [pasteText, setPasteText] = useState('');
   // Per-candidate toggle states for Enrichment Bundle format & stagedPerformers chips.
@@ -442,9 +443,13 @@ export function CheckDetails({
   const hasCanonCandidates = displayCandidates.some((c) => Boolean(c.editionId));
   const showChoice = status === 'choose' || (status === 'candidates' && displayCandidates.length > 0);
   const near = status === 'matched' ? (nearMatches ?? []) : [];
+  const rawAnchorNote = notes.find((n) => n.startsWith('anchor: '));
+  const anchorText = rawAnchorNote
+    ? rawAnchorNote.replace(/^anchor:\s*(?:using\s+)?/i, '').replace(/\.$/, '').trim()
+    : null;
   const showEmptyHelpers = status === 'none' || status === 'needs_date';
   const showSearchAs = Boolean(onSearchAs) && (showEmptyHelpers || searchAsOpen);
-  const showPasteHelper = Boolean(onPasteText) && showEmptyHelpers;
+  const showPasteHelper = Boolean(onPasteText) && (showEmptyHelpers || pasteOpen);
   const appendedHints = [
     eventYear ? `year (${eventYear})` : null,
     eventCity ? `city (${eventCity})` : null,
@@ -533,6 +538,12 @@ export function CheckDetails({
             </li>
           ))}
         </ul>
+      )}
+
+      {anchorText && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Pill tone="neutral">Anchored to: {anchorText}</Pill>
+        </div>
       )}
 
       {showChoice && (
@@ -643,17 +654,30 @@ export function CheckDetails({
         </div>
       )}
 
-      {onSearchAs && checkedAt && !showEmptyHelpers && !searchAsOpen && (
-        <button
-          type="button"
-          onClick={() => setSearchAsOpen(true)}
-          className="inline-flex min-h-11 items-center sm:min-h-8 text-xs text-text-muted hover:text-text hover:underline"
-        >
-          Search with a different name…
-        </button>
+      {checkedAt && ((onSearchAs && !showEmptyHelpers && !searchAsOpen) || (onPasteText && !showPasteHelper)) && (
+        <div className="flex flex-wrap items-center gap-3">
+          {onSearchAs && !showEmptyHelpers && !searchAsOpen && (
+            <button
+              type="button"
+              onClick={() => setSearchAsOpen(true)}
+              className="inline-flex min-h-11 items-center sm:min-h-8 text-xs text-text-muted hover:text-text hover:underline"
+            >
+              Search with a different name…
+            </button>
+          )}
+          {onPasteText && !showPasteHelper && (
+            <button
+              type="button"
+              onClick={() => setPasteOpen(true)}
+              className="inline-flex min-h-11 items-center sm:min-h-8 text-xs text-text-muted hover:text-text hover:underline"
+            >
+              Paste event / ticket text…
+            </button>
+          )}
+        </div>
       )}
 
-      {(showEmptyHelpers || showSearchAs) && (
+      {(showEmptyHelpers || showSearchAs || showPasteHelper) && (
         <div className="space-y-3 rounded-control border border-line bg-surface-2/40 p-3">
           {showEmptyHelpers && (
             <p className="text-xs text-text-muted">

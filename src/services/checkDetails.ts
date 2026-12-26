@@ -1,6 +1,7 @@
 // The source rows of the Check details card. Pure, so the rows can be tested against the reply alone.
 import type { DetailCandidate, DetailsStatus } from '../server/events/types';
 import { MONTH_SHORT } from '../server/lineup/months';
+import { cityWithRegion, regionCode } from '../server/events/regions';
 
 export const CHECK_SOURCES = [
   { type: 'ticketmaster', label: 'Ticketmaster' },
@@ -73,13 +74,18 @@ export interface CandidateRowParts {
 
 // The words for one picker row. Missing fields are named as missing, never guessed. Sources that agree are counted by page.
 export function candidateRowParts(c: DetailCandidate): CandidateRowParts {
-  const place = [c.city, c.region].map((p) => p?.trim()).filter((p): p is string => Boolean(p));
+  const rawCity = c.city?.trim() ?? '';
+  const code = regionCode(c.region) ?? c.region?.trim() ?? '';
+  const hasTrailingRegion =
+    Boolean(rawCity && code) &&
+    new RegExp(`,\\s*${code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i').test(rawCity);
+  const place = hasTrailingRegion ? rawCity : cityWithRegion(c.city, c.region);
   const sourceCount = new Set(c.sources.map((s) => s.sourceUrl || s.sourceType)).size;
   return {
     name: c.name?.trim() || 'No name given',
     date: candidateDateLabel(c.startDate) ?? 'no date yet',
     venue: c.venue?.trim() || 'no venue yet',
-    place: place.length ? place.join(', ') : 'no city yet',
+    place: place || 'no city yet',
     sourceCount,
     sourceText: sourceCount === 1 ? '1 source' : `${sourceCount} sources`,
   };
