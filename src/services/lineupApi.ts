@@ -57,7 +57,7 @@ import type { ConfirmRequest } from '../server/lineup/learning';
 import type { CanonicalConfirmInput, CanonicalDiff } from '../server/lineup/canonicalIngest';
 import type { ArtistAppearance, ArtistChangeImpact, CanonicalArtistRecord, CanonicalEditionSummary, CanonicalOperation } from '../server/entities/canonicalManage';
 import type { EditionSuggestion, MergeSummary } from '../server/lineup/store/types';
-import type { DetailCandidate, EventDetails, EventField, EventWeather, LineupSummary, LoggedEvent } from '../server/events/types';
+import type { BundleApplyPayload, DetailCandidate, EventDetails, EventField, EventWeather, LineupSummary, LoggedEvent } from '../server/events/types';
 import type { EventPatch } from '../server/events/service';
 import type { ActivityEntry } from '../server/events/activityLog';
 import type { EmailImport, MergeField } from '../server/events/email/types';
@@ -433,12 +433,17 @@ export const eventsApi = {
     ).then((r) => r.nights),
   changeDate: (id: string, body: { date?: string; editionId?: string }) =>
     request<{ event: LoggedEvent }>(`/api/events/${encodeURIComponent(id)}/change-date`, post(body)).then((r) => r.event),
-  pick: (id: string, candidateId?: string, fields?: EventField[], resolutionOrigin?: ResolutionOrigin) => {
+  pick: (id: string, candidateId?: string, fields?: EventField[], resolutionOrigin?: ResolutionOrigin, bundle?: BundleApplyPayload) => {
     const origin = resolutionOrigin ?? (candidateId ? pendingPickOrigins.get(candidateId) : undefined);
     if (candidateId) pendingPickOrigins.delete(candidateId);
     return request<{ event: LoggedEvent }>(
       `/api/events/${id}/details/pick`,
-      post({ candidateId, fields, ...(origin ? { resolutionOrigin: origin } : {}) }),
+      post({
+        candidateId,
+        fields,
+        ...(origin ? { resolutionOrigin: origin } : {}),
+        ...(bundle ?? {}),
+      }),
     ).then((r) => r.event);
   },
   // "Keep mine" (Stage 5.3): removes the "Did you mean?" near matches and changes nothing else.

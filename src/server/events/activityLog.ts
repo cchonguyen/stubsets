@@ -1,20 +1,47 @@
-import type { LoggedEvent } from './types';
+import type { AcceptedBundleField, LoggedEvent } from './types';
 
 // The activity log's rules, kept pure so they can be tested without a database.
 // Undo writes a value back only if the field still holds the value the change wrote.
 // That is the same rule as the sync rule: never overwrite a newer edit with an older copy.
 
 export type ActivityAction = 'create' | 'update' | 'delete' | 'restore' | 'undo';
-export type ResolutionOrigin = 'structured' | 'fallback' | 'snippet' | 'pasted' | 'manual';
+export type ResolutionOrigin = 'catalog_tier0' | 'structured' | 'fallback' | 'deep_page' | 'snippet' | 'pasted' | 'manual';
 
-const pendingResolutionOrigins = new Map<string, ResolutionOrigin>();
+export const ACCEPTED_BUNDLE_FIELDS: ReadonlySet<AcceptedBundleField> = new Set([
+  'date',
+  'endDate',
+  'venue',
+  'region',
+  'format',
+  'series',
+  'performers',
+]);
+
+export interface ResolutionTelemetry {
+  resolutionOrigin: ResolutionOrigin;
+  acceptedFields?: AcceptedBundleField[];
+  performersAddedCount?: number;
+}
+
+const pendingResolutionTelemetry = new Map<string, ResolutionTelemetry>();
+
+export function tagNextResolutionTelemetry(eventId: string, telemetry: ResolutionTelemetry): void {
+  const acceptedFields = telemetry.acceptedFields?.filter((f) => ACCEPTED_BUNDLE_FIELDS.has(f));
+  pendingResolutionTelemetry.set(eventId, {
+    resolutionOrigin: telemetry.resolutionOrigin,
+    ...(acceptedFields?.length ? { acceptedFields: [...new Set(acceptedFields)] } : {}),
+    ...(typeof telemetry.performersAddedCount === 'number' && Number.isFinite(telemetry.performersAddedCount)
+      ? { performersAddedCount: Math.max(0, Math.floor(telemetry.performersAddedCount)) }
+      : {}),
+  });
+}
 
 export function tagNextResolutionOrigin(eventId: string, origin: ResolutionOrigin): void {
-  pendingResolutionOrigins.set(eventId, origin);
+  tagNextResolutionTelemetry(eventId, { resolutionOrigin: origin });
 }
 
 export function clearPendingResolutionOrigin(eventId: string): void {
-  pendingResolutionOrigins.delete(eventId);
+  pendingResolutionTelemetry.delete(eventId);
 }
 
 export interface ActivityEntry {
@@ -290,15 +317,21 @@ export function diffEvent(before: LoggedEvent | null, after: LoggedEvent, isCiph
     const kept = (v: unknown) => (sensitive && !isCipher(v) ? null : v ?? null);
     drafts.push({ eventId: after.id, action: 'update', field: key, before: lost ? null : kept(b), after: lost ? null : kept(a), sensitive });
   }
-  const resolutionOrigin = pendingResolutionOrigins.get(after.id);
-  if (resolutionOrigin) {
-    pendingResolutionOrigins.delete(after.id);
+  const telemetry = pendingResolutionTelemetry.get(after.id);
+  if (telemetry) {
+    pendingResolutionTelemetry.delete(after.id);
     drafts.push({
       eventId: after.id,
       action: 'update',
       field: 'resolutionOrigin',
       before: null,
-      after: { resolutionOrigin },
+      after: {
+        resolutionOrigin: telemetry.resolutionOrigin,
+        ...(telemetry.acceptedFields?.length ? { acceptedFields: telemetry.acceptedFields } : {}),
+        ...(typeof telemetry.performersAddedCount === 'number'
+          ? { performersAddedCount: telemetry.performersAddedCount }
+          : {}),
+      },
       sensitive: false,
     });
   }

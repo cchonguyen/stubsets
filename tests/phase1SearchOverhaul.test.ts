@@ -408,7 +408,11 @@ test('POST /details/paste emits one details_paste JSON log without raw pasted te
     const activity = await store.listActivity(50);
     const tagRow = activity.find((a) => a.eventId === ev.id && a.field === 'resolutionOrigin');
     assert.ok(tagRow, 'expected resolutionOrigin activity_log entry');
-    assert.deepEqual(tagRow!.after, { resolutionOrigin: 'pasted' });
+    assert.deepEqual(tagRow!.after, {
+      resolutionOrigin: 'pasted',
+      acceptedFields: ['date', 'venue', 'region'],
+      performersAddedCount: 0,
+    });
   } finally {
     console.log = origLog;
   }
@@ -888,4 +892,164 @@ test('Slice 2.5: hint-aware leavesGap allows Brave on unmatched city/date hint a
   assert.equal(leavesGap(stub, stops as any, { city: 'Seattle' }), true);
   assert.equal(leavesGap(stub, stops as any, { dateWindow: { from: '2027-01-29', to: '2027-01-31' } }), true);
   assert.equal(leavesGap(stub, stops as any, { city: 'Austin' }), false);
+});
+
+test('Slice 3: 4-state inferredFormat selection, club vs festival performer defaults, provenance, and cache key', async () => {
+  const {
+    candidateCacheKey,
+    candidateProvenanceLabel,
+    initialFormatSelection,
+    initialPerformerSelection,
+  } = await import('../src/components/CheckDetails.tsx');
+
+  // 4-state format UI
+  assert.equal(initialFormatSelection(null, null).mode, 'hidden');
+  assert.equal(initialFormatSelection(null, { format: 'club_night', reason: 'Venue default' }).mode, 'default_on');
+  assert.equal(initialFormatSelection('club_night', { format: 'club_night', reason: 'Venue default' }).mode, 'confirmed');
+  const conflict = initialFormatSelection('concert', { format: 'festival', reason: 'Multi-day' });
+  assert.equal(conflict.mode, 'conflict');
+  if (conflict.mode === 'conflict') {
+    assert.equal(conflict.replaceFormat, true);
+    assert.equal(conflict.currentLabel, 'Concert');
+    assert.equal(conflict.label, 'Festival');
+  }
+
+  // Performer defaults: club <= 6 checked, festival > 6 or format === 'festival' unchecked, unlinked excluded, existing Added excluded.
+  const clubPerfs = [
+    { rawName: 'Seven Lions', artistKey: 'seven lions', role: 'unknown' as const },
+    { rawName: 'Already Added', artistKey: 'already added', role: 'unknown' as const },
+    { rawName: 'Unlinked Act', artistKey: null, role: 'unknown' as const },
+  ];
+  const clubSel = initialPerformerSelection(clubPerfs, ['already added'], 'club_night');
+  assert.deepEqual(clubSel.checked, ['seven lions']);
+  assert.equal(clubSel.isFestivalBill, false);
+
+  const festSel = initialPerformerSelection(clubPerfs, ['already added'], 'festival');
+  assert.deepEqual(festSel.checked, []);
+  assert.equal(festSel.isFestivalBill, true);
+
+  // Provenance labels
+  assert.equal(candidateProvenanceLabel({ id: '1', origin: 'catalog_tier0', sources: [] }), 'From catalog');
+  assert.equal(candidateProvenanceLabel({ id: '2', origin: 'snippet', sources: [] }), 'From search preview');
+  assert.equal(candidateProvenanceLabel({ id: '3', origin: 'pasted', sources: [] }), 'From pasted text');
+  assert.equal(
+    candidateProvenanceLabel({ id: '4', sources: [{ sourceType: 'ticketmaster', sourceUrl: 'https://tm.example', fields: [] }] }),
+    'From Ticketmaster',
+  );
+  assert.equal(
+    candidateProvenanceLabel({ id: '5', sources: [{ sourceType: 'discovered', sourceUrl: 'https://web.example', fields: [], readBy: 'gemini' }] }),
+    'From web page',
+  );
+
+  // Keyed (eventId, effectiveSearchQuery) retention invalidates on query or event change
+  assert.equal(candidateCacheKey('ev-1', 'Seven Lions  Afterparty'), candidateCacheKey('ev-1', 'seven lions afterparty'));
+  assert.notEqual(candidateCacheKey('ev-1', 'Seven Lions'), candidateCacheKey('ev-1', 'Seven Lions Gothic'));
+  assert.notEqual(candidateCacheKey('ev-1', 'Seven Lions'), candidateCacheKey('ev-2', 'Seven Lions'));
+});
+
+test('Slice 3: pasteEventText deprioritizes Order Date when show date exists and preserves solitary/same-clause show dates', () => {
+  const receipt = 'Order Date: Aug 1, 2024\nShow Date: Sep 27, 2024\nVenue: Gothic Theatre\nEnglewood, CO';
+  const parsed = parsePastedEventText(receipt);
+  assert.equal(parsed?.startDate, '2024-09-27');
+  assert.equal(parsed?.chooseOnly, true);
+
+  const sameLine = 'Order #8421 — Show Date: Oct 12, 2024\nVenue: Exchange LA\nLos Angeles, CA';
+  const parsedSameLine = parsePastedEventText(sameLine);
+  assert.equal(parsedSameLine?.startDate, '2024-10-12');
+  assert.equal(parsedSameLine?.chooseOnly, true);
+
+  const solitary = 'Purchased on: Nov 2, 2024\nVenue: Shrine Expo Hall\nLos Angeles, CA';
+  const parsedSolitary = parsePastedEventText(solitary);
+  assert.equal(parsedSolitary?.startDate, '2024-11-02');
+  assert.equal(parsedSolitary?.chooseOnly, true);
+});
+
+test('Slice 3: POST /details/pick enforces replaceFormat guard, skips null artistKey, keeps title immutable, and logs allowlisted telemetry', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'slice3-pick-'));
+  const store = new FileLineupStore(dir);
+
+  const base = {
+    ...newEvent('Seven Lions red rocks after party', NOW),
+    format: 'concert',
+    details: {
+      status: 'choose' as const,
+      checkedAt: NOW.toISOString(),
+      notes: [],
+      candidates: [
+        {
+          id: 'c-after',
+          editionId: 'ed-parent-festival', // must NOT bind on afterparty
+          name: 'Seven Lions at Gothic Theatre',
+          startDate: '2024-09-27',
+          venue: 'Gothic Theatre',
+          city: 'Englewood',
+          region: 'CO',
+          seriesName: 'Red Rocks',
+          origin: 'snippet' as const,
+          inferredFormat: { format: 'afterparty', by: 'name' as const, reason: 'Name says after party' },
+          sources: [
+            {
+              sourceType: 'discovered' as const,
+              sourceUrl: 'https://secret.example/ticket?id=999',
+              fields: ['startDate', 'venue', 'city', 'region'] as Array<'startDate' | 'venue' | 'city' | 'region'>,
+            },
+          ],
+        },
+      ],
+    },
+  };
+  await store.putEvent(base);
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api', eventsRouter({ store, fetcher: fakeFetcher({}).fetcher, now: () => NOW } as any, { kick: () => undefined }, []));
+
+  // 1. Without replaceFormat: format stays 'concert', editionId is NOT bound on afterparty, null artistKey ignored, title immutable.
+  const r1 = await dispatch(app, {
+    method: 'POST',
+    url: `/api/events/${base.id}/details/pick`,
+    body: {
+      candidateId: 'c-after',
+      resolutionOrigin: 'snippet',
+      format: 'afterparty',
+      performers: [
+        { rawName: 'Seven Lions', artistKey: 'seven lions' },
+        { rawName: 'Secret Unlinked Opener', artistKey: null },
+      ],
+    },
+  });
+  assert.equal(r1.status, 200);
+  const ev1 = r1.json().event;
+  assert.equal(ev1.name, 'Seven Lions red rocks after party');
+  assert.equal(ev1.editionId, undefined);
+  assert.equal(ev1.format, 'concert');
+  assert.equal(ev1.seen?.length, 1);
+  assert.equal(ev1.seen?.[0]?.key, 'seven lions');
+
+  const logs = await store.listActivity(20);
+  const telRow = logs.find((l: any) => l.field === 'resolutionOrigin');
+  assert.ok(telRow);
+  const serialized = JSON.stringify(telRow);
+  assert.ok(!serialized.includes('Secret Unlinked Opener'));
+  assert.ok(!serialized.includes('Seven Lions'));
+  assert.ok(!serialized.includes('secret.example'));
+  assert.equal((telRow.after as any).performersAddedCount, 1);
+  assert.ok((telRow.after as any).acceptedFields.includes('performers'));
+  assert.ok(!(telRow.after as any).acceptedFields.includes('format'));
+
+  // 2. With replaceFormat: true -> format updates cleanly.
+  const ev2Seed = { ...ev1, details: base.details };
+  await store.putEvent(ev2Seed);
+  const r2 = await dispatch(app, {
+    method: 'POST',
+    url: `/api/events/${base.id}/details/pick`,
+    body: {
+      candidateId: 'c-after',
+      resolutionOrigin: 'snippet',
+      format: 'afterparty',
+      replaceFormat: true,
+    },
+  });
+  assert.equal(r2.status, 200);
+  assert.equal(r2.json().event.format, 'afterparty');
 });

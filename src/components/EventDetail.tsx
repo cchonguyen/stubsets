@@ -3052,12 +3052,15 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
             suggestions={checkOffers}
             onCheck={() => void run("research", () => eventsApi.research(event.id))}
             onGemini={() => void run("research-gemini", () => eventsApi.research(event.id, true))}
-            onPick={(id: string) => void run("pick", () => eventsApi.pick(event.id, id))}
+            onPick={(id, bundle) => void run("pick", () => eventsApi.pick(event.id, id, undefined, undefined, bundle))}
             onNone={() => void run("pick", () => eventsApi.pick(event.id))}
             onDismissCanon={() => void run("dismiss-canon", () => eventsApi.dismissCanon(event.id))}
             dismissBusy={busy === "dismiss-canon"}
             nearMatches={details.nearMatches}
             yours={{ startDate: event.startDate, venue: event.venue, city: event.city }}
+            eventId={event.id}
+            eventFormat={event.format ?? null}
+            existingSeenKeys={(event.seen ?? []).map((s) => s.key)}
             eventName={event.name}
             eventYear={event.year}
             eventCity={event.city}

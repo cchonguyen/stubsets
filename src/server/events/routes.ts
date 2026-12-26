@@ -7,13 +7,14 @@ import { JobRunner } from '../lineup/service';
 import { DetailFinder, defaultFinders, dismissNearMatches, pickCandidate, researchCatalogFor, researchEvent, type DetailsLookupDiagnostics, type ResolutionOrigin } from './details';
 import { geminiReader, type ReaderInference } from './detailsGemini';
 import { parsePastedEventTextWithDiagnostics } from './pasteEventText';
-import { clearPendingResolutionOrigin, tagNextResolutionOrigin } from './activityLog';
+import { clearPendingResolutionOrigin, tagNextResolutionTelemetry } from './activityLog';
+import { isFormatKey } from '../../shared/formats';
 import { cityPoint, citySuggestions, placeGuess } from './place';
 import { applyLinkedPatch, editionPlaceValue, ensureCaptured, loadTourSiblings, loadVenueFormats, recordOverrides, resetEventOverrides, resolveEvent, resolveEvents, unlinkEvent } from './inherit';
 import { applyPatch, clashfinderChoices, EventPatch, lineupSummary, newEvent, newEventFromEdition, sortEvents, withTypedArtist, startBulkLookups, startLineupLookup } from './service';
 import { enterTourOutcome, placeKey, splitArtistAndPlace } from '../tours/match';
 import { tourStopChoices, typedArtistKey } from '../lineup/routes';
-import { DetailCandidate, EVENT_FIELDS, EventField, LineupSummary, LoggedEvent } from './types';
+import { AcceptedBundleField, DetailCandidate, EVENT_FIELDS, EventField, LineupSummary, LoggedEvent } from './types';
 import { isVerifiedStatus } from '../lineup/store/types';
 import { recordWhoISawTicks } from '../canon/memberTick';
 import { ensureDraftEdition } from '../canon/draftEdition';
@@ -889,8 +890,17 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
   });
 
   // Pick a suggestion ({ candidateId }), take some of its fields
-  // ({ candidateId, fields }), or dismiss them all ({}).
-  const RESOLUTION_ORIGINS = new Set<ResolutionOrigin>(['structured', 'fallback', 'snippet', 'pasted', 'manual']);
+  // ({ candidateId, fields }), apply an Enrichment Bundle, or dismiss them all ({}).
+  const RESOLUTION_ORIGINS = new Set<ResolutionOrigin>([
+    'catalog_tier0',
+    'structured',
+    'fallback',
+    'deep_page',
+    'snippet',
+    'pasted',
+    'manual',
+  ]);
+  const AFTERPARTY_TITLE_RE = /\b(after\s*party|afterparty|pre\s*party|preparty)\b/i;
   router.post('/events/:id/details/pick', async (req, res) => {
     try {
       const event = await load(req.params.id, res);
@@ -902,15 +912,102 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
       const rawOrigin = typeof req.body?.resolutionOrigin === 'string' ? (req.body.resolutionOrigin as ResolutionOrigin) : undefined;
       const resolutionOrigin = rawOrigin && RESOLUTION_ORIGINS.has(rawOrigin) ? rawOrigin : undefined;
       const cand = candidateId ? event.details.candidates.find((x) => x.id === candidateId) : undefined;
-      const saveWithOrigin = async (ev: LoggedEvent) => {
-        if (resolutionOrigin) tagNextResolutionOrigin(ev.id, resolutionOrigin);
+      const isAfterparty =
+        AFTERPARTY_TITLE_RE.test(event.name ?? '') ||
+        cand?.inferredFormat?.format === 'afterparty' ||
+        cand?.inferredFormat?.format === 'pre_party';
+      const isTier23Origin = resolutionOrigin === 'snippet' || resolutionOrigin === 'pasted' || cand?.origin === 'snippet' || cand?.origin === 'pasted';
+      const saveWithTelemetry = async (
+        ev: LoggedEvent,
+        acceptedFields?: AcceptedBundleField[],
+        performersAddedCount?: number,
+      ) => {
+        if (resolutionOrigin || acceptedFields?.length) {
+          tagNextResolutionTelemetry(ev.id, {
+            resolutionOrigin: resolutionOrigin ?? 'structured',
+            acceptedFields,
+            performersAddedCount,
+          });
+        }
         try {
           return await saveEvent(ev);
         } finally {
-          if (resolutionOrigin) clearPendingResolutionOrigin(ev.id);
+          clearPendingResolutionOrigin(ev.id);
         }
       };
-      if (cand?.editionId && !fields?.length) {
+
+      const computeAcceptedFields = (before: LoggedEvent, after: LoggedEvent, performersAddedCount: number): AcceptedBundleField[] => {
+        const out: AcceptedBundleField[] = [];
+        if (after.startDate && after.startDate !== before.startDate) out.push('date');
+        if (after.endDate && after.endDate !== before.endDate) out.push('endDate');
+        if (after.venue && after.venue !== before.venue) out.push('venue');
+        if (after.region && after.region !== before.region) out.push('region');
+        if (after.format && after.format !== before.format) out.push('format');
+        if (after.series && after.series !== before.series) out.push('series');
+        if (performersAddedCount > 0) out.push('performers');
+        return out;
+      };
+
+      // Apply optional personal Enrichment Bundle extras (format with replaceFormat guard,
+      // series, endDate, region, and matched personal logged_event_sets via event.seen).
+      // Never mutates event.name, captured.name, overrides.name, canonical_artists, or shared performances.
+      const applyBundleExtras = (base: LoggedEvent): { event: LoggedEvent; performersAddedCount: number } => {
+        let next: LoggedEvent = base;
+        let performersAddedCount = 0;
+
+        const rawEndDate = typeof req.body?.endDate === 'string' ? req.body.endDate.trim() : undefined;
+        if (rawEndDate && /^\d{4}-\d{2}-\d{2}$/.test(rawEndDate) && !next.endDate) {
+          next = { ...next, endDate: rawEndDate };
+        }
+        const rawRegion = typeof req.body?.region === 'string' ? req.body.region.trim() : undefined;
+        if (rawRegion && !next.region) {
+          next = { ...next, region: rawRegion };
+        }
+        const rawFormat = typeof req.body?.format === 'string' ? req.body.format.trim() : undefined;
+        const replaceFormat = req.body?.replaceFormat === true;
+        if (rawFormat && isFormatKey(rawFormat)) {
+          if (event.format == null || event.format === '') {
+            next = { ...next, format: rawFormat };
+          } else if (event.format !== rawFormat && replaceFormat) {
+            next = { ...next, format: rawFormat };
+          }
+          // If event.format === rawFormat, leave unchanged (omitted from acceptedFields).
+          // If event.format differs and !replaceFormat, server guard ignores the overwrite.
+        }
+        const rawSeriesName =
+          typeof req.body?.seriesName === 'string' && req.body.seriesName.trim()
+            ? req.body.seriesName.trim()
+            : cand?.seriesName?.trim();
+        if (rawSeriesName && !next.series && !isAfterparty) {
+          next = { ...next, series: rawSeriesName };
+        }
+
+        // Personal logged_event_sets staging (artist_key is NOT NULL in migration 0093,
+        // so server ignores artistKey === null and never inserts into canonical_artists).
+        if (Array.isArray(req.body?.performers) && req.body.performers.length > 0) {
+          const existingSeen = Array.isArray(next.seen) ? [...next.seen] : [];
+          const existingKeys = new Set(existingSeen.map((s) => normalizeName(s.key || s.name)).filter(Boolean));
+          for (const item of req.body.performers) {
+            if (!item || typeof item !== 'object') continue;
+            const artistKey = typeof item.artistKey === 'string' ? item.artistKey.trim() : '';
+            if (!artistKey) continue; // NOT NULL constraint on logged_event_sets.artist_key
+            const normKey = normalizeName(artistKey);
+            if (!normKey || existingKeys.has(normKey)) continue;
+            const displayName = typeof item.rawName === 'string' && item.rawName.trim() ? item.rawName.trim() : artistKey;
+            existingSeen.push({ key: normKey, name: displayName, from: 'lineup' });
+            existingKeys.add(normKey);
+            performersAddedCount += 1;
+          }
+          if (performersAddedCount > 0) {
+            next = { ...next, seen: existingSeen };
+          }
+        }
+
+        return { event: next, performersAddedCount };
+      };
+
+      // Tier 0/1 verified edition link only when NOT an afterparty and NOT a Tier 2/3 snippet/pasted origin.
+      if (cand?.editionId && !fields?.length && !isAfterparty && !isTier23Origin) {
         const edition = await deps.store.getEdition(cand.editionId);
         if (!edition || !isVerifiedStatus(edition.status)) return res.status(404).json({ error: 'Edition not found.' });
         const base = ensureCaptured(event);
@@ -928,7 +1025,7 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
           }
         }
         const nowIso = deps.now().toISOString();
-        const linkedDraft: LoggedEvent = {
+        const linkedBase: LoggedEvent = {
           ...base,
           editionId: edition.id,
           overrides: {},
@@ -936,15 +1033,19 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
           details: { ...base.details, status: 'matched', candidates: [] },
           updatedAt: nowIso,
         };
+        const { event: linkedDraft, performersAddedCount } = applyBundleExtras(linkedBase);
         if (!linkedDraft.attendance && isAhead(resolveEvent(linkedDraft, edition), nowIso.slice(0, 10))) {
           linkedDraft.attendance = 'planned';
         }
-        const saved = await saveWithOrigin(linkedDraft);
+        const acceptedFields = computeAcceptedFields(event, linkedDraft, performersAddedCount);
+        const saved = await saveWithTelemetry(linkedDraft, acceptedFields, performersAddedCount);
         const { event: shown, job } = await completeEditionLink(saved, edition);
         return res.json(job ? { event: shown, job } : { event: shown });
       }
-      const updated = pickCandidate(event, candidateId, deps.now(), fields);
-      res.json({ event: await saveWithOrigin(updated) });
+      const picked = pickCandidate(event, candidateId, deps.now(), fields);
+      const { event: updated, performersAddedCount } = applyBundleExtras(picked);
+      const acceptedFields = computeAcceptedFields(event, updated, performersAddedCount);
+      res.json({ event: await saveWithTelemetry(updated, acceptedFields, performersAddedCount) });
     } catch (err) {
       fail(res, err);
     }
