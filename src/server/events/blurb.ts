@@ -222,21 +222,31 @@ export async function decomposeBlurb(
   }
 
   // 2b. Single indexed batched event_series lookup reusing cleanSeriesName() + seriesSlugFor().
+  // Include unstripped rawName so full-title afterparty series (e.g. "Seven Lions red rocks after party")
+  // resolve at Tier 0 while keeping isAfterparty: true and afterparty format precedence intact.
   if (typeof store.findSeriesByAliases === 'function') {
     const cleanedSeries = cleanSeriesName(cleaned);
-    const seriesPhrases = [...new Set([cleanedSeries, cleaned, ...candidateVenuePhrases(tokens)].filter((p) => p && p.length >= 2))];
+    const seriesPhrases = [
+      ...new Set(
+        [cleanSeriesName(rawName), rawName, cleanedSeries, cleaned, ...candidateVenuePhrases(tokens)].filter(
+          (p) => p && p.length >= 2,
+        ),
+      ),
+    ];
     if (seriesPhrases.length) {
       const seriesHits = await store.findSeriesByAliases(seriesPhrases);
       if (seriesHits.length > 0) {
         const phraseNorms = new Set(seriesPhrases.map((p) => normalizeName(cleanSeriesName(p))).filter(Boolean));
         const phraseSlugs = new Set(seriesPhrases.map((p) => seriesSlugFor(cleanSeriesName(p))).filter(Boolean));
+        const rawNorm = normalizeName(rawName);
+        const cleanedNorm = normalizeName(cleaned);
         const scoreSeries = (s: (typeof seriesHits)[number]) => {
           const names = [s.name, ...(s.aliases ?? [])];
           let best = 0;
           for (const n of names) {
             const nn = normalizeName(cleanSeriesName(n));
             if (phraseNorms.has(nn) || phraseSlugs.has(s.slug)) best = Math.max(best, 100 + nn.length);
-            else if (nn && (` ${normalizeName(cleaned)} `.includes(` ${nn} `))) best = Math.max(best, nn.length);
+            else if (nn && (` ${rawNorm} `.includes(` ${nn} `) || ` ${cleanedNorm} `.includes(` ${nn} `))) best = Math.max(best, nn.length);
           }
           return best;
         };

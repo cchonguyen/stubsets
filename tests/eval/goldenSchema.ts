@@ -42,6 +42,7 @@ export interface GoldenEvalCase {
       sourceType: 'ticketmaster' | 'setlistfm' | 'clashfinder';
       sourceUrl: string;
       name?: string;
+      tourName?: string;
       startDate?: string;
       endDate?: string;
       venue?: string;

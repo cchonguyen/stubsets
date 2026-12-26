@@ -24,6 +24,7 @@ import type { GuardedReader } from '../reader/guardedReader';
 import { currentBudget } from '../lineup/budget';
 import { startTrace, type Trace } from '../telemetry/trace';
 import { geminiReader } from './detailsGemini';
+import { cleanSeriesName } from '../lineup/seriesResolve';
 import { guessFormat } from './formatGuess';
 import { DetailCandidate, DetailsStatus, EventDetails, EventField, EventTypeHint, EVENT_FIELDS, LoggedEvent, StagedPerformer } from './types';
 import type { ResolutionOrigin } from './activityLog';
@@ -295,6 +296,7 @@ export const setlistfmFinder: DetailFinder = {
         ? s.venue.city.stateCode.trim()
         : undefined;
       const eventTypeHints: EventTypeHint[] = /\bfestival\b/i.test(`${s.tour?.name ?? ''} ${s.info ?? ''}`) ? ['festival'] : [];
+      const tourName = typeof s.tour?.name === 'string' && s.tour.name.trim() ? s.tour.name.trim() : undefined;
       const c = candidate('setlistfm', url, {
         name: s.artist?.name,
         startDate: y ? `${y}-${m}-${d}` : undefined,
@@ -305,6 +307,7 @@ export const setlistfmFinder: DetailFinder = {
       });
       return {
         ...c,
+        ...(tourName ? { tourName } : {}),
         performers: [{ name: String(s.artist.name), sourceType: 'setlistfm' as const, sourceUrl: url }],
         ...(eventTypeHints.length ? { eventTypeHints } : {}),
       };
@@ -504,7 +507,7 @@ export function mergeCandidates(all: DetailCandidate[]): DetailCandidate[] {
       out.push({ ...c, sources: [...c.sources], ...(c.weekends?.length ? { weekends: [...c.weekends] } : {}) });
       continue;
     }
-    for (const f of ['name', ...EVENT_FIELDS] as const) if (!same[f] && c[f]) same[f] = c[f];
+    for (const f of ['name', 'tourName', ...EVENT_FIELDS] as const) if (!same[f] && c[f]) same[f] = c[f];
     if (c.weekends?.length) same.weekends = [...c.weekends];
     same.sources.push(...c.sources);
     if (c.performers?.length) same.performers = [...(same.performers ?? []), ...c.performers];
@@ -525,11 +528,31 @@ export function venueMatches(typed: string | undefined, venue: string | undefine
   return a === b || a.includes(b) || b.includes(a);
 }
 
-// Stage 5.1 of docs/specs/event-fetch-upgrade-prd.md: venue match first, then more sources, then earlier date.
-export function rankCandidates(cands: DetailCandidate[], typedVenue?: string): DetailCandidate[] {
+export function cityMatchesHint(typedCity?: string, candCity?: string): boolean {
+  if (!typedCity || !candCity) return false;
+  const bareA = normalizeName(typedCity.split(',')[0]);
+  const bareB = normalizeName(candCity.split(',')[0]);
+  if (!bareA || !bareB) return false;
+  return bareA === bareB;
+}
+
+// Stage 5.1 of docs/specs/event-fetch-upgrade-prd.md: venue/city/date hint matches first, then more sources, then earlier date.
+export function rankCandidates(
+  cands: DetailCandidate[],
+  typedVenue?: string,
+  hints?: { city?: string; startDate?: string; dateWindow?: { from: string; to: string } },
+): DetailCandidate[] {
+  const dateScore = (c: DetailCandidate) => {
+    if (!c.startDate) return 0;
+    if (hints?.startDate && covers(c, hints.startDate)) return 2;
+    if (hints?.dateWindow && c.startDate >= hints.dateWindow.from && c.startDate <= hints.dateWindow.to) return 1;
+    return 0;
+  };
   return [...cands].sort(
     (a, b) =>
+      dateScore(b) - dateScore(a) ||
       Number(venueMatches(typedVenue, b.venue)) - Number(venueMatches(typedVenue, a.venue)) ||
+      Number(cityMatchesHint(hints?.city, b.city)) - Number(cityMatchesHint(hints?.city, a.city)) ||
       b.sources.length - a.sources.length ||
       (a.startDate ?? '9999').localeCompare(b.startDate ?? '9999'),
   );
@@ -1023,10 +1046,31 @@ async function timedFind(f: DetailFinder, query: DetailQuery, fetcher: Fetcher, 
   }
 }
 
-// The free finders leave a gap when, without a full date, none of their candidates gives a date, or, with a
-// full date, a field you left empty (venue or city) is answered by none of them. Only then is web search worth its call.
-export function leavesGap(event: LoggedEvent, found: DetailCandidate[]): boolean {
-  if (!event.startDate) return !found.some((c) => c.startDate);
+// The free finders leave a gap when, without a full date, none of their candidates gives a date (or an explicit
+// city/venue/dateWindow hint goes unmatched by all returned stops), or, with a full date, a field you left empty
+// (venue or city) is answered by none of them. Unhinted bare-artist stubs keep Brave suppressed when structured
+// tour stops exist.
+export function leavesGap(
+  event: LoggedEvent,
+  found: DetailCandidate[],
+  hints?: { city?: string; venue?: string; startDate?: string; dateWindow?: { from: string; to: string } },
+): boolean {
+  if (!event.startDate) {
+    if (!found.some((c) => c.startDate)) return true;
+    const explicitVenue = hints?.venue ?? event.venue;
+    const explicitCity = hints?.city ?? event.city;
+    const explicitWindow = hints?.dateWindow;
+    if (explicitVenue || explicitCity || explicitWindow) {
+      const anyMatch = found.some((c) => {
+        if (explicitVenue && !venueMatches(explicitVenue, c.venue)) return false;
+        if (explicitCity && !cityMatchesHint(explicitCity, c.city)) return false;
+        if (explicitWindow && !(c.startDate && c.startDate >= explicitWindow.from && c.startDate <= explicitWindow.to)) return false;
+        return true;
+      });
+      if (!anyMatch) return true;
+    }
+    return false;
+  }
   return (!event.venue && !found.some((c) => c.venue)) || (!event.city && !found.some((c) => c.city));
 }
 
@@ -1294,8 +1338,19 @@ export async function researchEvent(
       }
     }
     const web = enabled.filter((f) => f.id === 'discovered');
-    if (web.length && leavesGap(event, found)) await runFinders(web, query);
-    else if (web.length) notes.push('discovered: not searched; the free sources answered the gaps.');
+    if (
+      web.length &&
+      leavesGap(event, found, {
+        city: query.city,
+        venue: query.venue,
+        startDate: query.startDate,
+        dateWindow: query.dateWindow,
+      })
+    ) {
+      await runFinders(web, query);
+    } else if (web.length) {
+      notes.push('discovered: not searched; the free sources answered the gaps.');
+    }
   };
   await search(q, true);
   // You may have renamed the event after saving it ("Coachella" to
@@ -1321,11 +1376,105 @@ export async function researchEvent(
     return NOISE_PERFORMER_RE.test(t);
   };
 
-  let merged = rankCandidates(mergeCandidates(found), event.venue).map((c) => ({
+  let merged = rankCandidates(mergeCandidates(found), event.venue, {
+    city: q.city,
+    startDate: event.startDate,
+    dateWindow: q.dateWindow,
+  }).map((c) => ({
     ...c,
     ...(!c.seriesSlug && blurb.seriesSlug ? { seriesSlug: blurb.seriesSlug } : {}),
     ...(!c.seriesName && blurb.seriesName ? { seriesName: blurb.seriesName } : {}),
   }));
+
+  // Batched post-resolution series matching (at most 1 findSeriesByAliases call across all top candidates).
+  // Matches both Setlist.fm tourName (and "${artist}: ${tourName}") and ticketing/Brave titles stripped of suffixes.
+  const stripTitleTails = (raw: string): string =>
+    raw
+      .replace(/\s*[·|]\s*.*$/, '')
+      .replace(/\s*-\s*on the\b.*$/i, '')
+      .replace(/,\s*[A-Za-z .'-]+(?:,\s*[A-Z]{2})?$/, '')
+      .trim();
+  if (typeof activeStore?.findSeriesByAliases === 'function' && merged.some((c) => !c.seriesSlug)) {
+    const phrasesByIndex = new Map<number, string[]>();
+    const allPostPhrases = new Set<string>();
+    const topSlice = merged.slice(0, MAX_CANDIDATES);
+    topSlice.forEach((c, idx) => {
+      if (c.seriesSlug) return;
+      const list = new Set<string>();
+      const addPhrase = (p?: string) => {
+        const trimmed = (p ?? '').trim();
+        if (trimmed.length < 3) return;
+        list.add(trimmed);
+        const cleaned = cleanSeriesName(trimmed);
+        if (cleaned.length >= 3) list.add(cleaned);
+        const stripped = stripTitleTails(trimmed);
+        if (stripped.length >= 3) {
+          list.add(stripped);
+          const strippedClean = cleanSeriesName(stripped);
+          if (strippedClean.length >= 3) list.add(strippedClean);
+        }
+      };
+      if (c.tourName) {
+        addPhrase(c.tourName);
+        const artist = blurb.artistName ?? c.name;
+        if (artist) addPhrase(`${artist}: ${c.tourName}`);
+      }
+      if (c.name) addPhrase(c.name);
+      for (const s of c.sources) {
+        if (s.quote && s.quote.length <= 160) {
+          // Brave/snippet titles often include ticketing suffixes ("Oliver Smith 'footprints' Album Tour, Seattle · Shotgun Tickets").
+          const head = s.quote.split(/[.\n…]/)[0];
+          addPhrase(head);
+        }
+      }
+      if (list.size > 0) {
+        phrasesByIndex.set(idx, [...list]);
+        for (const p of list) allPostPhrases.add(p);
+      }
+    });
+    if (allPostPhrases.size > 0) {
+      try {
+        const seriesHits = await activeStore.findSeriesByAliases([...allPostPhrases]);
+        if (seriesHits.length > 0) {
+          const hitBySlug = new Map(seriesHits.map((s) => [s.slug, s]));
+          const hitByNorm = new Map<string, (typeof seriesHits)[number]>();
+          for (const s of seriesHits) {
+            for (const n of [s.name, ...(s.aliases ?? [])]) {
+              const nn = normalizeName(cleanSeriesName(n));
+              if (nn && !hitByNorm.has(nn)) hitByNorm.set(nn, s);
+            }
+          }
+          for (const [idx, phrases] of phrasesByIndex.entries()) {
+            let matched: (typeof seriesHits)[number] | undefined;
+            for (const p of phrases) {
+              const bySlug = hitBySlug.get(seriesSlugFor(cleanSeriesName(p))) ?? hitBySlug.get(seriesSlugFor(p));
+              if (bySlug) {
+                matched = bySlug;
+                break;
+              }
+              const byNorm = hitByNorm.get(normalizeName(cleanSeriesName(p)));
+              if (byNorm) {
+                matched = byNorm;
+                break;
+              }
+            }
+            if (matched) {
+              merged[idx] = {
+                ...merged[idx],
+                seriesSlug: matched.slug,
+                seriesName: matched.name,
+                ...(!merged[idx].inferredFormat && !blurb.isAfterparty && matched.kind === 'festival'
+                  ? { inferredFormat: { format: 'festival', by: 'scale', reason: `Festival: Matched series: ${matched.name}` } }
+                  : {}),
+              };
+            }
+          }
+        }
+      } catch {
+        // Best-effort enrichment; never block research.
+      }
+    }
+  }
 
   // Post-resolution venue defaultFormat lookup (at most 1 batched call for venues not already in blurb).
   const resolvedVenueFormats = new Map<string, string>();

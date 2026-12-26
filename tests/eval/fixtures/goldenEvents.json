@@ -178,7 +178,14 @@
           "description": "Above &amp; Beyond: Group Therapy <strong>Weekender</strong> - 2 Day Pass at Gorge Amphitheatre · The Anjunafamily returns to The Gorge this summer, this is Group Therapy…"
         }
       ],
-      "structured": []
+      "structured": [
+        {
+          "sourceType": "clashfinder",
+          "sourceUrl": "https://clashfinder.com/s/abgtgrouptherapyweekender2022/",
+          "name": "ABGT - Group Therapy Weekender at the Gorge 2022",
+          "startDate": "2022-07-22"
+        }
+      ]
     }
   },
   {
@@ -352,6 +359,7 @@
           "sourceType": "setlistfm",
           "sourceUrl": "https://www.setlist.fm/setlist/fred-again/2024/climate-pledge-arena-seattle-wa-2b55dc56.html",
           "name": "Fred again..",
+          "tourName": "places we've never been",
           "startDate": "2024-09-19",
           "venue": "Climate Pledge Arena",
           "city": "Seattle, WA",
@@ -365,6 +373,7 @@
           "sourceType": "setlistfm",
           "sourceUrl": "https://www.setlist.fm/setlist/fred-again/2024/climate-pledge-arena-seattle-wa-3b55dc50.html",
           "name": "Fred again..",
+          "tourName": "places we've never been",
           "startDate": "2024-09-18",
           "venue": "Climate Pledge Arena",
           "city": "Seattle, WA",
@@ -408,6 +417,7 @@
           "sourceType": "setlistfm",
           "sourceUrl": "https://www.setlist.fm/setlist/odesza/2022/climate-pledge-arena-seattle-wa-7bb21280.html",
           "name": "ODESZA",
+          "tourName": "The Last Goodbye Tour",
           "startDate": "2022-07-31",
           "venue": "Climate Pledge Arena",
           "city": "Seattle, WA",
@@ -421,6 +431,7 @@
           "sourceType": "setlistfm",
           "sourceUrl": "https://www.setlist.fm/setlist/odesza/2022/climate-pledge-arena-seattle-wa-6bb21282.html",
           "name": "ODESZA",
+          "tourName": "The Last Goodbye Tour",
           "startDate": "2022-07-30",
           "venue": "Climate Pledge Arena",
           "city": "Seattle, WA",
@@ -434,6 +445,7 @@
           "sourceType": "setlistfm",
           "sourceUrl": "https://www.setlist.fm/setlist/odesza/2022/climate-pledge-arena-seattle-wa-bb21d06.html",
           "name": "ODESZA",
+          "tourName": "The Last Goodbye Tour",
           "startDate": "2022-07-29",
           "venue": "Climate Pledge Arena",
           "city": "Seattle, WA",
@@ -1592,7 +1604,14 @@
       "allowAutoApply": true
     },
     "mockUpstream": {
-      "structured": []
+      "structured": [
+        {
+          "sourceType": "clashfinder",
+          "sourceUrl": "https://clashfinder.com/s/coachella2026w2/",
+          "name": "Coachella Valley Music and Arts Festival Weekend 2 2026",
+          "startDate": "2026-04-16"
+        }
+      ]
     }
   },
   {

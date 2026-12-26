@@ -774,3 +774,118 @@ test('Slice 2: batched performer staging filters noise and never auto-creates ca
     { rawName: 'Unknown Opener', artistKey: null, role: 'unknown' },
   ]);
 });
+
+test('Slice 2.5: mergeStructuredByProvider preserves existing entries when a provider returns empty', async () => {
+  const { mergeStructuredByProvider } = await import('../scripts/record-golden-cassettes.ts');
+  const existing = [
+    { sourceType: 'clashfinder' as const, sourceUrl: 'https://clashfinder.com/s/abgt2022/', name: 'ABGT Weekender', startDate: '2022-07-22' },
+    { sourceType: 'setlistfm' as const, sourceUrl: 'https://www.setlist.fm/old', name: 'Seven Lions', startDate: '2023-04-01' },
+  ];
+  const incoming = [
+    { sourceType: 'setlistfm' as const, sourceUrl: 'https://www.setlist.fm/new', name: 'Seven Lions', tourName: 'Beyond the Veil', startDate: '2023-04-01' },
+  ];
+  const merged = mergeStructuredByProvider(existing, incoming);
+  assert.equal(merged.length, 2);
+  assert.equal(merged.find((r) => r.sourceType === 'clashfinder')?.sourceUrl, 'https://clashfinder.com/s/abgt2022/');
+  assert.equal(merged.find((r) => r.sourceType === 'setlistfm')?.tourName, 'Beyond the Veil');
+});
+
+test('Slice 2.5: blurb resolves full-title afterparty series via unstripped seriesPhrases while keeping afterparty format', async () => {
+  const b = await decomposeBlurb(
+    { name: 'Seven Lions red rocks after party', year: 2024 },
+    {
+      async resolveArtistKey(norm) {
+        return norm === 'seven lions' ? 'seven lions' : null;
+      },
+      async getArtist(key) {
+        return key === 'seven lions' ? { key: 'seven lions', name: 'Seven Lions' } : null;
+      },
+      async findSeriesByAliases(phrases) {
+        if (phrases.some((p) => normalizeName(p) === 'seven lions red rocks after party')) {
+          return [{ slug: 'seven-lions-red-rocks-after-party', name: 'Seven Lions red rocks after party', kind: 'festival' }];
+        }
+        return [];
+      },
+    },
+  );
+  assert.equal(b.seriesSlug, 'seven-lions-red-rocks-after-party');
+  assert.equal(b.isAfterparty, true);
+  assert.equal(b.inferredFormat?.format, 'afterparty');
+});
+
+test('Slice 2.5: batched post-resolution findSeriesByAliases matches Setlist.fm tourName and Brave ticketing title in 1 call', async () => {
+  let seriesCalls = 0;
+  const finder: DetailFinder = {
+    id: 'setlistfm',
+    enabled: () => true,
+    withoutYear: true,
+    async find() {
+      return [
+        {
+          id: 'sfm-1',
+          name: 'Fred again..',
+          tourName: "places we've never been tour",
+          startDate: '2024-09-19',
+          venue: 'Ball Arena',
+          city: 'Denver, CO',
+          region: 'CO',
+          sources: [{ sourceType: 'setlistfm', sourceUrl: 'https://www.setlist.fm/1', fields: ['startDate', 'venue', 'city', 'region'] }],
+        },
+        {
+          id: 'brv-1',
+          name: 'Oliver Smith',
+          startDate: '2025-05-03',
+          sources: [
+            {
+              sourceType: 'discovered',
+              sourceUrl: 'https://shotgun.live/1',
+              fields: ['startDate'],
+              quote: "Oliver Smith 'footprints' Album Tour, Seattle · Shotgun Tickets",
+            },
+          ],
+        },
+      ];
+    },
+  };
+  const res = await researchEvent(newEvent('Fred again.. 2024', NOW), [finder], fakeFetcher({}).fetcher, NOW, undefined, undefined, {
+    store: {
+      async resolveArtistKey() {
+        return null;
+      },
+      async findSeriesByAliases(phrases) {
+        seriesCalls += 1;
+        const out = [];
+        if (phrases.some((p) => normalizeName(p).includes('places we ve never been'))) {
+          out.push({ slug: 'places-we-ve-never-been-tour', name: "Fred Again..: places we've never been tour", kind: 'tour' });
+        }
+        if (phrases.some((p) => normalizeName(p).includes('footprints album tour'))) {
+          out.push({ slug: 'oliver-smith-footprints-album-tour', name: 'Oliver Smith: Footprints Album Tour', kind: 'tour' });
+        }
+        return out;
+      },
+    },
+  });
+  // 1 call in decomposeBlurb + at most 1 batched call post-resolution.
+  assert.ok(seriesCalls <= 2);
+  assert.equal(res.details.candidates.find((c) => c.id === 'sfm-1')?.seriesSlug, 'places-we-ve-never-been-tour');
+  assert.equal(res.details.candidates.find((c) => c.id === 'brv-1')?.seriesSlug, 'oliver-smith-footprints-album-tour');
+});
+
+test('Slice 2.5: hint-aware leavesGap allows Brave on unmatched city/date hint and suppresses on unhinted bare-artist stub', async () => {
+  const { leavesGap } = await import('../src/server/events/details.ts');
+  const stub = newEvent('Laszewo 2027', NOW);
+  const stops = [
+    {
+      id: 'tm-1',
+      name: 'Laszewo',
+      startDate: '2027-01-07',
+      venue: 'Club A',
+      city: 'Austin, TX',
+      sources: [{ sourceType: 'ticketmaster' as const, sourceUrl: 'https://www.ticketmaster.com/1', fields: ['startDate', 'venue', 'city'] as const }],
+    },
+  ];
+  assert.equal(leavesGap(stub, stops as any), false);
+  assert.equal(leavesGap(stub, stops as any, { city: 'Seattle' }), true);
+  assert.equal(leavesGap(stub, stops as any, { dateWindow: { from: '2027-01-29', to: '2027-01-31' } }), true);
+  assert.equal(leavesGap(stub, stops as any, { city: 'Austin' }), false);
+});
