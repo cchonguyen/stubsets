@@ -82,3 +82,35 @@ test('a merge needs a venue to keep and another to drop', async () => {
   await assert.rejects(applyVenueMerge(s, { keepId: keep.id, dropIds: [keep.id] }), /at least one other venue/);
   await assert.rejects(applyVenueMerge(s, { keepId: 'nope', dropIds: ['x'] }), /not found/);
 });
+
+test('consolidating a 0-edition alias-bearing duplicate repoints stranded aliases without deleting historical venue row', async () => {
+  const s = await fresh();
+  const keep = await s.upsertVenue({ name: 'Red Rocks Amphitheatre', city: 'Morrison', region: 'CO', country: 'United States' });
+  const ghostShort = await s.upsertVenue({ name: 'Red Rocks', city: 'Morrison, CO' });
+  const ghostNoCity = await s.upsertVenue({ name: 'Red Rocks Amphitheatre' });
+  await writeEdition(s, { edition: edition('rr-1', { venue: 'Red Rocks Amphitheatre', venueId: keep.id }), actor: 'owner:x', reason: 't' });
+
+  const plan = await planVenueMerges(s);
+  assert.equal(plan.length, 1);
+  assert.equal(plan[0].keep.id, keep.id);
+  assert.deepEqual(plan[0].drop.map((d) => d.id).sort(), [ghostShort.id, ghostNoCity.id].sort());
+
+  const r = await applyVenueMerge(s, { keepId: keep.id, dropIds: [ghostShort.id, ghostNoCity.id] });
+  assert.equal(r.moved.length, 0);
+  assert.ok(r.aliases >= 1);
+
+  // "red rocks" now points strictly to keep (and ghostShort still exists for undo history).
+  const byAlias = await s.listVenuesByAlias('red rocks');
+  assert.deepEqual(byAlias.map((x) => x.id), [keep.id]);
+  assert.deepEqual(await planVenueMerges(s), []);
+});
+
+test('updateVenueFormat persists region updates on canonical venue', async () => {
+  const s = await fresh();
+  const gothic = await s.upsertVenue({ name: 'Gothic Theatre', city: 'Englewood', country: 'United States' });
+  assert.equal(gothic.region, undefined);
+  const updated = await s.updateVenueFormat(gothic.id, { region: 'CO' });
+  assert.equal(updated?.region, 'CO');
+  const reloaded = await s.listVenuesByAlias('gothic theatre');
+  assert.equal(reloaded[0]?.region, 'CO');
+});

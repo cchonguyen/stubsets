@@ -1119,7 +1119,9 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
       if (!name) return res.status(400).json({ error: 'name is required.' });
       const venues = await store.listVenuesByAlias(normalizeName(name));
       const editions = venues.length && store.listEditionsByVenueIds ? await store.listEditionsByVenueIds(venues.map((v) => v.id)) : [];
-      res.json({ venues, editions });
+      const usedIds = new Set(editions.map((e) => e.venueId));
+      const activeVenues = venues.length > 1 ? venues.filter((v) => usedIds.has(v.id)) : venues;
+      res.json({ venues: activeVenues.length ? activeVenues : venues, editions });
     } catch (err) {
       logServerError('entitiesRouter', err);
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
@@ -1230,8 +1232,9 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
       const venueId = typeof b.venueId === 'string' ? b.venueId.trim() : '';
       if (!venueId) return res.status(400).json({ error: 'venueId is required.' });
       const { isFormatKey } = await import('../../shared/formats');
+      const { regionCode } = await import('../events/regions');
       const SETTINGS = new Set(['indoor', 'outdoor', 'rooftop', 'water']);
-      const patch: { defaultFormat?: string | null; setting?: 'indoor' | 'outdoor' | 'rooftop' | 'water' | null } = {};
+      const patch: { defaultFormat?: string | null; setting?: 'indoor' | 'outdoor' | 'rooftop' | 'water' | null; region?: string | null } = {};
       if ('defaultFormat' in b) {
         if (b.defaultFormat === null || b.defaultFormat === '') patch.defaultFormat = null;
         else if (typeof b.defaultFormat === 'string' && isFormatKey(b.defaultFormat)) patch.defaultFormat = b.defaultFormat;
@@ -1241,6 +1244,14 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
         if (b.setting === null || b.setting === '') patch.setting = null;
         else if (typeof b.setting === 'string' && SETTINGS.has(b.setting)) patch.setting = b.setting as 'indoor' | 'outdoor' | 'rooftop' | 'water';
         else return res.status(400).json({ error: 'That is not a valid Setting.' });
+      }
+      if ('region' in b) {
+        if (b.region === null || b.region === '') patch.region = null;
+        else if (typeof b.region === 'string') {
+          const trimmed = b.region.trim();
+          if (trimmed.length > 60) return res.status(400).json({ error: 'State / Region is too long.' });
+          patch.region = trimmed ? (regionCode(trimmed) ?? trimmed) : null;
+        } else return res.status(400).json({ error: 'That is not a valid State / Region.' });
       }
       if (!store.updateVenueFormat) return res.status(501).json({ error: 'Venue format update is not supported by this store.' });
       const venue = await store.updateVenueFormat(venueId, patch);

@@ -740,7 +740,7 @@ export interface LineupStore {
   // Slim batched fetch of non-draft sibling editions for deriving tour stop Day N labels.
   listTourStopSiblings?(seriesSlugs: string[]): Promise<Map<string, TourStopSibling[]>>;
   // Owner-only update of a shared venue's defaultFormat and/or setting (0086).
-  updateVenueFormat?(venueId: string, patch: { defaultFormat?: string | null; setting?: CanonicalVenue['setting'] | null }): Promise<CanonicalVenue | null>;
+  updateVenueFormat?(venueId: string, patch: { defaultFormat?: string | null; setting?: CanonicalVenue['setting'] | null; region?: string | null }): Promise<CanonicalVenue | null>;
   // Slim list of canonical editions tied to one or more canonical_venues (Manage > Venues).
   listEditionsByVenueIds?(venueIds: string[]): Promise<Array<{ id: string; name: string; year: number; startDate?: string; venue?: string; venueId: string; status?: EditionHeader['status']; cancelled?: boolean }>>;
   // Slim lists of canonical editions for owner Manage views (Place, Artist, Series).
@@ -752,6 +752,8 @@ export interface LineupStore {
   listCatalogVenueSummaries?(): Promise<Array<{ id: string; name: string; nameNormalized: string; city?: string; region?: string; country?: string; editionCount: number }>>;
   // Idempotent on (alias, venue). A source's external ID already held by another venue throws ExternalIdConflictError.
   addVenueAlias(venueId: string, aliasNormalized: string, source?: string, externalId?: string): Promise<void>;
+  listAllVenueAliases?(): Promise<Array<{ venueId: string; aliasNormalized: string }>>;
+  repointVenueAliases?(fromVenueIds: string[], toVenueId: string): Promise<number>;
   findEditionByExternalId(source: string, externalId: string): Promise<Edition | null>;
   // 'added' the first time, 'exists' when the same pair already points at this edition.
   // The same pair on a different edition throws ExternalIdConflictError and changes nothing.

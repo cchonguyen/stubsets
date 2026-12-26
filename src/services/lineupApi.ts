@@ -1193,7 +1193,7 @@ export const canonicalApi = {
     from: import('../server/canon/placeCleanup').PlacePartsKey,
     into: import('../server/canon/placeCleanup').PlacePartsKey,
   ) => request<import('../server/canon/placeCleanup').PlaceCleanupResult>('/api/manage/canonical/place-merge', post({ from, into })),
-  setVenueFormat: (venueId: string, patch: { defaultFormat?: string | null; setting?: import('../shared/formats').Setting | null }) =>
+  setVenueFormat: (venueId: string, patch: { defaultFormat?: string | null; setting?: import('../shared/formats').Setting | null; region?: string | null }) =>
     request<{ venue: import('../server/lineup/types').CanonicalVenue }>('/api/manage/canonical/venue-format', post({ venueId, ...patch })),
   venueFormatSeedPlan: () => request<import('../server/canon/venueFormatSeed').VenueFormatSeedPlan>('/api/manage/canonical/venue-format-seed'),
   venueFormatSeedApply: (body: { venueIds?: string[]; cleanupStandaloneSettingLabels?: boolean }) =>

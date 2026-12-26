@@ -1001,6 +1001,7 @@ test('guardrail: SupabaseLineupStore does not add unregistered list* methods', a
     'listIngestTraces',
     'listVenuesByAlias',
     'listVenuesByAliases',
+    'listAllVenueAliases',
     'listCanonicalVenues',
     'listCanonicalVenueNames',
     'listCanonicalArtistNames',
