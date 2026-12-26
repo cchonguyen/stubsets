@@ -23,6 +23,27 @@ export function cleanSeriesName(raw: string): string {
 
 const keyOf = (name: string) => normalizeName(cleanSeriesName(name));
 
+const GENERIC_TOUR_WORDS = new Set(['live', 'tour', 'show', 'concert', 'night', 'day', 'official', 'presents', 'afterparty', 'preparty']);
+
+// Generates targeted trailing-"tour" suffix variants so Setlist.fm tourName values like
+// "places we've never been" match canonical "<name>-tour" series slugs (and vice versa),
+// while refusing short or generic single-word phrases that could cause false positives.
+export function tourSuffixVariants(phrase: string): string[] {
+  const trimmed = phrase.trim();
+  if (!trimmed) return [];
+  const words = normalizeName(trimmed).split(' ').filter(Boolean);
+  if (words.length < 2) return [];
+  const out = new Set<string>();
+  const last = words[words.length - 1];
+  if (last !== 'tour' && !GENERIC_TOUR_WORDS.has(last)) {
+    out.add(`${trimmed} tour`);
+  } else if (last === 'tour' && words.length >= 3) {
+    const stripped = trimmed.replace(/\s+tour$/i, '').trim();
+    if (stripped.length >= 3) out.add(stripped);
+  }
+  return [...out];
+}
+
 // The shared series an event name belongs to: by its slug, then by the
 // series' name or one of its other names once both are cleaned. A brand alone
 // never matches (one brand holds several series), and two matches give none.

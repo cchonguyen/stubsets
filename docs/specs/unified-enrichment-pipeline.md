@@ -1,12 +1,14 @@
 # StubSets Unified Enrichment Pipeline
 
-Status: Slice 1 in progress (2026-12-25). Baseline: PR #1837 (`638740e2`).
+Status: **Slices 1–3 built & verified live** (2026-12-26; PRs `#1839`, `#1841`, `#1843`, `#1845`, telemetry/hotfixes `#1848`, `#1851`, `#1855`). Worker pinned to **`aws:us-east-1` (`cf-placement: remote-IAD`)**. Baseline: PR #1837 (`638740e2`).
 
 ## Alignment with Existing Codebase
 - Uses canonical format keys from `src/shared/formats.ts` and extends `src/server/events/formatGuess.ts` (`guessFormat`) rather than introducing a parallel `EventFormat` union.
-- Reuses `cleanSeriesName()` from `src/server/lineup/seriesResolve.ts` and `seriesSlugFor()` from `src/server/lineup/text.ts`.
+- Reuses `cleanSeriesName()` / `tourSuffixVariants()` from `src/server/lineup/seriesResolve.ts` and `seriesSlugFor()` from `src/server/lineup/text.ts`.
 - `event_series` has columns `slug, name, kind, aliases, city, region, country, artist_keys` (no `default_format` column). Series format precedent uses `kind === 'festival'`.
-- Multi-ID venue alias fan-out (`listVenuesByAliases`) is already shipped (PR #1831); Slice 1 adds `defaultFormat` to the `BlurbStore` return type and leaves the 3 duplicate Red Rocks rows untouched for live post-deploy verification.
+- `logged_event_sets.artist_key` is `text NOT NULL` (migration `0093`), so unmatched staged performers (`artistKey === null`) render as read-only `"Unlinked"` chips in `CheckDetails.tsx` and are ignored server-side on bundle apply (zero auto-creation of `canonical_artists`).
+- Multi-ID venue alias fan-out (`listVenuesByAliases`) is shipped (PR #1831).
+- Cloudflare Workers placement is pinned to `"placement": { "region": "aws:us-east-1" }` (`cf-placement: remote-IAD`) so interactive `/api/*` requests stay adjacent to US East Supabase and avoid unsupported Gemini regions (e.g., `remote-HKG`). Upstream Gemini errors degrade gracefully without HTTP `500`.
 
 ## 4-Tier Cost Waterfall
 1. **Tier 0 — Local Catalog & Anchor Graph (0 external subrequests, 0 Brave):**
@@ -19,10 +21,11 @@ Status: Slice 1 in progress (2026-12-25). Baseline: PR #1837 (`638740e2`).
 3. **Tier 2 — Brave Search + Single-Pass Deep Extraction (≤ 1 Brave, existing Gemini budget).**
 4. **Tier 3 — Escape Hatches (0 Brave, 0 LLM):** transient `"Search as…"` and inline `"Paste event / ticket text"`.
 
-## Three-Slice Roadmap
-- **Slice 1 (this PR):** Tier 0 series resolution, series-based afterparty anchoring, unique-edition short-circuit, `guessFormat()` extension (`venueDefaultFormat` + `isAfterparty` guard), PostgREST 1,000-row artist truncation fix in `export-golden-eval.ts`, and `series`/`format` wiring in `goldenEval.test.ts`.
-- **Slice 2:** Single-pass rich extraction (`region`, `endDate`, `performers[]`, format cues), Tier 1 rich projections, Rule 3 structural payload signals, and batched performer matching. Requires restored `TICKETMASTER_API_KEY` / `SETLISTFM_API_KEY` for structured cassette coverage.
-- **Slice 3:** Unified Enrichment Card UI (`CheckDetails.tsx`), Run 1 candidate retention, ticket-paste order-date filtering, and bundle-level `activity_log` telemetry.
+## Roadmap Status
+- **Slice 1 (Built, PR #1839):** Tier 0 series resolution, series-based afterparty anchoring, unique-edition short-circuit, `guessFormat()` extension (`venueDefaultFormat` + `isAfterparty` guard), PostgREST 1,000-row artist truncation fix in `export-golden-eval.ts`, and `series`/`format` wiring in `goldenEval.test.ts`.
+- **Slice 2 (Built, PR #1841 & #1843):** Single-pass rich extraction (`region`, `endDate`, `performers[]`, format cues), Tier 1 rich projections (including Setlist.fm `tourName`), Rule 3 structural payload signals, batched performer matching, merge-safe structured cassettes, and hint-aware ranking.
+- **Slice 3 (Built & verified live, PR #1845 + hotfixes #1851 / #1855):** Unified Enrichment Card UI (`CheckDetails.tsx`), 4-state `inferredFormat` UI + server `replaceFormat` guard, toggleable `stagedPerformers` chips (`Unlinked` read-only contract), Run 1 candidate retention, ticket-paste order-date filtering, bundle-level `activity_log` telemetry, Deep search subrequest budget cap (`MAX_GEMINI_FETCHES = 4`, `runReserved()`), `aws:us-east-1` placement, and slim `GET /api/events` poll merging.
+- **Slice 4 (Deferred):** Tavily `/extract` fallback for blocked pages — held behind live `fetchBlockedCount` telemetry in `details_lookup` wide-event logs.
 
 ## Hard Invariants
 - `FalseAuto === 0` across all 38 golden eval cases.

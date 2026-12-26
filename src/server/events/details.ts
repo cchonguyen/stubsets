@@ -24,7 +24,7 @@ import type { GuardedReader } from '../reader/guardedReader';
 import { currentBudget } from '../lineup/budget';
 import { startTrace, type Trace } from '../telemetry/trace';
 import { geminiReader } from './detailsGemini';
-import { cleanSeriesName } from '../lineup/seriesResolve';
+import { cleanSeriesName, tourSuffixVariants } from '../lineup/seriesResolve';
 import { guessFormat } from './formatGuess';
 import { DetailCandidate, DetailsStatus, EventDetails, EventField, EventTypeHint, EVENT_FIELDS, LoggedEvent, StagedPerformer } from './types';
 import type { ResolutionOrigin } from './activityLog';
@@ -1418,14 +1418,19 @@ export async function researchEvent(
       const addPhrase = (p?: string) => {
         const trimmed = (p ?? '').trim();
         if (trimmed.length < 3) return;
-        list.add(trimmed);
+        const addWithVariants = (base: string) => {
+          if (base.length < 3) return;
+          list.add(base);
+          for (const v of tourSuffixVariants(base)) list.add(v);
+        };
+        addWithVariants(trimmed);
         const cleaned = cleanSeriesName(trimmed);
-        if (cleaned.length >= 3) list.add(cleaned);
+        if (cleaned.length >= 3) addWithVariants(cleaned);
         const stripped = stripTitleTails(trimmed);
         if (stripped.length >= 3) {
-          list.add(stripped);
+          addWithVariants(stripped);
           const strippedClean = cleanSeriesName(stripped);
-          if (strippedClean.length >= 3) list.add(strippedClean);
+          if (strippedClean.length >= 3) addWithVariants(strippedClean);
         }
       };
       if (c.tourName) {

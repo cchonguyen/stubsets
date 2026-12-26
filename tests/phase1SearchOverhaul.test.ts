@@ -14,6 +14,7 @@ import { BudgetExhausted, makeBudget, runWithBudget } from '../src/server/lineup
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CheckDetails } from '../src/components/CheckDetails.tsx';
+import { tourSuffixVariants } from '../src/server/lineup/seriesResolve.ts';
 import { checkedCandidate, geminiReader, namesEvent } from '../src/server/events/detailsGemini.ts';
 import { eventsRouter } from '../src/server/events/routes.ts';
 import { newEvent } from '../src/server/events/service.ts';
@@ -1298,4 +1299,48 @@ test('mergeSlimEvents preserves richer in-memory details across slim GET /api/ev
   // Guard: EventDetail resets openRow only when event.id changes, never on whole event reference.
   const src = readFileSync(path.join(process.cwd(), 'src/components/EventDetail.tsx'), 'utf8');
   assert.match(src, /setOpenRow\(null\);\s*\},\s*\[event\.id\]\);/);
+});
+
+test('tourSuffixVariants matches Setlist.fm tourName without trailing "tour" to canonical -tour slug and blocks generic single words', async () => {
+  assert.deepEqual(tourSuffixVariants("places we've never been"), ["places we've never been tour"]);
+  assert.deepEqual(tourSuffixVariants('The Last Goodbye Tour'), ['The Last Goodbye']);
+  // Negative guardrails: short or generic words never produce synthetic "-tour" variants.
+  assert.deepEqual(tourSuffixVariants('live'), []);
+  assert.deepEqual(tourSuffixVariants('tour'), []);
+  assert.deepEqual(tourSuffixVariants('show'), []);
+  assert.deepEqual(tourSuffixVariants('night live'), []);
+
+  // Integration with researchEvent batched post-resolution series matching.
+  const seenPhrases: string[] = [];
+  const store: BlurbStore = {
+    async findSeriesByAliases(phrases: string[]) {
+      seenPhrases.push(...phrases);
+      if (phrases.some((p) => p.toLowerCase() === "places we've never been tour")) {
+        return [{ slug: 'places-we-ve-never-been-tour', name: "Fred Again..: places we've never been tour", kind: 'tour' }];
+      }
+      return [];
+    },
+  };
+  const setlistFinder: DetailFinder = {
+    id: 'setlistfm',
+    enabled: () => true,
+    withoutYear: true,
+    async find() {
+      return [
+        {
+          id: 's1',
+          name: 'Fred again..',
+          tourName: "places we've never been",
+          startDate: '2024-09-20',
+          venue: 'Ball Arena',
+          city: 'Denver, CO',
+          sources: [{ sourceType: 'setlistfm', sourceUrl: 'https://setlist.fm/1', fields: ['startDate', 'venue', 'city'] }],
+        },
+      ];
+    },
+  };
+  const ev = newEvent('Fred again.. 2024', NOW);
+  const res = await researchEvent(ev, [setlistFinder], fakeFetcher({}).fetcher, NOW, undefined, undefined, { store });
+  assert.ok(seenPhrases.some((p) => p.toLowerCase() === "places we've never been tour"));
+  assert.equal(res.details.candidates[0]?.seriesSlug, 'places-we-ve-never-been-tour');
 });
