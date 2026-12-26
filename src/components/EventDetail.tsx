@@ -1858,7 +1858,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
     }
   };
   const formatShown = [
-    formatLabel(event.editionFormat),
+    formatLabel(event.editionFormat ?? event.format),
     ...(event.editionHouseRules ?? []).map((k) => HOUSE_RULES.find((r) => r.key === k)?.label).filter(Boolean),
   ].filter(Boolean).join(' · ');
   const setting = settingOf(event.editionFormat, event.venueSetting);

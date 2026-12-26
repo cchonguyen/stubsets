@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { startTrace } from '../telemetry/trace';
 import { InputError, PipelineDeps } from '../lineup/pipeline';
+import { BudgetExhausted, runReserved } from '../lineup/budget';
 import { logServerError } from '../lineup/http';
 import { MusicBrainzUnavailableError } from '../lineup/musicbrainz';
 import { JobRunner } from '../lineup/service';
@@ -837,8 +838,12 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
         onDiagnostics: (d) => { diagnostics = d; },
         ...(searchQuery ? { searchQuery } : {}),
       });
-      await trace.finish(deps.store);
-      const saved = await saveEvent(updated);
+      try {
+        await trace.finish(deps.store);
+      } catch (err) {
+        if (!(err instanceof BudgetExhausted)) throw err;
+      }
+      const saved = await runReserved(() => saveEvent(updated));
       // Reader inferences go to the shared edition, so only the owner (or a single-user install) writes them.
       const member = currentMember();
       if (inferred.length && saved.editionId && (!member || member.role === 'owner')) {
@@ -849,8 +854,24 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
           console.warn('reader inferences not stored', err instanceof Error ? err.name : 'error');
         }
       }
+      let responseEvent = saved;
+      if (saved.editionId) {
+        try {
+          const edition = await runReserved(() =>
+            deps.store.getEditionHeader ? deps.store.getEditionHeader(saved.editionId!) : deps.store.getEdition(saved.editionId!),
+          );
+          if (edition) {
+            const venueFormats = await loadVenueFormats(deps.store, [edition]).catch(() => undefined);
+            responseEvent = resolveEvent(saved, edition, venueFormats);
+          }
+        } catch (err) {
+          if (!(err instanceof BudgetExhausted)) {
+            console.warn('edition hydration skipped', err instanceof Error ? err.name : 'error');
+          }
+        }
+      }
       if (diagnostics) console.log(JSON.stringify(diagnostics));
-      res.json({ event: saved, ...(diagnostics ? { diagnostics } : {}) });
+      res.json({ event: responseEvent, ...(diagnostics ? { diagnostics } : {}) });
     } catch (err) {
       fail(res, err);
     }

@@ -167,10 +167,15 @@ export function searchWindow(q: DetailQuery): { from: string; to: string } {
   return { from: `${q.year}-01-01`, to: `${q.year}-12-31` };
 }
 
-// Without a year, a web result must also name the place you gave, so an
+function budgetRemaining(): number {
+  const b = currentBudget();
+  return b ? b.limit - b.reserve - (b.hold ?? 0) - b.used : Number.POSITIVE_INFINITY;
+}
+
+// Without a year or an anchor date window, a web result must also name the place you gave, so an
 // artist's other shows don't crowd out the one you went to.
 function placeWords(q: DetailQuery): string[] {
-  if (q.year) return [];
+  if (q.year || q.dateWindow) return [];
   return eventWords(q.venue ?? q.city?.split(',')[0] ?? '');
 }
 
@@ -1266,8 +1271,11 @@ export async function researchEvent(
         const only = tier0Candidates[0];
         if (event.startDate && only.startDate === event.startDate) {
           const filled = applyCandidate(event, only, false);
+          const isSingleWeekend = !(only.weekends && only.weekends.length > 1);
+          const linkedFilled =
+            !event.editionId && only.editionId && isSingleWeekend ? { ...filled, editionId: only.editionId } : filled;
           notes.push(`tier0: matched unique verified edition for series ${blurb.seriesName ?? blurb.seriesSlug} (${year}).`);
-          return done({ status: 'matched', candidates: [{ ...only, chooseOnly: false }], notes }, filled);
+          return done({ status: 'matched', candidates: [{ ...only, chooseOnly: false }], notes }, linkedFilled);
         }
         notes.push(`tier0: matched unique verified edition for series ${blurb.seriesName ?? blurb.seriesSlug} (${year}).`);
         return done({ status: 'choose', candidates: [only], notes });
@@ -1342,7 +1350,9 @@ export async function researchEvent(
       }
     }
     const web = enabled.filter((f) => f.id === 'discovered');
-    if (
+    if (reader && web.length) {
+      notes.push('discovered: deferred to deep search.');
+    } else if (
       web.length &&
       leavesGap(event, found, {
         city: query.city,
@@ -1559,7 +1569,9 @@ export async function researchEvent(
     const autoEligible = merged.filter((c) => !c.chooseOnly);
     const pick = autoPick(autoEligible, event.startDate, event.venue, q.city);
     if (pick) {
-      await addPlaces([pick], event.name, fetcher);
+      if (!reader && budgetRemaining() >= 6) {
+        await addPlaces([pick], event.name, fetcher);
+      }
       const near = nearMatches(pick, merged, { startDate: event.startDate, month: event.month, year, venue: event.venue, city: q.city });
       return done(
         { status: 'matched', candidates: [pick], notes, ...(near.length ? { nearMatches: near } : {}) },
@@ -1587,7 +1599,9 @@ export async function researchEvent(
     }
   }
   const shown = merged.slice(0, MAX_CANDIDATES);
-  await addPlaces(shown, event.name, fetcher);
+  if (!reader && budgetRemaining() >= 6) {
+    await addPlaces(shown, event.name, fetcher);
+  }
   return done({ status: 'choose', candidates: shown, notes });
 }
 
