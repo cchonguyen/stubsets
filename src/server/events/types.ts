@@ -41,6 +41,14 @@ export interface FieldSource {
   editionId?: string;
 }
 
+export type EventTypeHint = 'afterparty' | 'pre_party' | 'festival' | 'multi_stage' | 'residency' | 'club_night';
+
+export interface StagedPerformer {
+  rawName: string;
+  artistKey: string | null; // null = unmatched; never auto-inserted into canonical_artists
+  role: 'headliner' | 'support' | 'unknown';
+}
+
 // A suggestion from a structured source during stage 1 research, or a canonical
 // series edition waiting for disambiguation.
 export interface DetailCandidate {
@@ -65,6 +73,12 @@ export interface DetailCandidate {
   // Performers the listing names (Ticketmaster attractions, the setlist.fm
   // artist). Used only to confirm an act named in the event's own name.
   performers?: Array<{ name: string; sourceType: SourceType; sourceUrl: string }>;
+  // Noise-filtered performers matched in 1 batched lookup against canonical_artists (zero auto-creation).
+  stagedPerformers?: StagedPerformer[];
+  // Structural event type signals from Tier 1/2 payloads for Rule 3 format inference.
+  eventTypeHints?: EventTypeHint[];
+  stageCount?: number;
+  billSize?: number;
   // When true, this candidate is never auto-applied (even when the event already has a full startDate);
   // it always waits in status: 'choose' for an explicit tap.
   chooseOnly?: boolean;

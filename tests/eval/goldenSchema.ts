@@ -48,6 +48,9 @@ export interface GoldenEvalCase {
       city?: string;
       region?: string;
       country?: string;
+      performers?: string[];
+      eventTypeHints?: string[];
+      billSize?: number;
       chooseOnly?: boolean;
     }>;
     brave?: Array<{
@@ -278,6 +281,14 @@ export function createInMemoryBlurbStore(snapshot: CatalogSnapshot): BlurbStore 
   return {
     async resolveArtistKey(normalized: string) {
       return artistKeyByNorm.get(normalized) ?? null;
+    },
+    async resolveArtistKeys(normalizedNames: string[]) {
+      const out = new Map<string, string>();
+      for (const n of normalizedNames) {
+        const key = artistKeyByNorm.get(n);
+        if (key) out.set(n, key);
+      }
+      return out;
     },
     async getArtist(key: string) {
       return artistsByKey.get(key) ?? null;

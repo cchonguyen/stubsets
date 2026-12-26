@@ -3,7 +3,7 @@ import type { ExtractedDetails, ExtractedName, GeminiGenerateResult, GeminiGener
 import { QuotaExhaustedError, parseRateLimitError } from '../lineup/quota';
 import type { ReaderClient, ReaderResult, ReaderUsage, ThinkingLevel } from './types';
 
-const DETAIL_FIELDS = ['dateQuote', 'venue', 'city', 'region', 'country', 'placeQuote'] as const;
+const DETAIL_FIELDS = ['dateQuote', 'endDate', 'venue', 'city', 'region', 'country', 'placeQuote'] as const;
 const EMPTY_BALANCE_WAIT_MS = 6 * 60 * 60 * 1000;
 const INFERRED_KEYS = ['field', 'value', 'quote', 'reason'] as const;
 
@@ -32,6 +32,14 @@ export function checkDetails(p: unknown): ExtractedDetails | null {
   if (wq !== undefined && wq !== null) {
     if (!Array.isArray(wq) || wq.some((item) => typeof item !== 'string')) return null;
     out.weekendQuotes = wq;
+  }
+  const performers = record.performers;
+  if (Array.isArray(performers)) {
+    out.performers = performers.filter((item): item is string => typeof item === 'string' && item.trim().length > 0).slice(0, 15);
+  }
+  const hints = record.eventTypeHints;
+  if (Array.isArray(hints)) {
+    out.eventTypeHints = hints.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
   }
   // Inferences: a bad item is dropped, the rest of the answer is kept.
   const inf = record.inferred;

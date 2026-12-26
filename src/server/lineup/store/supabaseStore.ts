@@ -2297,6 +2297,32 @@ export class SupabaseLineupStore implements LineupStore {
     return artist?.key ?? null;
   }
 
+  async resolveArtistKeys(normalizedNames: string[]): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    const unique = [...new Set(normalizedNames.map((n) => n.trim()).filter(Boolean))];
+    if (!unique.length) return out;
+    const directRows = (this.check(
+      await this.db.from('canonical_artists').select('key').in('key', unique).limit(200),
+      'resolveArtistKeys direct',
+    ) as Array<{ key?: string }> | null) ?? [];
+    for (const r of directRows) {
+      if (r.key) out.set(r.key, r.key);
+    }
+    const unmatched = unique.filter((n) => !out.has(n));
+    if (unmatched.length) {
+      const aliasRows = (this.check(
+        await this.db.from('artist_aliases').select('alias_normalized, canonical_name').in('alias_normalized', unmatched).limit(200),
+        'resolveArtistKeys aliases',
+      ) as Array<{ alias_normalized?: string; canonical_name?: string }> | null) ?? [];
+      for (const r of aliasRows) {
+        const aliasNorm = r.alias_normalized?.trim();
+        const targetKey = r.canonical_name ? normalizeName(r.canonical_name) : '';
+        if (aliasNorm && targetKey) out.set(aliasNorm, targetKey);
+      }
+    }
+    return out;
+  }
+
   async getArtists(keys: string[]) {
     const out: ArtistIdentity[] = [];
     // In chunks, so the query string stays short.

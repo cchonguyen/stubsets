@@ -7,7 +7,16 @@ import { braveWebSearch, matchesEventRelevance } from '../lineup/search';
 import { findDates } from './parse';
 import { CODES, splitCity } from './regions';
 import { applyCandidate, braveFinder, DetailQuery, DetailReader, getQueryStats, mergeCandidates, searchWindow, webQuery } from './details';
-import { DetailCandidate, EventField, LoggedEvent } from './types';
+import { DetailCandidate, EventField, EventTypeHint, LoggedEvent } from './types';
+
+const ALLOWED_EVENT_TYPE_HINTS = new Set<EventTypeHint>([
+  'afterparty',
+  'pre_party',
+  'festival',
+  'multi_stage',
+  'residency',
+  'club_night',
+]);
 
 // "Deep search with AI": stage 1 research that you asked to spend Gemini
 // calls on. Gemini reads whole pages the search found, where a result's two
@@ -378,12 +387,15 @@ export function checkedCandidate(
   pageText: string,
   got: {
     dateQuote?: string;
+    endDate?: string;
     weekendQuotes?: string[];
     venue?: string;
     city?: string;
     region?: string | null;
     country?: string;
     placeQuote?: string;
+    performers?: string[];
+    eventTypeHints?: string[];
   },
 ): DetailCandidate | null {
   const page = normalizeName(pageText);
@@ -453,6 +465,35 @@ export function checkedCandidate(
       }
     }
     if (fields.length > (endDate ? 2 : 1)) quotes.push(got.placeQuote!.trim());
+  }
+  // Accept explicit endDate only when valid YYYY-MM-DD >= startDate and grounded in the page text.
+  if (!c.endDate && typeof got.endDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(got.endDate) && got.endDate > c.startDate!) {
+    const endDatesInQuote = findDates(got.dateQuote ?? '');
+    if (endDatesInQuote.some((d) => d.endDate === got.endDate || d.startDate === got.endDate)) {
+      c.endDate = got.endDate;
+      if (!fields.includes('endDate')) fields.push('endDate');
+    }
+  }
+  // Validate verbatim performers (capped at 15) against the fetched page text.
+  if (Array.isArray(got.performers) && got.performers.length > 0) {
+    const seen = new Set<string>();
+    const validPerformers: Array<{ name: string; sourceType: 'discovered'; sourceUrl: string }> = [];
+    for (const raw of got.performers) {
+      if (validPerformers.length >= 15) break;
+      const name = typeof raw === 'string' ? raw.trim() : '';
+      const norm = normalizeName(name);
+      if (!name || !norm || seen.has(norm)) continue;
+      if (!isVerbatim(name, name, page)) continue;
+      seen.add(norm);
+      validPerformers.push({ name, sourceType: 'discovered', sourceUrl: url });
+    }
+    if (validPerformers.length > 0) {
+      c.performers = validPerformers;
+    }
+  }
+  if (Array.isArray(got.eventTypeHints) && got.eventTypeHints.length > 0) {
+    const validHints = [...new Set(got.eventTypeHints.filter((h): h is EventTypeHint => ALLOWED_EVENT_TYPE_HINTS.has(h as EventTypeHint)))];
+    if (validHints.length > 0) c.eventTypeHints = validHints;
   }
   c.sources.push({ sourceType: 'discovered', sourceUrl: url, fields, quote: quotes.join(' … '), readBy: 'gemini' });
   return c;

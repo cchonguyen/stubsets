@@ -14,7 +14,7 @@ export interface Setlist {
   url?: string;
   eventDate?: string; // dd-MM-yyyy
   artist?: { mbid?: string; name?: string };
-  venue?: { name?: string; city?: { name?: string } };
+  venue?: { name?: string; city?: { name?: string; stateCode?: string; country?: { name?: string; code?: string } } };
   tour?: { name?: string };
   info?: string;
   // Read only for guests: a song's "with" names an artist who came out for it. Song names are never kept.

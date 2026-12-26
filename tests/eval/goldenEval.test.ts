@@ -8,6 +8,7 @@ import { braveFinder, researchEvent, type DetailFinder } from '../../src/server/
 import { checkedCandidate } from '../../src/server/events/detailsGemini.ts';
 import { newEvent } from '../../src/server/events/service.ts';
 import { FORMATS } from '../../src/shared/formats.ts';
+import { splitCity } from '../../src/server/events/regions.ts';
 import { normalizeName } from '../../src/server/lineup/text.ts';
 import type { Fetcher } from '../../src/server/lineup/types.ts';
 import {
@@ -163,6 +164,11 @@ test('golden dataset offline replay: zero false auto-applies and baseline scorec
                 city: s.city,
                 region: s.region,
                 country: s.country,
+                ...(s.performers?.length
+                  ? { performers: s.performers.map((name) => ({ name, sourceType: s.sourceType, sourceUrl: s.sourceUrl })) }
+                  : {}),
+                ...(s.eventTypeHints?.length ? { eventTypeHints: s.eventTypeHints as any } : {}),
+                ...(typeof s.billSize === 'number' && s.billSize > 0 ? { billSize: s.billSize } : {}),
                 ...(s.chooseOnly ? { chooseOnly: true } : {}),
                 sources: [{ sourceType: s.sourceType, sourceUrl: s.sourceUrl, fields: ['startDate', 'venue', 'city'] }],
               }));
@@ -232,12 +238,20 @@ test('golden dataset offline replay: zero false auto-applies and baseline scorec
       );
       const cand3RegionHit = Boolean(
         c.expected.region &&
-          (sameText(resolved.region, c.expected.region) || top3.some((cand) => sameText(cand.region, c.expected.region))),
+          (sameText(resolved.region, c.expected.region) ||
+            top3.some((cand) => {
+              const effectiveReg = cand.region ?? splitCity({ city: cand.city, region: cand.region }, true, false).region;
+              return sameText(effectiveReg, c.expected.region);
+            })),
       );
       const headlinerHit = Boolean(
         c.expected.headlinerName &&
           (sameText(blurb.artistName, c.expected.headlinerName) ||
-            top3.some((cand) => (cand.performers ?? []).some((p) => sameText(p.name, c.expected.headlinerName)))),
+            top3.some(
+              (cand) =>
+                (cand.performers ?? []).some((p) => sameText(p.name, c.expected.headlinerName)) ||
+                (cand.stagedPerformers ?? []).some((p) => sameText(p.rawName, c.expected.headlinerName)),
+            )),
       );
 
       const FORMAT_KEY_BY_LABEL = new Map<string, string>();

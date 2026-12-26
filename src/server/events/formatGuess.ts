@@ -9,6 +9,11 @@ export interface FormatGuessInput {
   festival?: boolean; // eventScale() said festival, or matched series.kind === 'festival'
   festivalReason?: string; // its reason, e.g. "Festival series" or "3 days"
   isAfterparty?: boolean; // prevents an afterparty/preparty derivative from inheriting festival scale/series
+  startDate?: string; // YYYY-MM-DD
+  endDate?: string; // YYYY-MM-DD
+  stageCount?: number;
+  billSize?: number;
+  eventTypeHints?: string[];
   venueLabels?: string[]; // names of the labels on the venue (owner's Manage labels)
   venueDefaultFormat?: string | null; // canonical_venues.default_format when unambiguous across fan-out rows
 }
@@ -62,9 +67,42 @@ export function guessFormat(input: FormatGuessInput): FormatGuess | null {
     const m = re.exec(name);
     if (m) return { format, by: 'name', reason: `The name says "${m[0]}"`, inputs: [`name: ${name}`] };
   }
-  if (input.festival && !input.isAfterparty) {
+  const hints = new Set((input.eventTypeHints ?? []).map((h) => h.trim().toLowerCase()).filter(Boolean));
+  if (hints.has('afterparty')) {
+    return { format: 'afterparty', by: 'scale', reason: 'Event type hint: afterparty', inputs: ['eventTypeHints'] };
+  }
+  if (hints.has('pre_party')) {
+    return { format: 'pre_party', by: 'scale', reason: 'Event type hint: pre_party', inputs: ['eventTypeHints'] };
+  }
+  const isDerivative = Boolean(input.isAfterparty);
+  if (input.festival && !isDerivative) {
     const why = input.festivalReason?.trim();
     return { format: 'festival', by: 'scale', reason: why ? `Festival: ${why}` : 'Festival', inputs: ['scale'] };
+  }
+  // Rule 3: structural payload signals (multi-stage, multi-day span, bill >= 8, or festival hint).
+  // Never infer solo 'concert' from a 1-artist web scrape.
+  if (!isDerivative) {
+    if ((input.stageCount ?? 0) >= 2 || hints.has('multi_stage')) {
+      return { format: 'festival', by: 'scale', reason: 'Multi-stage event', inputs: ['stageCount/eventTypeHints'] };
+    }
+    if (
+      input.startDate &&
+      input.endDate &&
+      /^\d{4}-\d{2}-\d{2}$/.test(input.startDate) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(input.endDate) &&
+      input.endDate > input.startDate
+    ) {
+      return { format: 'festival', by: 'scale', reason: `Multi-day span (${input.startDate} to ${input.endDate})`, inputs: ['date span'] };
+    }
+    if ((input.billSize ?? 0) >= 8) {
+      return { format: 'festival', by: 'scale', reason: `Large lineup (${input.billSize} acts)`, inputs: ['billSize'] };
+    }
+    if (hints.has('festival')) {
+      return { format: 'festival', by: 'scale', reason: 'Event type hint: festival', inputs: ['eventTypeHints'] };
+    }
+    if (hints.has('club_night')) {
+      return { format: 'club_night', by: 'scale', reason: 'Event type hint: club_night', inputs: ['eventTypeHints'] };
+    }
   }
   const labels = (input.venueLabels ?? []).map((l) => l.trim()).filter(Boolean);
   const hits = [...new Set(labels.map((l) => VENUE_LABELS[l.toLowerCase()]).filter((f): f is string => Boolean(f)))];

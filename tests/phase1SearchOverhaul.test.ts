@@ -683,3 +683,94 @@ test('Slice 1: Tier 0 unique-edition short-circuits external finders; 2+ edition
   assert.equal(res2.details.candidates.length, 2);
   assert.ok(res2.details.candidates.every((c) => c.chooseOnly === true && c.origin === 'catalog_tier0'));
 });
+
+test('Slice 2: checkedCandidate validates US/CA region fallback and leaves international region null', () => {
+  const us = checkedCandidate(
+    { name: 'Seven Lions after party', year: 2024 },
+    'https://www.shazam.com/event/1',
+    'Sep 27, 2024 Gothic Theatre 3263 S Broadway, 80113, Englewood, CO, United States',
+    {
+      dateQuote: 'Sep 27, 2024',
+      venue: 'Gothic Theatre',
+      city: 'Englewood',
+      region: null,
+      country: 'United States',
+      placeQuote: 'Gothic Theatre 3263 S Broadway, 80113, Englewood, CO, United States',
+    },
+  );
+  assert.equal(us?.region, 'CO');
+
+  const intl = checkedCandidate(
+    { name: 'Berlin Club Night', year: 2024 },
+    'https://example.com/berlin',
+    'Nov 2, 2024 Berghain, Berlin, Germany',
+    {
+      dateQuote: 'Nov 2, 2024',
+      venue: 'Berghain',
+      city: 'Berlin',
+      region: null,
+      country: 'Germany',
+      placeQuote: 'Berghain, Berlin, Germany',
+    },
+  );
+  assert.equal(intl?.region, undefined);
+});
+
+test('Slice 2: Rule 3 guessFormat handles multi-day, multi-stage, bill >= 8 and never infers solo concert', async () => {
+  const { guessFormat } = await import('../src/server/events/formatGuess.ts');
+  assert.equal(guessFormat({ name: 'Summer Event', startDate: '2026-06-12', endDate: '2026-06-14' })?.format, 'festival');
+  assert.equal(guessFormat({ name: 'Weekend Gather', stageCount: 3 })?.format, 'festival');
+  assert.equal(guessFormat({ name: 'Night Out', billSize: 10 })?.format, 'festival');
+  assert.equal(guessFormat({ name: 'Night Out', billSize: 1 }), null);
+  assert.equal(guessFormat({ name: 'Night Out Afterparty', billSize: 12, isAfterparty: true })?.format, 'afterparty');
+});
+
+test('Slice 2: batched performer staging filters noise and never auto-creates canonical artists', async () => {
+  let resolveBatchCalls = 0;
+  const noisyFinder: DetailFinder = {
+    id: 'ticketmaster',
+    enabled: () => true,
+    async find() {
+      return [
+        {
+          id: 'tm-1',
+          name: 'Insomniac Night',
+          startDate: '2026-08-15',
+          venue: 'Exchange LA',
+          city: 'Los Angeles, CA',
+          region: 'CA',
+          performers: [
+            { name: 'Seven Lions', sourceType: 'ticketmaster', sourceUrl: 'https://www.ticketmaster.com/event/1' },
+            { name: 'Doors 10PM', sourceType: 'ticketmaster', sourceUrl: 'https://www.ticketmaster.com/event/1' },
+            { name: 'Local Support', sourceType: 'ticketmaster', sourceUrl: 'https://www.ticketmaster.com/event/1' },
+            { name: 'Special Guests', sourceType: 'ticketmaster', sourceUrl: 'https://www.ticketmaster.com/event/1' },
+            { name: 'Insomniac Presents', sourceType: 'ticketmaster', sourceUrl: 'https://www.ticketmaster.com/event/1' },
+            { name: 'Unknown Opener', sourceType: 'ticketmaster', sourceUrl: 'https://www.ticketmaster.com/event/1' },
+          ],
+          sources: [{ sourceType: 'ticketmaster', sourceUrl: 'https://www.ticketmaster.com/event/1', fields: ['startDate', 'venue', 'city', 'region'] }],
+        },
+      ];
+    },
+  };
+  const res = await researchEvent(newEvent('Insomniac Night 2026', NOW), [noisyFinder], fakeFetcher({}).fetcher, NOW, undefined, undefined, {
+    store: {
+      async resolveArtistKeys(names) {
+        resolveBatchCalls += 1;
+        assert.ok(names.includes('seven lions'));
+        assert.ok(!names.includes('doors 10pm'));
+        assert.ok(!names.includes('local support'));
+        return new Map([['seven lions', 'seven lions']]);
+      },
+      async listVenuesByAliases() {
+        return new Map([['exchange la', [{ id: 'v-exla', name: 'Exchange LA', city: 'Los Angeles', region: 'CA', defaultFormat: 'club_night' }]]]);
+      },
+    },
+  });
+  assert.equal(resolveBatchCalls, 1);
+  const cand = res.details.candidates[0];
+  assert.equal(cand?.inferredFormat?.format, 'club_night');
+  assert.deepEqual(cand?.stagedPerformers, [
+    { rawName: 'Seven Lions', artistKey: 'seven lions', role: 'unknown' },
+    { rawName: 'Unknown Opener', artistKey: null, role: 'unknown' },
+  ]);
+});

@@ -213,6 +213,9 @@ async function main() {
               ...(c.city ? { city: c.city } : {}),
               ...(c.region ? { region: c.region } : {}),
               ...(c.country ? { country: c.country } : {}),
+              ...(c.performers?.length ? { performers: c.performers.map((p) => p.name).slice(0, 15) } : {}),
+              ...(c.eventTypeHints?.length ? { eventTypeHints: c.eventTypeHints } : {}),
+              ...(typeof c.billSize === 'number' && c.billSize > 0 ? { billSize: c.billSize } : {}),
               ...(c.chooseOnly ? { chooseOnly: true } : {}),
             });
             providerCounts[sourceType] += 1;

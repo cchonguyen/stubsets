@@ -108,7 +108,21 @@
           "description": "Big-time dubstep DJ <strong>Seven Lions</strong> will embark on an epic 38-date tour in support of his latest output, Beyond the Veil."
         }
       ],
-      "structured": []
+      "structured": [
+        {
+          "sourceType": "setlistfm",
+          "sourceUrl": "https://www.setlist.fm/setlist/seven-lions/2023/tacoma-dome-tacoma-wa-3af81ff.html",
+          "name": "Seven Lions",
+          "startDate": "2023-12-30",
+          "venue": "Tacoma Dome",
+          "city": "Tacoma, WA",
+          "region": "WA",
+          "country": "United States",
+          "performers": [
+            "Seven Lions"
+          ]
+        }
+      ]
     }
   },
   {
@@ -164,14 +178,7 @@
           "description": "Above &amp; Beyond: Group Therapy <strong>Weekender</strong> - 2 Day Pass at Gorge Amphitheatre · The Anjunafamily returns to The Gorge this summer, this is Group Therapy…"
         }
       ],
-      "structured": [
-        {
-          "sourceType": "clashfinder",
-          "sourceUrl": "https://clashfinder.com/s/abgtgrouptherapyweekender2022/",
-          "name": "ABGT - Group Therapy Weekender at the Gorge 2022",
-          "startDate": "2022-07-22"
-        }
-      ]
+      "structured": []
     }
   },
   {
@@ -340,7 +347,34 @@
       "allowAutoApply": true
     },
     "mockUpstream": {
-      "structured": []
+      "structured": [
+        {
+          "sourceType": "setlistfm",
+          "sourceUrl": "https://www.setlist.fm/setlist/fred-again/2024/climate-pledge-arena-seattle-wa-2b55dc56.html",
+          "name": "Fred again..",
+          "startDate": "2024-09-19",
+          "venue": "Climate Pledge Arena",
+          "city": "Seattle, WA",
+          "region": "WA",
+          "country": "United States",
+          "performers": [
+            "Fred again.."
+          ]
+        },
+        {
+          "sourceType": "setlistfm",
+          "sourceUrl": "https://www.setlist.fm/setlist/fred-again/2024/climate-pledge-arena-seattle-wa-3b55dc50.html",
+          "name": "Fred again..",
+          "startDate": "2024-09-18",
+          "venue": "Climate Pledge Arena",
+          "city": "Seattle, WA",
+          "region": "WA",
+          "country": "United States",
+          "performers": [
+            "Fred again.."
+          ]
+        }
+      ]
     }
   },
   {
@@ -369,7 +403,47 @@
       "allowAutoApply": true
     },
     "mockUpstream": {
-      "structured": []
+      "structured": [
+        {
+          "sourceType": "setlistfm",
+          "sourceUrl": "https://www.setlist.fm/setlist/odesza/2022/climate-pledge-arena-seattle-wa-7bb21280.html",
+          "name": "ODESZA",
+          "startDate": "2022-07-31",
+          "venue": "Climate Pledge Arena",
+          "city": "Seattle, WA",
+          "region": "WA",
+          "country": "United States",
+          "performers": [
+            "ODESZA"
+          ]
+        },
+        {
+          "sourceType": "setlistfm",
+          "sourceUrl": "https://www.setlist.fm/setlist/odesza/2022/climate-pledge-arena-seattle-wa-6bb21282.html",
+          "name": "ODESZA",
+          "startDate": "2022-07-30",
+          "venue": "Climate Pledge Arena",
+          "city": "Seattle, WA",
+          "region": "WA",
+          "country": "United States",
+          "performers": [
+            "ODESZA"
+          ]
+        },
+        {
+          "sourceType": "setlistfm",
+          "sourceUrl": "https://www.setlist.fm/setlist/odesza/2022/climate-pledge-arena-seattle-wa-bb21d06.html",
+          "name": "ODESZA",
+          "startDate": "2022-07-29",
+          "venue": "Climate Pledge Arena",
+          "city": "Seattle, WA",
+          "region": "WA",
+          "country": "United States",
+          "performers": [
+            "ODESZA"
+          ]
+        }
+      ]
     }
   },
   {
@@ -537,7 +611,79 @@
           "description": "<strong>January 29, 2027 8:00 pm</strong> <strong>Hollywood Palladium 6215 Sunset Blvd, Hollywood, CA, 90028</strong> Venue Website"
         }
       ],
-      "structured": []
+      "structured": [
+        {
+          "sourceType": "ticketmaster",
+          "sourceUrl": "https://www.ticketmaster.com/laszewo-hollywood-california-01-30-2027/event/090065491D4410B2",
+          "name": "Laszewo",
+          "startDate": "2027-01-29",
+          "endDate": "2027-01-30",
+          "venue": "Hollywood Palladium",
+          "city": "Hollywood, CA",
+          "region": "CA",
+          "country": "United States Of America",
+          "performers": [
+            "Laszewo"
+          ],
+          "billSize": 1
+        },
+        {
+          "sourceType": "ticketmaster",
+          "sourceUrl": "https://www.moshtix.com.au/v2/event/laszewo/200259",
+          "name": "Laszewo",
+          "startDate": "2027-01-07",
+          "venue": "170 Russell",
+          "city": "Melbourne",
+          "region": "VIC",
+          "country": "Australia",
+          "performers": [
+            "Laszewo"
+          ],
+          "billSize": 1
+        },
+        {
+          "sourceType": "ticketmaster",
+          "sourceUrl": "https://www.moshtix.com.au/v2/event/laszewo/202040",
+          "name": "Laszewo",
+          "startDate": "2027-01-07",
+          "venue": "The Night Cat",
+          "city": "Fitzroy",
+          "region": "VIC",
+          "country": "Australia",
+          "performers": [
+            "Laszewo"
+          ],
+          "billSize": 1
+        },
+        {
+          "sourceType": "ticketmaster",
+          "sourceUrl": "https://www.moshtix.com.au/v2/event/laszewo/200279",
+          "name": "Laszewo",
+          "startDate": "2027-01-08",
+          "venue": "The Rechabite",
+          "city": "Perth",
+          "region": "WA",
+          "country": "Australia",
+          "performers": [
+            "Laszewo"
+          ],
+          "billSize": 1
+        },
+        {
+          "sourceType": "ticketmaster",
+          "sourceUrl": "https://www.moshtix.com.au/v2/event/laszewo/200247",
+          "name": "LASZEWO",
+          "startDate": "2027-01-09",
+          "venue": "The Triffid",
+          "city": "Newstead",
+          "region": "QLD",
+          "country": "Australia",
+          "performers": [
+            "Laszewo"
+          ],
+          "billSize": 1
+        }
+      ]
     }
   },
   {
@@ -1206,7 +1352,21 @@
           "description": "Max <strong>Styler</strong> Tickets | From Free | 27 Jun <strong>2025</strong> @ Sound Nightclub, Los Angeles | DICE · For table reservations please contact: [email…"
         }
       ],
-      "structured": []
+      "structured": [
+        {
+          "sourceType": "setlistfm",
+          "sourceUrl": "https://www.setlist.fm/setlist/max-styler/2025/reframe-studios-outdoors-los-angeles-ca-63725263.html",
+          "name": "Max Styler",
+          "startDate": "2025-11-29",
+          "venue": "Reframe Studios Outdoors",
+          "city": "Los Angeles, CA",
+          "region": "CA",
+          "country": "United States",
+          "performers": [
+            "Max Styler"
+          ]
+        }
+      ]
     }
   },
   {
@@ -1432,14 +1592,7 @@
       "allowAutoApply": true
     },
     "mockUpstream": {
-      "structured": [
-        {
-          "sourceType": "clashfinder",
-          "sourceUrl": "https://clashfinder.com/s/coachella2026w2/",
-          "name": "Coachella Valley Music and Arts Festival Weekend 2 2026",
-          "startDate": "2026-04-16"
-        }
-      ]
+      "structured": []
     }
   },
   {
