@@ -1,6 +1,6 @@
 # Pass 2: Database Architecture Refactor Spec (P1–P3)
 
-**Status:** **COMPLETE** (`2026-12-25`). P1a (`0089`, PR #1790), P1b (`0090`, PR #1792), P2.0 (`0091`, PR #1794: −455.7 KB / −42.6% per `GET /api/events`), P2.1 (`0092`, PR #1796: R2 cron still draining, `80/306` on R2, `226` pending), P2.2 (`0093`/`0096`/`0097`, PRs #1798/#1800/#1806/#1808), P2.3 (`0094`, PR #1802: `3,218` performances with structured `schedule`), P2.4 (`0095`, PR #1804), P3 PR 1 (`0098`, PR #1810: `GET /api/events` cut to 1 subrequest / `42.1 ms`), and final drops (`0099`: `genre_umbrellas` & `genres.parent`) complete. Prerequisite Pass 1 (`0088` + Part A + Part B) is complete and live on Supabase `mybwchgqhrpvdczqigma`. *(Follow-up cleanup note: drop `source_documents.body` only after the 30-min R2 cron reaches `0` remaining rows.)*
+**Status:** **COMPLETE** (`2026-12-26`). P1a (`0089`, PR #1790), P1b (`0090`, PR #1792), P2.0 (`0091`, PR #1794: −455.7 KB / −42.6% per `GET /api/events`), P2.1 (`0092` + `0100`: `308/308` `source_documents` on R2, `body` column dropped), P2.2 (`0093`/`0096`/`0097`, PRs #1798/#1800/#1806/#1808), P2.3 (`0094`, PR #1802: `3,218` performances with structured `schedule`), P2.4 (`0095`, PR #1804), P3 PR 1 (`0098`, PR #1810: `GET /api/events` cut to 1 subrequest / `42.1 ms`), and final drops (`0099`: `genre_umbrellas` & `genres.parent`) complete. Prerequisite Pass 1 (`0088` + Part A + Part B) is complete and live on Supabase `mybwchgqhrpvdczqigma`.
 
 ---
 

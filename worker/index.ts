@@ -4,7 +4,7 @@ import { createApiApp, healthStatus } from '../src/server/app';
 import { PipelineDeps, isRequeueTime, requeueFailedResolveArtists, runJob } from '../src/server/lineup/pipeline';
 import { createDeps, createStore } from '../src/server/lineup/service';
 import { withR2ResponseCache } from '../src/server/lineup/responseCache';
-import { offloadSourceDocumentsBatch, withR2DocumentStorage } from '../src/server/lineup/documentStorage';
+import { withR2DocumentStorage } from '../src/server/lineup/documentStorage';
 import { startTrace } from '../src/server/telemetry/trace';
 import { runCanonBackfill } from '../src/server/canon/backfill';
 import { recheckProvisionalEditions } from '../src/server/canon/autoVerifyRun';
@@ -165,20 +165,6 @@ async function runCron(env: Env): Promise<void> {
   }
   // Once a day, at 03:00 UTC: erase trash past 90 days and Log rows past a year.
   const now = deps.now();
-  // Self-draining R2 offload for legacy source_documents.body rows (migration 0092).
-  // Runs only when at least 25 subrequests remain in the current cron invocation.
-  if (env.PORTRAITS_BUCKET) {
-    try {
-      const b = currentBudget();
-      const left = b ? b.limit - b.used : 45;
-      if (left >= 25) {
-        const res = await offloadSourceDocumentsBatch(deps.store, env.PORTRAITS_BUCKET, 10);
-        if (res.offloaded > 0) console.log(`Source documents R2 offload: ${res.offloaded} moved.`);
-      }
-    } catch (err) {
-      console.error('Source documents R2 offload failed:', err instanceof Error ? err.message : String(err));
-    }
-  }
   if (isRetentionTime(now)) {
     try {
       const purged = await runRetention(deps.store, now);

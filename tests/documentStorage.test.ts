@@ -70,7 +70,7 @@ test('withR2DocumentStorage stores body in R2, sets Postgres body=null, dedupes,
 
   const rows = fake.tables.get('source_documents')!;
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].body, null);
+  assert.equal('body' in rows[0], false);
   assert.equal(rows[0].r2_key, saved.r2Key);
   assert.equal(rows[0].byte_size, Buffer.byteLength(doc.body, 'utf8'));
 
@@ -85,7 +85,7 @@ test('withR2DocumentStorage stores body in R2, sets Postgres body=null, dedupes,
   assert.equal(loaded?.r2Key, saved.r2Key);
 });
 
-test('withR2DocumentStorage falls back to Postgres body for legacy rows without r2Key or missing R2 objects', async () => {
+test('withR2DocumentStorage returns empty body cleanly when Postgres body column is gone and R2 object is missing', async () => {
   const fake = fakeSupabase();
   const body = '<html>legacy</html>';
   fake.seed('source_documents', [
@@ -96,7 +96,6 @@ test('withR2DocumentStorage falls back to Postgres body for legacy rows without 
       fetched_at: '2026-12-01T00:00:00Z',
       content_hash: sha256(body),
       content_type: 'html',
-      body,
       r2_key: null,
       byte_size: null,
     },
@@ -107,7 +106,6 @@ test('withR2DocumentStorage falls back to Postgres body for legacy rows without 
       fetched_at: '2026-12-02T00:00:00Z',
       content_hash: sha256(body),
       content_type: 'html',
-      body,
       r2_key: 'source-docs/missing-r2.txt',
       byte_size: body.length,
     },
@@ -115,41 +113,39 @@ test('withR2DocumentStorage falls back to Postgres body for legacy rows without 
   const { bucket } = makeFakeR2();
   const store = withR2DocumentStorage(new SupabaseLineupStore(fake.db as any), bucket);
 
-  assert.equal((await store.getDocument('legacy-1'))?.body, body);
-  assert.equal((await store.getDocument('missing-r2'))?.body, body);
+  assert.equal((await store.getDocument('legacy-1'))?.body, '');
+  assert.equal((await store.getDocument('missing-r2'))?.body, '');
 });
 
 test('offloadSourceDocumentsBatch verifies SHA-256, nulls Postgres body, skips mismatches, and marks done', async () => {
   const fake = fakeSupabase();
   const goodBody = '{"lineup":["Madeon"]}';
   const badBody = '{"lineup":["Corrupted"]}';
-  fake.seed('source_documents', [
+  const pendingRows = [
     {
       id: 'ok-1',
       url: 'https://example.com/ok',
-      source_type: 'promoter',
-      fetched_at: '2026-12-01T00:00:00Z',
-      content_hash: sha256(goodBody),
-      content_type: 'json',
+      sourceType: 'promoter' as const,
+      fetchedAt: '2026-12-01T00:00:00Z',
+      contentHash: sha256(goodBody),
+      contentType: 'json' as const,
       body: goodBody,
-      r2_key: null,
-      byte_size: null,
     },
     {
       id: 'bad-1',
       url: 'https://example.com/bad',
-      source_type: 'promoter',
-      fetched_at: '2026-12-02T00:00:00Z',
-      content_hash: '0'.repeat(64),
-      content_type: 'json',
+      sourceType: 'promoter' as const,
+      fetchedAt: '2026-12-02T00:00:00Z',
+      contentHash: '0'.repeat(64),
+      contentType: 'json' as const,
       body: badBody,
-      r2_key: null,
-      byte_size: null,
     },
-  ]);
+  ];
+  fake.seed('source_documents', pendingRows.map((r) => ({ id: r.id, url: r.url, source_type: r.sourceType, fetched_at: r.fetchedAt, content_hash: r.contentHash, content_type: r.contentType, r2_key: null, byte_size: null })));
   fake.seed('app_settings', []);
   const { objects, bucket } = makeFakeR2();
   const store = new SupabaseLineupStore(fake.db as any);
+  store.getPendingR2Documents = async () => [...pendingRows];
 
   const first = await offloadSourceDocumentsBatch(store, bucket, 10);
   assert.equal(first.offloaded, 1);
@@ -159,14 +155,12 @@ test('offloadSourceDocumentsBatch verifies SHA-256, nulls Postgres body, skips m
 
   const rows = fake.tables.get('source_documents')!;
   const okRow = rows.find((r) => r.id === 'ok-1')!;
-  assert.equal(okRow.body, null);
   assert.equal(okRow.r2_key, r2DocumentKey('ok-1'));
   const badRow = rows.find((r) => r.id === 'bad-1')!;
-  assert.equal(badRow.body, badBody);
   assert.equal(badRow.r2_key, null);
 
-  // Once the remaining row is fixed/removed, the next run marks the backfill setting done.
-  rows.splice(rows.findIndex((r) => r.id === 'bad-1'), 1);
+  // Once no pending rows remain, the next run marks the backfill setting done.
+  pendingRows.length = 0;
   const done = await offloadSourceDocumentsBatch(store, bucket, 10);
   assert.deepEqual(done, { offloaded: 0, done: true });
   assert.equal((await store.getSetting<{ done?: boolean }>(SOURCE_DOCS_BACKFILL_SETTING))?.done, true);
