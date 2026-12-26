@@ -4,8 +4,11 @@
   "name": "stubsets",
   "main": "worker/index.ts",
   "compatibility_date": "2026-10-01",
-  // Execute the Worker near Supabase (us-east-1) to cut sequential PostgREST RTT.
-  "placement": { "mode": "smart" },
+  // Execute the Worker near Supabase (us-east-1) to cut sequential PostgREST RTT
+  // and prevent Smart Placement from routing Gemini API calls through unsupported regions (e.g. remote-HKG).
+  "placement": {
+    "region": "aws:us-east-1"
+  },
   // Without this, every deploy erases plain-text variables set in the
   // dashboard (MULTI_USER, ACCESS_TEAM_DOMAIN, ACCESS_AUD). Keep them.
   "keep_vars": true,

@@ -29,6 +29,7 @@ import { SharePage } from './components/SharePage';
 import { QuickAdd, QuickAddButton, QuickAddFab } from './components/QuickAdd';
 import { useToast } from './components/ui/Toast';
 import { addedManyMessage, addedOneMessage } from './services/addedToast';
+import { mergeSlimEvents } from './services/checkDetails';
 import { AboutDialog } from './components/AboutDialog';
 import { LegalDialog } from './components/LegalDialog';
 import type { LegalKind } from './services/legalPage';
@@ -170,7 +171,7 @@ export default function App({ initialMe }: { initialMe?: Me }) {
     try {
       const data = await eventsApi.list();
       counts.current = milestoneCounts(data.events, new Date().toISOString().slice(0, 10));
-      setEvents(data.events);
+      setEvents((prev) => mergeSlimEvents(prev, data.events));
       setLineups(data.lineups);
       setEditions(data.editions ?? {});
       setError(null);

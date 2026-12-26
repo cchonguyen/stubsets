@@ -12,6 +12,7 @@ import { newEvent } from '../src/server/events/service.ts';
 import { readReaderConfig } from '../src/server/reader/config.ts';
 import { guardedFromGemini } from '../src/server/reader/guardedReader.ts';
 import { QuotaExhaustedError, QuotaLedger } from '../src/server/lineup/quota.ts';
+import { HttpError } from '../src/server/lineup/http.ts';
 import { BudgetExhausted, makeBudget, runWithBudget } from '../src/server/lineup/budget.ts';
 import { FileLineupStore } from '../src/server/lineup/store/fileStore.ts';
 import { fakeFetcher } from './fakes.ts';
@@ -640,6 +641,78 @@ test('researchEvent with reader defers braveFinder so only 1 Brave search runs d
     const out = await researchEvent(ev, [braveFinder], fetcher, NOW, geminiReader(reader, ev.id, () => NOW));
     assert.equal(calls.filter((u) => u.startsWith('https://api.search.brave.com/')).length, 1);
     assert.ok(out.details.notes.some((n) => n.includes('deferred to deep search')));
+  } finally {
+    delete process.env.BRAVE_SEARCH_API_KEY;
+  }
+});
+
+test('geminiReader catches upstream Gemini HttpError / 400 FAILED_PRECONDITION / 503 cleanly on full-page and snippet fallback', async () => {
+  process.env.BRAVE_SEARCH_API_KEY = 'k';
+  try {
+    // 1. Full-page loop: SDK-style 400 FAILED_PRECONDITION stops further Gemini calls and returns safe note.
+    let genCalls = 0;
+    const geoBlocked: Generator = {
+      model: 'fake-lite',
+      async generate() {
+        genCalls += 1;
+        throw new Error('{"error":{"code":400,"message":"User location is not supported for the API use.","status":"FAILED_PRECONDITION"}}');
+      },
+    };
+    const { reader: geoReader } = await readerFor(geoBlocked);
+    const { fetcher: f1 } = fakeFetcher({
+      'https://api.search.brave.com/': {
+        body: {
+          web: {
+            results: [
+              { url: 'https://p1.example/1', title: 'Seven Lions Afterparty September 27, 2024', description: 'Show' },
+              { url: 'https://p2.example/2', title: 'Seven Lions Afterparty September 27, 2024', description: 'Show' },
+            ],
+          },
+        },
+      },
+      'https://p1.example/1': { body: '<p>Seven Lions Afterparty September 27, 2024 at Gothic Theatre</p>' },
+      'https://p2.example/2': { body: '<p>Seven Lions Afterparty September 27, 2024 at Gothic Theatre</p>' },
+    });
+    const notes1: string[] = [];
+    const out1 = await geminiReader(geoReader, 'evt-geo', () => NOW).read(
+      { name: 'seven lions afterparty', year: 2024 },
+      [],
+      f1,
+      notes1,
+    );
+    assert.equal(out1.length, 0);
+    assert.equal(genCalls, 1);
+    assert.ok(notes1.includes('gemini: reader unavailable (HTTP 400)'));
+    assert.ok(!notes1.some((n) => n.includes('FAILED_PRECONDITION')));
+
+    // 2. Snippet fallback: HttpError(503) stops cleanly without throwing.
+    const unavailable: Generator = {
+      model: 'fake-lite',
+      async generate() {
+        throw new HttpError(503, 'https://generativelanguage.googleapis.com/', 'Service unavailable');
+      },
+    };
+    const { reader: errReader } = await readerFor(unavailable);
+    const { fetcher: f2 } = fakeFetcher({
+      'https://api.search.brave.com/': {
+        body: {
+          web: {
+            results: [
+              { url: 'https://www.axs.com/e/1', title: 'Seven Lions Afterparty September 27, 2024', description: 'Gothic Theatre' },
+            ],
+          },
+        },
+      },
+    });
+    const notes2: string[] = [];
+    const out2 = await geminiReader(errReader, 'evt-503', () => NOW).read(
+      { name: 'seven lions afterparty', year: 2024 },
+      [],
+      f2,
+      notes2,
+    );
+    assert.equal(out2.length, 0);
+    assert.ok(notes2.includes('gemini: reader unavailable (HTTP 503)'));
   } finally {
     delete process.env.BRAVE_SEARCH_API_KEY;
   }
