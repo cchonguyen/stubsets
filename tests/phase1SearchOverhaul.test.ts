@@ -7,7 +7,7 @@ import path from 'node:path';
 import { decomposeBlurb, type BlurbStore } from '../src/server/events/blurb.ts';
 import { parsePastedEventText } from '../src/server/events/pasteEventText.ts';
 import { matchesEventRelevance } from '../src/server/lineup/search.ts';
-import { braveFinder, braveResults, mergeCandidates, researchEvent, type DetailFinder, type DetailsLookupDiagnostics } from '../src/server/events/details.ts';
+import { braveFinder, braveResults, mergeCandidates, researchEvent, webQuery, type DetailFinder, type DetailsLookupDiagnostics } from '../src/server/events/details.ts';
 import { candidateRowParts, mergeSlimEvents } from '../src/services/checkDetails.ts';
 import { readFileSync } from 'node:fs';
 import { BudgetExhausted, makeBudget, runWithBudget } from '../src/server/lineup/budget.ts';
@@ -1299,6 +1299,19 @@ test('mergeSlimEvents preserves richer in-memory details across slim GET /api/ev
   // Guard: EventDetail resets openRow only when event.id changes, never on whole event reference.
   const src = readFileSync(path.join(process.cwd(), 'src/components/EventDetail.tsx'), 'utf8');
   assert.match(src, /setOpenRow\(null\);\s*\},\s*\[event\.id\]\);/);
+});
+
+test('webQuery deduplicates city/venue with space-padded token boundaries', () => {
+  // Duplicate "Denver" in 4+ word name is dropped.
+  assert.equal(
+    webQuery({ name: 'seven lions after party denver', year: 2024, city: 'Denver, CO' }),
+    'seven lions after party denver 2024',
+  );
+  // Token boundary: "LA" must NOT collide with "Black".
+  assert.equal(
+    webQuery({ name: 'Black Tiger Sex Machine', year: 2024, city: 'LA, CA' }),
+    'Black Tiger Sex Machine 2024 LA',
+  );
 });
 
 test('tourSuffixVariants matches Setlist.fm tourName without trailing "tour" to canonical -tour slug and blocks generic single words', async () => {

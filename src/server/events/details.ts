@@ -135,6 +135,9 @@ export interface DetailQuery {
   artistKey?: string;
   artistName?: string;
   dateWindow?: { from: string; to: string };
+  isAfterparty?: boolean;
+  // Previously failed/skipped URLs carried across unchanged-query Deep search presses.
+  skipUrls?: string[];
 }
 
 export interface DetailFinder {
@@ -385,9 +388,17 @@ export function webQuery(q: DetailQuery): string {
   // The bare city ("Los Angeles", not "Los Angeles, CA"), the same rule the setlist.fm finder uses.
   // Keep exact-phrase quotes for short names (1–3 words); omit quotes for 4+ word descriptions so pages
   // with inserted qualifiers or compound spellings ("afterparty") still match.
+  // Deduplicate venue and city against q.name using space-padded token boundaries (never bare substring).
+  const normNamePadded = ` ${normalizeName(q.name)} `;
+  const containsTerm = (term?: string) => {
+    const norm = term ? normalizeName(term) : '';
+    return Boolean(norm && normNamePadded.includes(` ${norm} `));
+  };
   const bareCity = q.city?.split(',')[0].trim();
+  const dedupedVenue = q.venue && !containsTerm(q.venue) ? q.venue : undefined;
+  const dedupedCity = bareCity && !containsTerm(bareCity) ? bareCity : undefined;
   const quotedName = eventWords(q.name).length < 4 ? `"${q.name}"` : q.name;
-  return [quotedName, when, q.venue, bareCity].filter(Boolean).join(' ');
+  return [quotedName, when, dedupedVenue, dedupedCity].filter(Boolean).join(' ');
 }
 
 const stripTags = (html: string) => decodeEntities(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
@@ -1289,6 +1300,27 @@ export async function researchEvent(
     }
   }
 
+  // Carry forward previously failed/skipped Gemini URL notes (capped at 20) only when the effective
+  // search query is unchanged, so repeated Deep search presses advance through Brave ranks instead of looping.
+  const MAX_CARRIED_GEMINI_NOTES = 20;
+  const queryUnchanged = !opts?.searchQuery?.trim() || normalizeName(opts.searchQuery) === normalizeName(event.name);
+  const priorFailedNotes: string[] = [];
+  const priorSkipUrls: string[] = [];
+  if (reader && queryUnchanged) {
+    const seenSkip = new Set<string>();
+    for (const n of event.details?.notes ?? []) {
+      const isFailedRead = /^gemini: read (https?:\/\/\S+?), nothing found on the page\.?$/.exec(n);
+      const isSkipped = /^gemini: skipped (https?:\/\/\S+?)(?:,|\.$|\s)/.exec(n);
+      const match = isFailedRead ?? isSkipped;
+      if (!match) continue;
+      const url = match[1];
+      if (seenSkip.has(url)) continue;
+      seenSkip.add(url);
+      priorSkipUrls.push(url);
+      priorFailedNotes.push(n);
+      if (priorFailedNotes.length >= MAX_CARRIED_GEMINI_NOTES) break;
+    }
+  }
   const q: DetailQuery = {
     name: searchName,
     year,
@@ -1300,8 +1332,13 @@ export async function researchEvent(
     city: cityWithRegion(event.city, event.region) ?? cityWithRegion(blurb.anchorCity, blurb.anchorRegion),
     ...(blurb.artistKey ? { artistKey: blurb.artistKey } : {}),
     ...(blurb.artistName ? { artistName: blurb.artistName } : {}),
+    ...(blurb.isAfterparty ? { isAfterparty: true } : {}),
     ...(!event.startDate && blurb.dateWindow ? { dateWindow: blurb.dateWindow } : {}),
+    ...(priorSkipUrls.length ? { skipUrls: priorSkipUrls } : {}),
   };
+  if (priorFailedNotes.length) {
+    notes.push(...priorFailedNotes);
+  }
   queryStatsMap.set(q, stats);
   const runFinders = async (list: DetailFinder[], query: DetailQuery, tagChooseOnly = false) => {
     const settled = await Promise.allSettled(list.map((f) => timedFind(f, query, fetcher, opts?.trace, now)));

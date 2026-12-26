@@ -5,7 +5,7 @@ import { BudgetExhausted, currentBudget } from '../lineup/budget';
 import { HttpError } from '../lineup/http';
 import type { GuardedReader } from '../reader/guardedReader';
 import { domainOf, htmlToText, isVerbatim, normalizeName } from '../lineup/text';
-import { braveWebSearch, matchesEventRelevance } from '../lineup/search';
+import { braveWebSearch, isEventDomain, matchesEventRelevance } from '../lineup/search';
 import { findDates } from './parse';
 import { CODES, splitCity } from './regions';
 import { applyCandidate, braveFinder, DetailQuery, DetailReader, getQueryStats, mergeCandidates, searchWindow, webQuery } from './details';
@@ -63,6 +63,54 @@ function geminiUnavailableNote(err: unknown): string {
 
 const isAxs = (url: string) => /(^|\.)axs\.com$/.test(domainOf(url));
 
+const EVENT_DIRECTORIES = new Set([
+  'dice.fm',
+  'eventbrite.com',
+  'shotgun.live',
+  'songkick.com',
+  'bandsintown.com',
+  'edmtrain.com',
+  'shazam.com',
+  'jambase.com',
+]);
+
+const RESELLER_DOMAINS = new Set([
+  'eventticketscenter.com',
+  'vividseats.com',
+  'stubhub.com',
+  'seatgeek.com',
+  'viagogo.com',
+]);
+
+const JS_BOT_SHELL_RE = /\b(enable javascript|javascript is required|checking your browser|captcha|verify you are human|access denied|cookies must be enabled)\b/i;
+
+function matchesDomainSet(host: string, domains: Set<string>): boolean {
+  const h = host.toLowerCase().replace(/^www\./, '');
+  if (domains.has(h)) return true;
+  for (const d of domains) {
+    if (h.endsWith(`.${d}`)) return true;
+  }
+  return false;
+}
+
+export function scoreBraveResult(r: { url: string; title: string; description: string }, q: DetailQuery): number {
+  let score = 0;
+  const text = `${r.title} ${r.description}`;
+  if (q.isAfterparty && /\b(after\s*party|afterparty)\b/i.test(text)) score += 3;
+  if (findDates(text).length > 0) score += 2;
+  const host = domainOf(r.url);
+  if (isEventDomain(r.url, q.name) || matchesDomainSet(host, EVENT_DIRECTORIES)) score += 2;
+  if (matchesDomainSet(host, RESELLER_DOMAINS)) score -= 4;
+  return score;
+}
+
+export function isShellOrEmptyPage(text: string): boolean {
+  const t = text.trim();
+  if (t.length < 150 && findDates(t).length === 0) return true;
+  if (t.length < 1500 && JS_BOT_SHELL_RE.test(t) && findDates(t).length === 0) return true;
+  return false;
+}
+
 export function namesEvent(text: string, q: DetailQuery): boolean {
   const page = ` ${normalizeName(text)} `;
   const yearOk =
@@ -111,9 +159,10 @@ export function geminiReader(
             notes.push('gemini: web search failed: Brave Search limit reached; look again later.');
           } else {
             if (deepStats) deepStats.braveResultCount = reply.results.length;
-            const matched: string[] = [];
+            const matched: Array<{ url: string; score: number; idx: number }> = [];
             const other: string[] = [];
-            for (const r of reply.results) {
+            for (let idx = 0; idx < reply.results.length; idx += 1) {
+              const r = reply.results[idx];
               if (!r.url) continue;
               const title = r.title ?? '';
               const description = r.description ?? '';
@@ -121,15 +170,19 @@ export function geminiReader(
                 braveSnippets.push({ url: r.url, title, description });
               }
               const norm = ` ${normalizeName(`${title}. ${description}`)} `;
-              if (matchesEventRelevance(norm, q.name, { artistName: q.artistName })) matched.push(r.url);
-              else other.push(r.url);
+              if (matchesEventRelevance(norm, q.name, { artistName: q.artistName })) {
+                matched.push({ url: r.url, score: scoreBraveResult({ url: r.url, title, description }, q), idx });
+              } else {
+                other.push(r.url);
+              }
             }
+            matched.sort((a, b) => b.score - a.score || a.idx - b.idx);
             if (deepStats) {
               deepStats.snippetsWithDateCount = braveSnippets.filter(
                 (s) => findDates(`${s.title} ${s.description}`).length > 0,
               ).length;
             }
-            pages = [...new Set([...urls, ...matched, ...other])];
+            pages = [...new Set([...urls, ...matched.map((m) => m.url), ...other])];
           }
         } catch (err) {
           if (err instanceof BudgetExhausted) {
@@ -139,7 +192,8 @@ export function geminiReader(
           notes.push(`gemini: web search failed: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
-      pages = pages.filter((u) => !isAxs(u)); // AXS is never scraped
+      const skipSet = new Set(q.skipUrls ?? []);
+      pages = pages.filter((u) => !isAxs(u) && !skipSet.has(u)); // AXS is never scraped; skip already-tried URLs
       if (!pages.length && !braveSnippets.length) {
         notes.push(
           braveFinder.enabled()
@@ -182,6 +236,10 @@ export function geminiReader(
           }
           if (deepStats) deepStats.fetchErrorCount += 1;
           continue; // an unreachable page just gives nothing
+        }
+        if (isShellOrEmptyPage(text)) {
+          notes.push(`gemini: skipped ${url}, page is empty or requires JavaScript/verification.`);
+          continue;
         }
         if (!namesEvent(text, q)) {
           if (deepStats) deepStats.pagesFailedNamesEvent += 1;

@@ -4,7 +4,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { braveFinder, researchEditionFacts, researchEvent } from '../src/server/events/details.ts';
-import { checkedCandidate, checkedInferences, geminiReader, MAX_GEMINI_FETCHES, namesEvent, rung4Urls, rung4Wanted, runReaderPage } from '../src/server/events/detailsGemini.ts';
+import { checkedCandidate, checkedInferences, geminiReader, isShellOrEmptyPage, MAX_GEMINI_FETCHES, namesEvent, rung4Urls, rung4Wanted, runReaderPage, scoreBraveResult } from '../src/server/events/detailsGemini.ts';
 import { storeReaderInferences, type ReaderInferenceInput } from '../src/server/canon/inferences.ts';
 import { writeEdition } from '../src/server/canon/editions.ts';
 import type { Edition } from '../src/server/lineup/types.ts';
@@ -713,6 +713,105 @@ test('geminiReader catches upstream Gemini HttpError / 400 FAILED_PRECONDITION /
     );
     assert.equal(out2.length, 0);
     assert.ok(notes2.includes('gemini: reader unavailable (HTTP 503)'));
+  } finally {
+    delete process.env.BRAVE_SEARCH_API_KEY;
+  }
+});
+
+test('three consecutive Deep search presses advance across Brave ranks 1-4 -> 5-8 -> 9-10 without ping-pong, and Search as resets skipped URLs', async () => {
+  process.env.BRAVE_SEARCH_API_KEY = 'k';
+  try {
+    const urls = Array.from({ length: 10 }, (_, i) => `https://site${i + 1}.example/show-${i + 1}`);
+    const results = urls.map((url, i) => ({
+      url,
+      title: `Seven Lions Red Rocks Afterparty 2024 #${i + 1}`,
+      description: 'Event listing details.',
+    }));
+    const pages: Record<string, { body: unknown }> = {
+      'https://api.search.brave.com/': { body: { web: { results } } },
+    };
+    for (const u of urls) {
+      pages[u] = { body: `<p>Seven Lions Red Rocks Afterparty 2024 — event details page with enough content to pass shell check. ${'info '.repeat(35)}</p>` };
+    }
+    const gen = fakeGemini(() => ({}), { n: 0 });
+    const { reader } = await readerFor(gen, 50, readReaderConfig({ READER_MAX_CALLS_PER_JOB: '20' }));
+    let ev = newEvent('Seven Lions red rocks after party 2024', NOW);
+
+    const f1 = fakeFetcher(pages);
+    ev = await researchEvent(ev, [braveFinder], f1.fetcher, NOW, geminiReader(reader, ev.id, () => NOW));
+    assert.deepEqual(f1.calls.filter((u) => u.includes('.example/')), urls.slice(0, 3));
+
+    const f2 = fakeFetcher(pages);
+    ev = await researchEvent(ev, [braveFinder], f2.fetcher, NOW, geminiReader(reader, ev.id, () => NOW));
+    assert.deepEqual(f2.calls.filter((u) => u.includes('.example/')), urls.slice(3, 6));
+
+    const f3 = fakeFetcher(pages);
+    ev = await researchEvent(ev, [braveFinder], f3.fetcher, NOW, geminiReader(reader, ev.id, () => NOW));
+    assert.deepEqual(f3.calls.filter((u) => u.includes('.example/')), urls.slice(6, 9));
+
+    // Changing Search as... resets skipped URLs and starts fresh from rank 1 (fetching up to MAX_GEMINI_FETCHES = 4).
+    const f4 = fakeFetcher(pages);
+    await researchEvent(ev, [braveFinder], f4.fetcher, NOW, geminiReader(reader, ev.id, () => NOW), undefined, {
+      searchQuery: 'Seven Lions Gothic Theatre 2024',
+    });
+    assert.deepEqual(f4.calls.filter((u) => u.includes('.example/')), urls.slice(0, 4));
+  } finally {
+    delete process.env.BRAVE_SEARCH_API_KEY;
+  }
+});
+
+test('scoreBraveResult demotes resellers below afterparty, date-bearing, and directory pages within MAX_GEMINI_FETCHES', () => {
+  const q = { name: 'Seven Lions red rocks after party', year: 2024, isAfterparty: true };
+  const reseller = scoreBraveResult({ url: 'https://www.eventticketscenter.com/seven-lions', title: 'Seven Lions Red Rocks', description: 'Buy tickets' }, q);
+  const vivid = scoreBraveResult({ url: 'https://www.vividseats.com/seven-lions', title: 'Seven Lions Red Rocks', description: 'Tickets' }, q);
+  const shazam = scoreBraveResult({ url: 'https://www.shazam.com/event/abc', title: 'Seven Lions Afterparty', description: 'Sep 27, 2024 Gothic Theatre' }, q);
+  const dice = scoreBraveResult({ url: 'https://dice.fm/event/xyz', title: 'Seven Lions After Party', description: 'Tickets' }, q);
+  assert.ok(shazam > dice);
+  assert.ok(dice > reseller);
+  assert.ok(dice > vivid);
+});
+
+test('isShellOrEmptyPage skips 450-char JS/bot-wall shell without calling Gemini, while preserving 450-char sparse dated flyer', async () => {
+  const shell = `Enable JavaScript. Checking your browser before accessing this site. ${'Please wait. '.repeat(30)}`;
+  assert.ok(shell.length > 400 && shell.length < 1500);
+  assert.equal(isShellOrEmptyPage(shell), true);
+
+  const flyer = `Seven Lions Official Red Rocks Afterparty at Gothic Theatre, Englewood, CO — September 27, 2024. Doors 11pm, 18+. ${'Lineup info. '.repeat(28)}`;
+  assert.ok(flyer.length > 400 && flyer.length < 1500);
+  assert.equal(isShellOrEmptyPage(flyer), false);
+
+  process.env.BRAVE_SEARCH_API_KEY = 'k';
+  try {
+    const calls = { n: 0 };
+    const gen = fakeGemini(
+      () => ({ dateQuote: 'September 27, 2024', venue: 'Gothic Theatre', city: 'Englewood, CO', placeQuote: 'Gothic Theatre, Englewood, CO' }),
+      calls,
+    );
+    const { reader } = await readerFor(gen);
+    const { fetcher } = fakeFetcher({
+      'https://api.search.brave.com/': {
+        body: {
+          web: {
+            results: [
+              { url: 'https://shell.example/a', title: 'Seven Lions Afterparty', description: 'Shell' },
+              { url: 'https://flyer.example/b', title: 'Seven Lions Afterparty', description: 'Flyer' },
+            ],
+          },
+        },
+      },
+      'https://shell.example/a': { body: `<p>${shell}</p>` },
+      'https://flyer.example/b': { body: `<p>${flyer}</p>` },
+    });
+    const notes: string[] = [];
+    const out = await geminiReader(reader, 'evt-shell', () => NOW).read(
+      { name: 'Seven Lions red rocks after party', year: 2024, isAfterparty: true },
+      [],
+      fetcher,
+      notes,
+    );
+    assert.equal(calls.n, 1);
+    assert.equal(out.length, 1);
+    assert.ok(notes.some((n) => n.startsWith('gemini: skipped https://shell.example/a,')));
   } finally {
     delete process.env.BRAVE_SEARCH_API_KEY;
   }
