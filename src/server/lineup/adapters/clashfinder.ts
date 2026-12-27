@@ -260,12 +260,16 @@ export const clashfinderAdapter: SourceAdapter = {
       result.notes.push(`Clashfinder: edition "${slug}" not found.`);
       return result;
     }
+    const challenge = clashfinderBotChallenge(res, url);
+    if (challenge) throw challenge;
     // Clashfinder now and then answers 200 with a page that is not the event data. Ask once more before failing.
     let raw: unknown;
     try {
       raw = parseJson(res);
     } catch {
       res = await ctx.fetcher.get(url);
+      const retryChallenge = clashfinderBotChallenge(res, url);
+      if (retryChallenge) throw retryChallenge;
       raw = parseJson(res);
     }
     const data = parseEventData(raw as Parameters<typeof parseEventData>[0]);
@@ -330,6 +334,20 @@ export async function clashfinderCandidates(
   }));
 }
 
+// SiteGround (Clashfinder's host) returns HTTP 202 with `sg-captcha: challenge` and a tiny
+// HTML meta-refresh to `/.well-known/sgcaptcha/` when its anti-bot WAF intercepts an API call.
+// Report that clearly instead of "Invalid JSON" and do not burn a second immediate request.
+export function clashfinderBotChallenge(res: FetchResponse, url: string): HttpError | null {
+  const hasHeader = Object.keys(res.headers).some((k) => k.toLowerCase() === 'sg-captcha');
+  const hasBody = typeof res.body === 'string' && /\/\.well-known\/sgcaptcha\//i.test(res.body);
+  if (!hasHeader && !(res.status === 202 && hasBody)) return null;
+  return new HttpError(
+    res.status,
+    url,
+    `Clashfinder's host blocked this API request with an anti-bot challenge (SiteGround sg-captcha, HTTP ${res.status}). Try again later or use Paste set times.`,
+  );
+}
+
 // Parses the list reply. A 2xx reply that is not JSON gives the reason and the
 // start of the reply, so the cause shows on screen. Only the first 120
 // characters of the reply are kept, and the URL is already redacted.
@@ -379,6 +397,8 @@ export async function clashfinderEventList(fetcher: AdapterContext['fetcher'], o
   const res = await fetcher.get(listUrl, { maxBytes: LIST_MAX_BYTES });
   listTruncatedCheck(res, listUrl);
   if (res.status === 401) throw new HttpError(401, listUrl, 'Clashfinder rejected the credentials (401). Check CLASHFINDER_* settings.');
+  const challenge = clashfinderBotChallenge(res, listUrl);
+  if (challenge) throw challenge;
   if (res.status < 200 || res.status >= 300) throw new HttpError(res.status, listUrl);
   const entries = parseEventList(listJson(res, listUrl));
   listMemo = { at: now, entries };

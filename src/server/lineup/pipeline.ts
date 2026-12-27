@@ -22,6 +22,7 @@ import { autoVerifyAfterLookup } from '../canon/autoVerifyRun';
 import { inferBillingRoles } from '../canon/inferredBilling';
 import { isBilling,quoteBacksBilling } from './billing';
 import { makeDocument } from './adapters/common';
+import { slugFromClashfinderUrl } from './adapters/clashfinder';
 import { pastedAdapter } from './adapters/pasted';
 import { mergeSchedules, scheduleFromSources } from '../events/sets';
 import { MusicBrainzUnavailableError, resolveArtist } from './musicbrainz';
@@ -328,10 +329,10 @@ async function runAdapters(
       a.collect({ input, editionKey: job.editionKey, series, now, fetcher: deps.fetcher }),
     ),
   );
-  // A Clashfinder edition this series already has (its slug is stored for this year): when reading it fails,
-  // retry the job instead of building a lineup without Clashfinder's stages and days. Checked before anything
-  // is saved, so a retry never stores the other sources twice.
-  const knownSlug = series?.clashfinderSlugs?.[String(input.year)];
+  // A Clashfinder edition explicitly requested by URL or already stored on this series: when reading it fails,
+  // retry the job instead of building a lineup without Clashfinder's stages and days (or falling back to web search).
+  // Checked before anything is saved, so a retry never stores the other sources twice.
+  const knownSlug = slugFromClashfinderUrl(input.lineupUrl) ?? series?.clashfinderSlugs?.[String(input.year)];
   const clashfinderAt = enabled.findIndex((a) => a.id === 'clashfinder');
   const clashfinder = clashfinderAt >= 0 ? settled[clashfinderAt] : undefined;
   if (knownSlug && clashfinder?.status === 'rejected') {
