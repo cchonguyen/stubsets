@@ -534,6 +534,38 @@ test('a known Clashfinder edition that fails to load retries the job, keeping no
   assert.equal((await store.listPerformerClaims(job.id)).length, 0);
 });
 
+test('an explicitly pasted Clashfinder link that fails retries instead of falling back to web search', async () => {
+  const { store, deps } = await setup();
+  let searchCalls = 0;
+  deps.search = {
+    id: 'brave',
+    usesGeminiQuota: false,
+    async findLineupUrls() {
+      searchCalls += 1;
+      return [];
+    },
+  };
+  const failing: SourceAdapter = {
+    id: 'clashfinder',
+    enabled: () => true,
+    async collect() {
+      throw new Error("Clashfinder's host blocked this API request with an anti-bot challenge (SiteGround sg-captcha, HTTP 202).");
+    },
+  };
+  deps.adapters = [failing, crowdSource];
+  const job = await createLookup(deps, {
+    eventName: 'Tomorrowland Belgium',
+    year: 2026,
+    lineupUrl: 'https://clashfinder.com/s/tml2026w1/',
+  });
+  const out = (await runJob(deps, job.id))!;
+  assert.equal(out.status, 'queued');
+  assert.equal(out.attempts, 1);
+  assert.equal(searchCalls, 0);
+  assert.ok(out.log.some((l) => /tml2026w1.*sg-captcha/.test(l.message)));
+  assert.equal((await store.listPerformerClaims(job.id)).length, 0);
+});
+
 test('a Clashfinder failure on a series with no known edition still builds from the other sources', async () => {
   const { store, deps } = await setup();
   const failing: SourceAdapter = {

@@ -50,3 +50,50 @@ test('Find the lineup always downloads a fresh list and leaves it for the next C
   await clashfinderFinder.find(q, fetcher);
   assert.equal(calls.length, 2, 'Check details reuses the list the lookup just downloaded');
 });
+
+test('SiteGround sg-captcha HTTP 202 reports a clear bot-challenge error without retrying immediately', async () => {
+  const { clashfinderAdapter, clashfinderEventList } = await import('../src/server/lineup/adapters/clashfinder.ts');
+  resetClashfinderListMemo();
+  const prevUser = process.env.CLASHFINDER_USERNAME;
+  const prevKey = process.env.CLASHFINDER_PUBLIC_KEY;
+  process.env.CLASHFINDER_USERNAME = 'testuser';
+  process.env.CLASHFINDER_PUBLIC_KEY = 'testkey';
+  try {
+    let calls = 0;
+    const fetcher = {
+      async get(url: string): Promise<FetchResponse> {
+        calls += 1;
+        return {
+          url,
+          status: 202,
+          headers: { 'sg-captcha': 'challenge', 'content-type': 'text/html' },
+          body: '<html><head><meta http-equiv="refresh" content="0;/.well-known/sgcaptcha/?r=%2Fdata%2Fevent%2Ftml2026w1.json"></head></html>',
+        };
+      },
+    } as unknown as Fetcher;
+
+    await assert.rejects(
+      () =>
+        clashfinderAdapter.collect({
+          input: { eventName: 'Tomorrowland Belgium', year: 2026, lineupUrl: 'https://clashfinder.com/s/tml2026w1/' },
+          editionKey: 'tomorrowland-belgium/2026',
+          series: null,
+          now: new Date('2026-12-27T01:00:00Z'),
+          fetcher,
+        }),
+      /SiteGround sg-captcha, HTTP 202/,
+    );
+    assert.equal(calls, 1, 'bot challenge should not burn a second immediate fetch');
+
+    await assert.rejects(
+      () => clashfinderEventList(fetcher, { maxAgeMs: 0 }),
+      /SiteGround sg-captcha, HTTP 202/,
+    );
+    assert.equal(calls, 2);
+  } finally {
+    if (prevUser === undefined) delete process.env.CLASHFINDER_USERNAME;
+    else process.env.CLASHFINDER_USERNAME = prevUser;
+    if (prevKey === undefined) delete process.env.CLASHFINDER_PUBLIC_KEY;
+    else process.env.CLASHFINDER_PUBLIC_KEY = prevKey;
+  }
+});
