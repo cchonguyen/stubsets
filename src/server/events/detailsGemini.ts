@@ -8,7 +8,7 @@ import { domainOf, htmlToText, isVerbatim, normalizeName } from '../lineup/text'
 import { braveWebSearch, isEventDomain, matchesEventRelevance } from '../lineup/search';
 import { findDates } from './parse';
 import { CODES, splitCity } from './regions';
-import { applyCandidate, braveFinder, DetailQuery, DetailReader, getQueryStats, mergeCandidates, searchWindow, webQuery } from './details';
+import { applyCandidate, braveFinder, createEmptyDeepStats, DetailQuery, DetailReader, getQueryStats, mergeCandidates, searchWindow, webQuery } from './details';
 import { DetailCandidate, EventField, EventTypeHint, LoggedEvent } from './types';
 
 const ALLOWED_EVENT_TYPE_HINTS = new Set<EventTypeHint>([
@@ -120,6 +120,26 @@ export function namesEvent(text: string, q: DetailQuery): boolean {
   return matchesEventRelevance(page, q.name, { artistName: q.artistName }) && yearOk;
 }
 
+function hasExtractedDateOrPlace(got: {
+  dateQuote?: string;
+  weekendQuotes?: string[];
+  venue?: string;
+  city?: string;
+  region?: string | null;
+  country?: string;
+  placeQuote?: string;
+}): boolean {
+  return Boolean(
+    got.dateQuote?.trim() ||
+      (Array.isArray(got.weekendQuotes) && got.weekendQuotes.some((w) => typeof w === 'string' && w.trim().length > 0)) ||
+      got.placeQuote?.trim() ||
+      got.venue?.trim() ||
+      got.city?.trim() ||
+      got.region?.trim() ||
+      got.country?.trim(),
+  );
+}
+
 // Calls go through the guarded reader (feature details_extract, one job per
 // event per day, one call per page read, at most MAX_GEMINI_PAGES a press).
 // When full fetched pages yield 0 candidates, already-fetched Brave snippets
@@ -135,19 +155,7 @@ export function geminiReader(
   return {
     async read(q, urls, fetcher: Fetcher, notes) {
       const stats = getQueryStats(q);
-      const deepStats = stats
-        ? (stats.deep ??= {
-            braveResultCount: 0,
-            fetchedCandidateCount: 0,
-            snippetsWithDateCount: 0,
-            snippetGeminiCalled: false,
-            snippetCandidateCount: 0,
-            pagesAttempted: 0,
-            fetchBlockedCount: 0,
-            fetchErrorCount: 0,
-            pagesFailedNamesEvent: 0,
-          })
-        : undefined;
+      const deepStats = stats ? (stats.deep ??= createEmptyDeepStats()) : undefined;
       let pages = urls;
       // Keep Brave result titles & descriptions even for AXS URLs (which we never fetch/scrape),
       // so snippet-only fallback can still read Brave's already-returned previews.
@@ -156,6 +164,7 @@ export function geminiReader(
         try {
           const reply = await braveWebSearch(fetcher, webQuery(q), process.env.BRAVE_SEARCH_API_KEY!, 'stage1_gemini');
           if (reply.limited) {
+            if (deepStats) deepStats.quotaOrBudgetStopped = true;
             notes.push('gemini: web search failed: Brave Search limit reached; look again later.');
           } else {
             if (deepStats) deepStats.braveResultCount = reply.results.length;
@@ -186,6 +195,7 @@ export function geminiReader(
           }
         } catch (err) {
           if (err instanceof BudgetExhausted) {
+            if (deepStats) deepStats.quotaOrBudgetStopped = true;
             notes.push(BUDGET_STOP_NOTE);
             return [];
           }
@@ -193,7 +203,13 @@ export function geminiReader(
         }
       }
       const skipSet = new Set(q.skipUrls ?? []);
-      pages = pages.filter((u) => !isAxs(u) && !skipSet.has(u)); // AXS is never scraped; skip already-tried URLs
+      const nonAxsPages = pages.filter((u) => !isAxs(u));
+      const skippedTriedCount = nonAxsPages.filter((u) => skipSet.has(u)).length;
+      pages = nonAxsPages.filter((u) => !skipSet.has(u)); // AXS is never scraped; skip already-tried URLs
+      if (deepStats) {
+        deepStats.urlsSkippedTriedCount = skippedTriedCount;
+        deepStats.urlsMatched = pages.length;
+      }
       if (!pages.length && !braveSnippets.length) {
         notes.push(
           braveFinder.enabled()
@@ -212,6 +228,7 @@ export function geminiReader(
         if (read >= MAX_GEMINI_PAGES || fetched >= MAX_GEMINI_FETCHES) break;
         if (budgetRemaining() < MIN_FETCH_BUDGET) {
           stoppedOnBudget = true;
+          if (deepStats) deepStats.quotaOrBudgetStopped = true;
           notes.push(BUDGET_STOP_NOTE);
           break;
         }
@@ -231,6 +248,7 @@ export function geminiReader(
         } catch (err) {
           if (err instanceof BudgetExhausted) {
             stoppedOnBudget = true;
+            if (deepStats) deepStats.quotaOrBudgetStopped = true;
             notes.push(BUDGET_STOP_NOTE);
             break;
           }
@@ -238,6 +256,7 @@ export function geminiReader(
           continue; // an unreachable page just gives nothing
         }
         if (isShellOrEmptyPage(text)) {
+          if (deepStats) deepStats.pagesShellOrEmptyCount += 1;
           notes.push(`gemini: skipped ${url}, page is empty or requires JavaScript/verification.`);
           continue;
         }
@@ -253,6 +272,7 @@ export function geminiReader(
         }
         if (budgetRemaining() < MIN_GEMINI_BUDGET) {
           stoppedOnBudget = true;
+          if (deepStats) deepStats.quotaOrBudgetStopped = true;
           notes.push(BUDGET_STOP_NOTE);
           break;
         }
@@ -264,26 +284,40 @@ export function geminiReader(
             { feature: 'details_extract', jobKey: jobKey(), eventId },
           );
           if (!res.ok) {
+            if (res.reason === 'input_too_large') {
+              if (deepStats) deepStats.pagesTooLargeCount += 1;
+            } else if ((res.reason as string) === 'job_cap') {
+              if (deepStats) deepStats.quotaOrBudgetStopped = true;
+            } else if (deepStats) {
+              deepStats.readerCallsAttempted += 1;
+            }
             notes.push(`gemini: skipped ${url}, ${res.reason === 'input_too_large' ? 'the page is too large to read' : 'the reader gave an unusable answer'}.`);
             continue;
           }
+          if (deepStats) deepStats.readerCallsAttempted += 1;
           got = res.value;
         } catch (err) {
           if (err instanceof BudgetExhausted) {
             stoppedOnBudget = true;
+            if (deepStats) deepStats.quotaOrBudgetStopped = true;
             notes.push(BUDGET_STOP_NOTE);
             break;
           }
           if (err instanceof QuotaExhaustedError) {
             notes.push(`gemini: stopped, ${err.reason}`);
             stoppedOnQuota = true;
+            if (deepStats) deepStats.quotaOrBudgetStopped = true;
             break;
           }
           notes.push(geminiUnavailableNote(err));
           stoppedOnError = true;
+          if (deepStats) deepStats.quotaOrBudgetStopped = true;
           break;
         }
         const c = checkedCandidate(q, url, text, got);
+        if (!c && deepStats && hasExtractedDateOrPlace(got)) {
+          deepStats.verbatimRejectedCount += 1;
+        }
         notes.push(`gemini: read ${url}${c ? `: ${c.sources[0].fields.join(', ')}` : ', nothing found on the page'}.`);
         if (c) {
           // Corroborate startDate against already-fetched Brave snippets (zero extra Brave queries)
@@ -318,6 +352,7 @@ export function geminiReader(
         if (snippetDoc && findDates(snippetDoc).length > 0) {
           if (budgetRemaining() < MIN_GEMINI_BUDGET) {
             stoppedOnBudget = true;
+            if (deepStats) deepStats.quotaOrBudgetStopped = true;
             notes.push(BUDGET_STOP_NOTE);
           } else {
             try {
@@ -327,6 +362,7 @@ export function geminiReader(
                 { feature: 'details_extract', jobKey: jobKey(), eventId },
               );
               if (res.ok) {
+                if (deepStats) deepStats.readerCallsAttempted += 1;
                 const dateQuoteNorm = res.value.dateQuote ? normalizeName(res.value.dateQuote) : '';
                 const matchedSnippet =
                   (dateQuoteNorm &&
@@ -338,18 +374,28 @@ export function geminiReader(
                   if (deepStats) deepStats.snippetCandidateCount = 1;
                   notes.push(`gemini: read search previews: ${c.sources[0].fields.join(', ')}.`);
                 } else {
+                  if (deepStats && hasExtractedDateOrPlace(res.value)) deepStats.verbatimRejectedCount += 1;
                   notes.push('gemini: read search previews, nothing verified in snippet text.');
                 }
+              } else if (res.reason === 'input_too_large') {
+                if (deepStats) deepStats.pagesTooLargeCount += 1;
+              } else if ((res.reason as string) === 'job_cap') {
+                if (deepStats) deepStats.quotaOrBudgetStopped = true;
+              } else if (deepStats) {
+                deepStats.readerCallsAttempted += 1;
               }
             } catch (err) {
               if (err instanceof BudgetExhausted) {
                 stoppedOnBudget = true;
+                if (deepStats) deepStats.quotaOrBudgetStopped = true;
                 notes.push(BUDGET_STOP_NOTE);
               } else if (err instanceof QuotaExhaustedError) {
+                if (deepStats) deepStats.quotaOrBudgetStopped = true;
                 notes.push(`gemini: stopped, ${err.reason}`);
               } else {
                 notes.push(geminiUnavailableNote(err));
                 stoppedOnError = true;
+                if (deepStats) deepStats.quotaOrBudgetStopped = true;
               }
             }
           }

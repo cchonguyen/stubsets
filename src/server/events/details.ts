@@ -31,10 +31,25 @@ import type { ResolutionOrigin } from './activityLog';
 
 export type { ResolutionOrigin };
 
+export type LookupMissReason =
+  | 'hit'
+  | 'needs_deep'
+  | 'discovery_empty'
+  | 'fetch_blocked'
+  | 'shell_filtered'
+  | 'too_large'
+  | 'reader_empty'
+  | 'verbatim_rejected'
+  | 'quota_or_budget';
+
 export interface DetailsLookupDiagnostics {
   event: 'details_lookup';
   mode: 'structured' | 'deep';
   usedSearchAs: boolean;
+  isColdLookup: boolean;
+  missReason: LookupMissReason;
+  subrequestsUsed?: number;
+  deepRetryAttempt?: number;
   blurb: {
     artistMatched: boolean;
     artistLookupsUsed: number;
@@ -63,6 +78,13 @@ export interface DetailsLookupDiagnostics {
     fetchBlockedCount: number;
     fetchErrorCount: number;
     pagesFailedNamesEvent: number;
+    urlsMatched: number;
+    urlsSkippedTriedCount: number;
+    pagesShellOrEmptyCount: number;
+    pagesTooLargeCount: number;
+    readerCallsAttempted: number;
+    verbatimRejectedCount: number;
+    quotaOrBudgetStopped: boolean;
   };
   relevance: {
     droppedCount: number;
@@ -71,6 +93,46 @@ export interface DetailsLookupDiagnostics {
   finalCandidateCount: number;
   origins: string[];
   durationMs: number;
+}
+
+export function createEmptyDeepStats(): NonNullable<DetailsLookupDiagnostics['deep']> {
+  return {
+    braveResultCount: 0,
+    fetchedCandidateCount: 0,
+    snippetsWithDateCount: 0,
+    snippetGeminiCalled: false,
+    snippetCandidateCount: 0,
+    pagesAttempted: 0,
+    fetchBlockedCount: 0,
+    fetchErrorCount: 0,
+    pagesFailedNamesEvent: 0,
+    urlsMatched: 0,
+    urlsSkippedTriedCount: 0,
+    pagesShellOrEmptyCount: 0,
+    pagesTooLargeCount: 0,
+    readerCallsAttempted: 0,
+    verbatimRejectedCount: 0,
+    quotaOrBudgetStopped: false,
+  };
+}
+
+export function classifyMissReason(args: {
+  mode: 'structured' | 'deep';
+  finalCandidateCount: number;
+  deep?: DetailsLookupDiagnostics['deep'];
+}): LookupMissReason {
+  if (args.finalCandidateCount > 0) return 'hit';
+  if (args.mode === 'structured') return 'needs_deep';
+  const d = args.deep;
+  if (!d) return 'discovery_empty';
+  if (d.quotaOrBudgetStopped) return 'quota_or_budget';
+  if (d.braveResultCount === 0 || d.urlsMatched === 0) return 'discovery_empty';
+  if (d.verbatimRejectedCount > 0) return 'verbatim_rejected';
+  if (d.pagesTooLargeCount > 0 && d.readerCallsAttempted === 0) return 'too_large';
+  if (d.fetchBlockedCount + d.fetchErrorCount > 0 && d.readerCallsAttempted === 0) return 'fetch_blocked';
+  if (d.pagesShellOrEmptyCount > 0 && d.readerCallsAttempted === 0) return 'shell_filtered';
+  if (d.readerCallsAttempted > 0) return 'reader_empty';
+  return 'discovery_empty';
 }
 
 export interface DetailsPasteDiagnostics {
@@ -1115,6 +1177,13 @@ export async function researchEvent(
   const year = event.year ?? (event.startDate ? Number(event.startDate.slice(0, 4)) : undefined);
   const mode: DetailsLookupDiagnostics['mode'] = reader ? 'deep' : 'structured';
   const usedSearchAs = Boolean(opts?.searchQuery?.trim());
+  const priorGeminiNoteCount = (event.details?.notes ?? []).filter((n) => /^gemini:\s+(?:read|skipped)\b/i.test(n)).length;
+  const deepRetryAttempt =
+    mode === 'deep'
+      ? priorGeminiNoteCount > 0
+        ? 1 + Math.max(1, Math.ceil(priorGeminiNoteCount / 3))
+        : 1
+      : undefined;
   let blurb: DecomposedBlurb = { isAfterparty: false, venueIds: [], artistLookupsUsed: 0, anchorSource: 'none' };
   let tier0ShortCircuit = false;
   const stats = createQueryStats();
@@ -1126,12 +1195,21 @@ export async function researchEvent(
   const emitDiagnostics = (finalCandidates: DetailCandidate[]) => {
     if (!opts?.onDiagnostics) return;
     const finalCandidateCount = finalCandidates.length;
+    const origins = [...new Set(finalCandidates.map(candidateOrigin))];
+    const deep = stats.deep ?? (mode === 'deep' ? createEmptyDeepStats() : undefined);
+    const isColdLookup = !tier0ShortCircuit && !origins.includes('catalog_tier0');
+    const missReason = classifyMissReason({ mode, finalCandidateCount, deep });
+    const subrequestsUsed = currentBudget()?.used;
     const droppedSamples =
       finalCandidateCount === 0 && stats.droppedSamples.length > 0 ? stats.droppedSamples.slice(0, 2) : undefined;
     const diag: DetailsLookupDiagnostics = {
       event: 'details_lookup',
       mode,
       usedSearchAs,
+      isColdLookup,
+      missReason,
+      ...(typeof subrequestsUsed === 'number' ? { subrequestsUsed } : {}),
+      ...(deepRetryAttempt !== undefined ? { deepRetryAttempt } : {}),
       blurb: {
         artistMatched: Boolean(blurb.artistKey || blurb.artistName),
         artistLookupsUsed: blurb.artistLookupsUsed,
@@ -1150,13 +1228,13 @@ export async function researchEvent(
         fallbackSkipReason,
         fallbackCount,
       },
-      ...(stats.deep ? { deep: stats.deep } : mode === 'deep' ? { deep: { braveResultCount: 0, fetchedCandidateCount: 0, snippetsWithDateCount: 0, snippetGeminiCalled: false, snippetCandidateCount: 0, pagesAttempted: 0, fetchBlockedCount: 0, fetchErrorCount: 0, pagesFailedNamesEvent: 0 } } : {}),
+      ...(deep ? { deep } : {}),
       relevance: {
         droppedCount: stats.droppedCount,
         ...(droppedSamples ? { droppedSamples } : {}),
       },
       finalCandidateCount,
-      origins: [...new Set(finalCandidates.map(candidateOrigin))],
+      origins,
       durationMs: Math.max(0, Date.now() - startedAt),
     };
     opts.onDiagnostics(diag);

@@ -27,6 +27,40 @@ Status: **Slices 1–3 built & verified live** (2026-12-26; PRs `#1839`, `#1841`
 - **Slice 3 (Built & verified live, PR #1845 + hotfixes #1851 / #1855):** Unified Enrichment Card UI (`CheckDetails.tsx`), 4-state `inferredFormat` UI + server `replaceFormat` guard, toggleable `stagedPerformers` chips (`Unlinked` read-only contract), Run 1 candidate retention, ticket-paste order-date filtering, bundle-level `activity_log` telemetry, Deep search subrequest budget cap (`MAX_GEMINI_FETCHES = 4`, `runReserved()`), `aws:us-east-1` placement, and slim `GET /api/events` poll merging.
 - **Slice 4 (Deferred):** Tavily `/extract` fallback for blocked pages — held behind live `fetchBlockedCount` telemetry in `details_lookup` wide-event logs.
 
+## Slice 4 Telemetry Gate (Cold-Show Baseline)
+
+Before choosing between **Slice 4a** (Brave LLM Context `maximum_number_of_tokens=6000` + 1 batched Gemini `details@4` call) and **manual-entry friction reduction + Slice 4b** (1-tap "Apply what we know" from Tier 0 hints + paste-a-link via Tavily `/extract`), measure **20–30 live cold shows** using zero-egress Cloudflare wide-event logs (`details_lookup` + `details_manual_rescue`) and existing `activity_log` records.
+
+### 4 Decision Metrics
+1. **Cold Resolution Rate:** `activity_log` `resolutionOrigin` apply count ÷ total cold `details_lookup` runs (`isColdLookup: true`).
+2. **Manual Rescue Rate:** `details_manual_rescue` wide-event count ÷ checked cold shows (fires only on manual `PATCH /api/events/:id` setting `startDate` or `venue` after a 0-candidate `Check Details` run; never on `/details/pick` or `/details/paste`).
+3. **Fetch-Wall Share of Misses:** `(fetch_blocked + shell_filtered + too_large)` ÷ total `deep` misses (`mode == "deep" && missReason != "hit"`).
+4. **Deep Retries per Cold Show:** Distribution of `deepRetryAttempt > 1` on `details_lookup` runs.
+
+### Decision Threshold
+- **If Fetch-Wall Share ≥ 25–30%:** Ship **Slice 4a** (Brave LLM Context `max_tokens=6000` + single-call batched `details@4`).
+- **If misses are predominantly `discovery_empty` / unindexed:** Prioritize **manual-entry friction reduction** (1-tap "Apply what we know" from Tier 0 blurb hints + **Slice 4b** paste-a-link via Tavily `/extract`).
+
+### Ready-to-Run Queries (Read-Only)
+- **Cloudflare Workers Logs filter:**
+  ```text
+  event == "details_lookup" || event == "details_manual_rescue"
+  ```
+- **Supabase `activity_log` scorecard (last 30 days):**
+  ```sql
+  SELECT
+    COALESCE(metadata->>'resolutionOrigin', 'unknown') AS resolution_origin,
+    COUNT(*) AS applies,
+    COUNT(*) FILTER (WHERE metadata->'acceptedFields' ? 'startDate') AS with_date,
+    COUNT(*) FILTER (WHERE metadata->'acceptedFields' ? 'venue') AS with_venue,
+    COUNT(*) FILTER (WHERE metadata->'acceptedFields' ? 'format') AS with_format
+  FROM activity_log
+  WHERE action = 'details_apply'
+    AND created_at >= now() - interval '30 days'
+  GROUP BY 1
+  ORDER BY applies DESC;
+  ```
+
 ## Hard Invariants
 - `FalseAuto === 0` across all 38 golden eval cases.
 - Automated Brave test budget hard-capped at `250/month` (`.tmp/eval-brave-budget.json`, currently `25/250`).

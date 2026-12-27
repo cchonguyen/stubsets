@@ -882,3 +882,94 @@ test('research trace: one step per finder with outcome, count and milliseconds, 
     assert.ok(!JSON.stringify(s.detail ?? {}).includes('Test Fest'));
   }
 });
+
+test('details_manual_rescue emits zero-PII wide event only on manual PATCH after a 0-candidate Check Details miss', async () => {
+  const { buildManualRescueEvent, eventsRouter } = await import('../src/server/events/routes.ts');
+  const express = (await import('express')).default;
+  const http = await import('node:http');
+
+  // Pure unit checks
+  const unchecked = newEvent('Secret Club Night', NOW);
+  assert.equal(buildManualRescueEvent(unchecked, { startDate: '2025-05-01', venue: 'Secret Basement' }), null);
+
+  const missedAfterDeep = {
+    ...newEvent('Seven Lions Afterparty', NOW),
+    details: {
+      status: 'none' as const,
+      candidates: [],
+      notes: ['anchor: using 2024-09-27 (±1 day) in Denver, CO from matching event.', 'gemini: no web page to read.'],
+      checkedAt: NOW.toISOString(),
+    },
+  };
+  const rescued = buildManualRescueEvent(missedAfterDeep, { startDate: '2024-09-27', venue: 'Gothic Theatre' });
+  assert.deepEqual(rescued, {
+    event: 'details_manual_rescue',
+    fields: ['startDate', 'venue'],
+    priorStatus: 'none',
+    hadDeepAttempt: true,
+    hadAnchorHint: true,
+    hadFormatHint: true,
+  });
+  const json = JSON.stringify(rescued);
+  for (const pii of ['Seven Lions', 'Gothic Theatre', '2024-09-27', missedAfterDeep.id]) {
+    assert.ok(!json.includes(pii), `details_manual_rescue must not contain PII: ${pii}`);
+  }
+  assert.equal(buildManualRescueEvent(missedAfterDeep, { startDate: '2024-09-27', import: true }), null);
+
+  // Route-level check: PATCH emits details_manual_rescue; POST /details/pick does NOT.
+  const store = await catalogStore();
+  await store.putEvent(missedAfterDeep);
+  const evWithCandidate = {
+    ...newEvent('Candidate Show', NOW),
+    details: {
+      status: 'choose' as const,
+      candidates: [{ id: 'cand-1', startDate: '2025-06-01', venue: 'The Roxy', sources: [{ sourceType: 'discovered' as const, sourceUrl: 'https://x.test', fields: ['startDate' as const, 'venue' as const] }] }],
+      notes: [],
+      checkedAt: NOW.toISOString(),
+    },
+  };
+  await store.putEvent(evWithCandidate);
+
+  const app = express();
+  app.use(express.json());
+  app.use(
+    '/api',
+    eventsRouter(
+      { store, fetcher: fakeFetcher({}).fetcher, adapters: [], lateAdapters: [], now: () => NOW } as any,
+      { kick: async () => {} } as any,
+      [],
+    ),
+  );
+  const server = http.createServer(app);
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+  const { port } = server.address() as { port: number };
+  const logged: string[] = [];
+  const origLog = console.log;
+  console.log = (...args: unknown[]) => {
+    logged.push(args.map(String).join(' '));
+  };
+  try {
+    const patchRes = await fetch(`http://127.0.0.1:${port}/api/events/${missedAfterDeep.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ startDate: '2024-09-27', venue: 'Gothic Theatre' }),
+    });
+    assert.equal(patchRes.status, 200);
+    const rescueLogs = logged.filter((l) => l.includes('"details_manual_rescue"'));
+    assert.equal(rescueLogs.length, 1);
+    const parsed = JSON.parse(rescueLogs[0]);
+    assert.deepEqual(parsed.fields, ['startDate', 'venue']);
+    assert.ok(!rescueLogs[0].includes('Gothic Theatre') && !rescueLogs[0].includes('Seven Lions'));
+
+    const pickRes = await fetch(`http://127.0.0.1:${port}/api/events/${evWithCandidate.id}/details/pick`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ candidateId: 'cand-1' }),
+    });
+    assert.equal(pickRes.status, 200);
+    assert.equal(logged.filter((l) => l.includes('"details_manual_rescue"')).length, 1, 'POST /details/pick must not emit details_manual_rescue');
+  } finally {
+    console.log = origLog;
+    await new Promise<void>((r) => server.close(() => r()));
+  }
+});
