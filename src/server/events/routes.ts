@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { startTrace } from '../telemetry/trace';
 import { InputError, PipelineDeps } from '../lineup/pipeline';
-import { BudgetExhausted, runReserved } from '../lineup/budget';
+import { BudgetExhausted, currentBudget, runReserved } from '../lineup/budget';
 import { logServerError } from '../lineup/http';
 import { MusicBrainzUnavailableError } from '../lineup/musicbrainz';
 import { JobRunner } from '../lineup/service';
@@ -10,6 +10,7 @@ import { geminiReader, type ReaderInference } from './detailsGemini';
 import { parsePastedEventTextWithDiagnostics } from './pasteEventText';
 import { clearPendingResolutionOrigin, tagNextResolutionTelemetry } from './activityLog';
 import { isFormatKey } from '../../shared/formats';
+import { guessFormat } from './formatGuess';
 import { cityPoint, citySuggestions, placeGuess } from './place';
 import { applyLinkedPatch, editionPlaceValue, ensureCaptured, loadTourSiblings, loadVenueFormats, recordOverrides, resetEventOverrides, resolveEvent, resolveEvents, unlinkEvent } from './inherit';
 import { applyPatch, clashfinderChoices, EventPatch, lineupSummary, newEvent, newEventFromEdition, sortEvents, withTypedArtist, startBulkLookups, startLineupLookup } from './service';
@@ -43,6 +44,44 @@ import { currentMember } from '../auth/requestScope';
 // A runner that can also run stage 1 research off the request (the Cloudflare queue).
 // The Node runner has no such method; the browser then asks for research itself, as before.
 // actor: the member who saved the event, so the consumer reads and writes that member's rows.
+export interface DetailsManualRescueEvent {
+  event: 'details_manual_rescue';
+  fields: Array<'startDate' | 'venue'>;
+  priorStatus: 'none' | 'needs_date' | 'resolved';
+  hadDeepAttempt: boolean;
+  hadAnchorHint: boolean;
+  hadFormatHint: boolean;
+}
+
+const RESCUE_STATUSES = new Set<DetailsManualRescueEvent['priorStatus']>(['none', 'needs_date', 'resolved']);
+
+// Zero-PII wide-event payload emitted when a user manually enters startDate or venue
+// after Check Details already ran and returned zero usable candidates.
+export function buildManualRescueEvent(
+  before: LoggedEvent,
+  patch: EventPatch & { import?: boolean },
+): DetailsManualRescueEvent | null {
+  if (patch.import === true) return null;
+  const details = before.details;
+  if (!details?.checkedAt) return null;
+  if ((details.candidates?.length ?? 0) !== 0) return null;
+  if (!RESCUE_STATUSES.has(details.status as DetailsManualRescueEvent['priorStatus'])) return null;
+  const fields: Array<'startDate' | 'venue'> = [];
+  const nextDate = typeof patch.startDate === 'string' ? patch.startDate.trim() : '';
+  if (nextDate && nextDate !== (before.startDate ?? '').trim()) fields.push('startDate');
+  const nextVenue = typeof patch.venue === 'string' ? patch.venue.trim() : '';
+  if (nextVenue && nextVenue !== (before.venue ?? '').trim()) fields.push('venue');
+  if (fields.length === 0) return null;
+  const notes = details.notes ?? [];
+  return {
+    event: 'details_manual_rescue',
+    fields,
+    priorStatus: details.status as DetailsManualRescueEvent['priorStatus'],
+    hadDeepAttempt: Boolean(details.deepSearchedAt) || notes.some((n) => /^gemini:/i.test(n)),
+    hadAnchorHint: notes.some((n) => /^anchor:/i.test(n)),
+    hadFormatHint: Boolean(before.format || guessFormat({ name: before.name })),
+  };
+}
 // The shared series an event points at (logged_events.series_slug, 0058): its edition's series when the
 // event shows that name, else the one shared series its own wording matches (findSeries), else none.
 // The member's wording in `series` is never changed here.
@@ -634,6 +673,8 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
       if (edition && body.seen && stored.seen?.some((s) => s.from === 'you' && s.key)) {
         await recordWhoISawTicks(deps.store, edition, stored.seen ?? []).catch((err) => console.warn('member tick not recorded', err instanceof Error ? err.name : 'error'));
       }
+      const rescue = buildManualRescueEvent(event, body);
+      if (rescue) console.log(JSON.stringify(rescue));
       const [venueFormats, tourSiblings] = edition
         ? await Promise.all([
             loadVenueFormats(deps.store, [edition]),
@@ -870,7 +911,11 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
           }
         }
       }
-      if (diagnostics) console.log(JSON.stringify(diagnostics));
+      if (diagnostics) {
+        const used = currentBudget()?.used;
+        if (typeof used === 'number') diagnostics.subrequestsUsed = used;
+        console.log(JSON.stringify(diagnostics));
+      }
       res.json({ event: responseEvent, ...(diagnostics ? { diagnostics } : {}) });
     } catch (err) {
       fail(res, err);

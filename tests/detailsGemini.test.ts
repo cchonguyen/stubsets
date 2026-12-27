@@ -816,3 +816,119 @@ test('isShellOrEmptyPage skips 450-char JS/bot-wall shell without calling Gemini
     delete process.env.BRAVE_SEARCH_API_KEY;
   }
 });
+
+test('classifyMissReason covers every LookupMissReason enum branch deterministically', async () => {
+  const { classifyMissReason, createEmptyDeepStats } = await import('../src/server/events/details.ts');
+  const base = createEmptyDeepStats();
+
+  assert.equal(classifyMissReason({ mode: 'structured', finalCandidateCount: 1 }), 'hit');
+  assert.equal(classifyMissReason({ mode: 'deep', finalCandidateCount: 2, deep: base }), 'hit');
+  assert.equal(classifyMissReason({ mode: 'structured', finalCandidateCount: 0 }), 'needs_deep');
+  assert.equal(classifyMissReason({ mode: 'deep', finalCandidateCount: 0, deep: { ...base, quotaOrBudgetStopped: true } }), 'quota_or_budget');
+  assert.equal(classifyMissReason({ mode: 'deep', finalCandidateCount: 0, deep: { ...base, braveResultCount: 0, urlsMatched: 0 } }), 'discovery_empty');
+  assert.equal(classifyMissReason({ mode: 'deep', finalCandidateCount: 0, deep: { ...base, braveResultCount: 3, urlsMatched: 0 } }), 'discovery_empty');
+  assert.equal(
+    classifyMissReason({ mode: 'deep', finalCandidateCount: 0, deep: { ...base, braveResultCount: 3, urlsMatched: 2, readerCallsAttempted: 1, verbatimRejectedCount: 1 } }),
+    'verbatim_rejected',
+  );
+  assert.equal(
+    classifyMissReason({ mode: 'deep', finalCandidateCount: 0, deep: { ...base, braveResultCount: 3, urlsMatched: 2, pagesTooLargeCount: 1, readerCallsAttempted: 0 } }),
+    'too_large',
+  );
+  assert.equal(
+    classifyMissReason({ mode: 'deep', finalCandidateCount: 0, deep: { ...base, braveResultCount: 3, urlsMatched: 2, fetchBlockedCount: 1, readerCallsAttempted: 0 } }),
+    'fetch_blocked',
+  );
+  assert.equal(
+    classifyMissReason({ mode: 'deep', finalCandidateCount: 0, deep: { ...base, braveResultCount: 3, urlsMatched: 2, pagesShellOrEmptyCount: 1, readerCallsAttempted: 0 } }),
+    'shell_filtered',
+  );
+  assert.equal(
+    classifyMissReason({ mode: 'deep', finalCandidateCount: 0, deep: { ...base, braveResultCount: 3, urlsMatched: 2, readerCallsAttempted: 1 } }),
+    'reader_empty',
+  );
+  assert.equal(
+    classifyMissReason({ mode: 'deep', finalCandidateCount: 0, deep: { ...base, braveResultCount: 3, urlsMatched: 2, pagesFailedNamesEvent: 2 } }),
+    'discovery_empty',
+  );
+});
+
+test('Deep search populates funnel counters, missReason, deepRetryAttempt, and subrequestsUsed without leaking URLs', async () => {
+  process.env.BRAVE_SEARCH_API_KEY = 'k';
+  try {
+    const triedUrl = 'https://tried.example/secret-slug';
+    const shellUrl = 'https://shell.example/secret-shell';
+    const bigUrl = 'https://big.example/secret-huge';
+    const rejectUrl = 'https://reject.example/secret-verbatim';
+    const { fetcher } = fakeFetcher({
+      'https://api.search.brave.com/': {
+        body: {
+          web: {
+            results: [
+              { url: triedUrl, title: 'Seven Lions Afterparty 2024', description: 'Already tried' },
+              { url: shellUrl, title: 'Seven Lions Afterparty 2024', description: 'Shell' },
+              { url: bigUrl, title: 'Seven Lions Afterparty 2024', description: 'Huge' },
+              { url: rejectUrl, title: 'Seven Lions Afterparty 2024', description: 'Verbatim reject' },
+            ],
+          },
+        },
+      },
+      [shellUrl]: { body: '<p>Please enable JavaScript to continue.</p>' },
+      [bigUrl]: { body: `<p>Seven Lions Afterparty 2024 ${'x'.repeat(35000)}</p>` },
+      [rejectUrl]: { body: `<p>Seven Lions Afterparty 2024 at Gothic Theatre in Englewood, CO. ${'a'.repeat(200)}</p>` },
+    });
+
+    let callIdx = 0;
+    const reader = {
+      provider: 'gemini',
+      model: 'fake',
+      async extractEventDetails({ text }: { text: string }) {
+        callIdx += 1;
+        if (text.length > 30000) return { ok: false as const, reason: 'input_too_large' as const, usage: null };
+        // Return a date quote not on the page so checkedCandidate rejects it via isVerbatim.
+        return { ok: true as const, value: { dateQuote: 'December 31, 2024', venue: 'Ghost Room', placeQuote: 'Ghost Room' }, usage: null };
+      },
+      async extractPerformers() { return { ok: true as const, value: [], usage: null }; },
+      async discoverLineupUrls() { return []; },
+    };
+
+    const ev = {
+      ...newEvent('Seven Lions Afterparty 2024', NOW),
+      details: {
+        status: 'none' as const,
+        candidates: [],
+        notes: [`gemini: skipped ${triedUrl}, page is empty or requires JavaScript/verification.`],
+        checkedAt: NOW.toISOString(),
+      },
+    };
+    const budget = makeBudget();
+    let diag: import('../src/server/events/details.ts').DetailsLookupDiagnostics | undefined;
+    await runWithBudget(budget, () =>
+      researchEvent(ev, [braveFinder], fetcher, NOW, geminiReader(reader as any, ev.id, () => NOW), undefined, {
+        onDiagnostics: (d) => { diag = d; },
+      }),
+    );
+
+    assert.ok(diag);
+    assert.equal(diag.isColdLookup, true);
+    assert.equal(diag.missReason, 'verbatim_rejected');
+    assert.equal(diag.deepRetryAttempt, 2);
+    assert.equal(typeof diag.subrequestsUsed, 'number');
+    assert.ok(diag.deep);
+    assert.equal(diag.deep.urlsSkippedTriedCount, 1);
+    assert.equal(diag.deep.urlsMatched, 3);
+    assert.equal(diag.deep.pagesShellOrEmptyCount, 1);
+    assert.equal(diag.deep.pagesTooLargeCount, 1);
+    assert.equal(diag.deep.readerCallsAttempted, 1);
+    assert.equal(diag.deep.verbatimRejectedCount, 1);
+    assert.equal(diag.deep.quotaOrBudgetStopped, false);
+    assert.equal(callIdx, 2);
+
+    const serialized = JSON.stringify(diag);
+    for (const secret of [triedUrl, shellUrl, bigUrl, rejectUrl]) {
+      assert.ok(!serialized.includes(secret), `diagnostics must not leak ${secret}`);
+    }
+  } finally {
+    delete process.env.BRAVE_SEARCH_API_KEY;
+  }
+});

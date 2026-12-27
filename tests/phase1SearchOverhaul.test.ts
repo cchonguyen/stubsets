@@ -1357,3 +1357,26 @@ test('tourSuffixVariants matches Setlist.fm tourName without trailing "tour" to 
   assert.ok(seenPhrases.some((p) => p.toLowerCase() === "places we've never been tour"));
   assert.equal(res.details.candidates[0]?.seriesSlug, 'places-we-ve-never-been-tour');
 });
+
+test('Slice 85.25: structured miss emits isColdLookup=true & missReason=needs_deep, and first deep run sets deepRetryAttempt=1', async () => {
+  const emptyFinder: DetailFinder = { id: 'ticketmaster', enabled: () => true, find: async () => [] };
+  const ev = newEvent('Underground Warehouse Night 2025', NOW);
+  let diag1: DetailsLookupDiagnostics | undefined;
+  await researchEvent(ev, [emptyFinder], fakeFetcher({}).fetcher, NOW, undefined, undefined, {
+    onDiagnostics: (d) => { diag1 = d; },
+  });
+  assert.ok(diag1);
+  assert.equal(diag1.isColdLookup, true);
+  assert.equal(diag1.missReason, 'needs_deep');
+  assert.equal(diag1.deepRetryAttempt, undefined);
+
+  let diag2: DetailsLookupDiagnostics | undefined;
+  const noopReader = { read: async () => [] };
+  await researchEvent(ev, [emptyFinder], fakeFetcher({}).fetcher, NOW, noopReader, undefined, {
+    onDiagnostics: (d) => { diag2 = d; },
+  });
+  assert.ok(diag2);
+  assert.equal(diag2.isColdLookup, true);
+  assert.equal(diag2.missReason, 'discovery_empty');
+  assert.equal(diag2.deepRetryAttempt, 1);
+});
