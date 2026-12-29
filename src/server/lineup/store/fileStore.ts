@@ -53,7 +53,7 @@ import {
 import { checkAliases, checkEntities, checkEventRefs, checkLinks } from '../../entities/integrity';
 import type { ShareLink } from '../../share/types';
 import { shareEventOnly } from '../../share/types';
-import type { ActSetRow, AiCallRow, GenreChangeQuery, GenreVocabChangeQuery, GenreVocabWriteMeta, GenreVocabWriteRow, GenreWriteMeta, GenreWriteRow, IngestTraceRow, MergeSummary } from './types';
+import type { ActSetRow, AiCallRow, GenreChangeQuery, GenreVocabChangeQuery, GenreVocabWriteMeta, GenreVocabWriteRow, GenreWriteMeta, GenreWriteRow, IngestTraceRow, MergeSummary, TaxonomyArtistKeySnapshot } from './types';
 import type { CanonicalVenue, EditionChange, EditionInference, InferenceStatus, InferenceVote, NewEditionInference, ReviewQueueItem, ReviewQueueKind, VenueAlias, EditionExternalId } from '../types';
 import { ArtistIdTakenError, assertNoPersonalFields, EditionOccurrenceConflictError, ExternalIdConflictError, venueIdFor } from './types';
 import { normalizeName } from '../normalizeName';
@@ -432,15 +432,43 @@ export class FileLineupStore implements LineupStore {
       .map((s) => this.normalizeSeriesRecord(s));
   }
 
-  async replaceTaxonomyArtistKey(fromKey: string, toKey: string): Promise<void> {
+  async replaceTaxonomyArtistKey(fromKey: string, toKey: string): Promise<TaxonomyArtistKeySnapshot> {
+    const empty: TaxonomyArtistKeySnapshot = { series: [], brands: [], editions: [] };
     const from = normalizeName(fromKey);
     const to = normalizeName(toKey);
-    if (!from || !to || from === to) return;
+    if (!from || !to || from === to) return empty;
     const state = await this.load();
+    const snapshot: TaxonomyArtistKeySnapshot = { series: [], brands: [], editions: [] };
     let changed = false;
     for (const s of Object.values(state.series)) {
       if (!s.artistKeys?.includes(from)) continue;
+      snapshot.series.push({ slug: s.slug, artistKeys: [...s.artistKeys] });
       s.artistKeys = [...new Set(s.artistKeys.map((k) => (k === from ? to : k)))];
+      changed = true;
+    }
+    for (const ed of Object.values(state.editions)) {
+      if (!ed.artistKeys?.includes(from)) continue;
+      snapshot.editions.push({ id: ed.id, artistKeys: [...ed.artistKeys] });
+      ed.artistKeys = [...new Set(ed.artistKeys.map((k) => (k === from ? to : k)))];
+      changed = true;
+    }
+    if (changed) await this.save();
+    return snapshot;
+  }
+
+  async restoreTaxonomyArtistKeys(snapshot: TaxonomyArtistKeySnapshot): Promise<void> {
+    const state = await this.load();
+    let changed = false;
+    for (const s of snapshot.series) {
+      const target = state.series[s.slug];
+      if (!target) continue;
+      target.artistKeys = s.artistKeys.length ? [...s.artistKeys] : undefined;
+      changed = true;
+    }
+    for (const e of snapshot.editions) {
+      const target = state.editions[e.id];
+      if (!target) continue;
+      target.artistKeys = e.artistKeys.length ? [...e.artistKeys] : undefined;
       changed = true;
     }
     if (changed) await this.save();
@@ -630,6 +658,13 @@ export class FileLineupStore implements LineupStore {
     const weather = edition.weather === undefined ? state.editions[edition.id]?.weather : edition.weather ?? undefined;
     const prev = state.editions[edition.id];
     const keep = <K extends 'format' | 'formatReason' | 'houseRules' | 'cancelled'>(k: K) => (edition[k] === undefined ? prev?.[k] : edition[k] ?? undefined);
+    const rawArtistKeys =
+      edition.artistKeys === undefined
+        ? prev?.artistKeys
+        : Array.isArray(edition.artistKeys)
+          ? [...new Set(edition.artistKeys.map((k) => normalizeName(k)).filter(Boolean))]
+          : undefined;
+    const artistKeys = rawArtistKeys && rawArtistKeys.length ? rawArtistKeys : undefined;
     const hasLineup = edition.performances.length > 0 ? true : edition.hasLineup;
     state.editions[edition.id] = clone({
       ...edition,
@@ -639,6 +674,7 @@ export class FileLineupStore implements LineupStore {
       formatReason: keep('formatReason'),
       houseRules: keep('houseRules'),
       cancelled: keep('cancelled') || undefined,
+      artistKeys,
     });
     await this.save();
   }

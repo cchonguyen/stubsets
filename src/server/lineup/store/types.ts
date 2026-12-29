@@ -414,6 +414,12 @@ export interface MemberEventsBundle {
   }>;
 }
 
+export interface TaxonomyArtistKeySnapshot {
+  series: Array<{ slug: string; artistKeys: string[] }>;
+  brands: Array<{ id: string; artistKeys: string[] }>;
+  editions: Array<{ id: string; artistKeys: string[] }>;
+}
+
 export interface LineupStore {
   readonly kind: 'file' | 'supabase';
 
@@ -466,7 +472,8 @@ export interface LineupStore {
   listSeries(opts?: { query?: string; brand?: string; limit?: number }): Promise<SeriesSummary[]>;
   listSeriesByArtistKey?(artistKey: string): Promise<SeriesRecord[]>;
   // Replaces fromKey with toKey in event_series.artist_keys and brands.artist_keys on artist rename/merge.
-  replaceTaxonomyArtistKey?(fromKey: string, toKey: string): Promise<void>;
+  replaceTaxonomyArtistKey?(fromKey: string, toKey: string): Promise<TaxonomyArtistKeySnapshot | void>;
+  restoreTaxonomyArtistKeys?(snapshot: TaxonomyArtistKeySnapshot): Promise<void>;
   // Festival series (every kind but tour) with only the fields the festivals import matches on: one read with no
   // edition counts, for a save request on the free plan. Stores without it fall back to listSeries.
   listFestivalSeries?(): Promise<SeriesRecord[]>;
