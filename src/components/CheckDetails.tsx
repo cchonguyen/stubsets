@@ -3,7 +3,7 @@ import { Check, ExternalLink, RefreshCw, Search } from 'lucide-react';
 import { Equalizer } from './ui/Equalizer';
 import type { BundleApplyPayload, DetailCandidate, DetailsStatus, StagedPerformer } from '../server/events/types';
 import type { LineupStatus } from '../services/lineupApi';
-import { getDetailsDiagnostics, setCandidateResolutionOrigin, SOURCE_LABELS, type DetailsLookupDiagnostics, type DetailsPasteDiagnostics, type ResolutionOrigin } from '../services/lineupApi';
+import { getDetailsDiagnostics, setCandidateResolutionOrigin, SOURCE_LABELS, type DetailsLookupDiagnostics, type DetailsPasteDiagnostics } from '../services/lineupApi';
 import { candidateDateLabel, candidateRowParts, checkedLabel, checkRows, type CheckRow } from '../services/checkDetails';
 import { weekendLabel } from '../services/format';
 import { formatLabel } from '../shared/formats';
@@ -66,6 +66,187 @@ export function initialPerformerSelection(
     }
   }
   return { checked, addedKeys, isFestivalBill };
+}
+
+export interface PickBundleOptions {
+  eventFormat?: string | null;
+  existingSeenKeys?: string[];
+  formatToggle?: boolean;
+  selectedPerformerKeys?: string[];
+}
+
+export function buildCandidatePickBundle(
+  c: DetailCandidate,
+  opts: PickBundleOptions = {},
+): { bundle: BundleApplyPayload; needsReview: boolean } {
+  const fmtState = initialFormatSelection(opts.eventFormat ?? null, c.inferredFormat);
+  const fmtChecked =
+    fmtState.mode === 'default_on'
+      ? (opts.formatToggle ?? true)
+      : fmtState.mode === 'conflict'
+        ? (opts.formatToggle ?? false)
+        : false;
+  const perfDefaults = initialPerformerSelection(
+    c.stagedPerformers,
+    opts.existingSeenKeys ?? [],
+    fmtState.mode === 'default_on' || fmtState.mode === 'conflict' ? fmtState.format : (opts.eventFormat ?? null),
+  );
+  const selectedKeys = new Set(opts.selectedPerformerKeys ?? perfDefaults.checked);
+  const pickedPerformers = (c.stagedPerformers ?? [])
+    .filter((p) => p.artistKey && selectedKeys.has(p.artistKey))
+    .map((p) => ({ rawName: p.rawName, artistKey: p.artistKey }));
+  const bundle: BundleApplyPayload = {
+    ...(c.endDate ? { endDate: c.endDate } : {}),
+    ...(c.region ? { region: c.region } : {}),
+    ...(c.seriesSlug ? { seriesSlug: c.seriesSlug } : {}),
+    ...(c.seriesName ? { seriesName: c.seriesName } : {}),
+    ...(fmtChecked && (fmtState.mode === 'default_on' || fmtState.mode === 'conflict')
+      ? { format: fmtState.format, ...(fmtState.replaceFormat ? { replaceFormat: true } : {}) }
+      : {}),
+    ...(pickedPerformers.length ? { performers: pickedPerformers } : {}),
+  };
+  const needsReview =
+    fmtState.mode === 'conflict' ||
+    (perfDefaults.isFestivalBill && Boolean(c.stagedPerformers && c.stagedPerformers.length > 0));
+  return { bundle, needsReview };
+}
+
+export function prepareCandidatePick(
+  c: DetailCandidate,
+  opts: PickBundleOptions = {},
+): { bundle: BundleApplyPayload; needsReview: boolean } {
+  setCandidateResolutionOrigin(c.id, candidateProvenance(c).resolutionOrigin);
+  return buildCandidatePickBundle(c, opts);
+}
+
+export interface EditionCheckStripProps {
+  busy: boolean;
+  pickBusy: boolean;
+  status: DetailsStatus;
+  candidates: DetailCandidate[];
+  error: string | null;
+  justChecked?: boolean;
+  canDeepSearch?: boolean;
+  eventFormat?: string | null;
+  existingSeenKeys?: string[];
+  onPick: (id: string, bundle?: BundleApplyPayload) => void;
+  onJumpToSources: () => void;
+}
+
+export function EditionCheckStrip({
+  busy,
+  pickBusy,
+  status,
+  candidates,
+  error,
+  justChecked = false,
+  canDeepSearch = false,
+  eventFormat = null,
+  existingSeenKeys = [],
+  onPick,
+  onJumpToSources,
+}: EditionCheckStripProps) {
+  const hasChoices = (status === 'choose' || status === 'candidates') && candidates.length > 0;
+  const showNone = !busy && justChecked && status === 'none';
+
+  if (!busy && !error && !hasChoices && !showNone) return null;
+
+  const single = hasChoices && candidates.length === 1 ? candidates[0] : null;
+  const singleRow = single ? candidateRowParts(single) : null;
+  const singleProv = single ? candidateProvenance(single) : null;
+  const singleIsCanon = Boolean(single?.editionId);
+  const singleMeta = single ? buildCandidatePickBundle(single, { eventFormat, existingSeenKeys }) : null;
+
+  const handleInlinePick = () => {
+    if (!single) return;
+    const { bundle } = prepareCandidatePick(single, { eventFormat, existingSeenKeys });
+    onPick(single.id, bundle);
+  };
+
+  return (
+    <div className="space-y-2 rounded-control border border-line bg-accent-tint p-2.5 text-xs">
+      {busy && (
+        <div role="status" aria-live="polite" className="flex items-center gap-2 text-text">
+          <Equalizer size="sm" />
+          <span>Checking sources…</span>
+        </div>
+      )}
+
+      {!busy && single && singleRow && singleProv && singleMeta && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-medium text-text">Found 1 match</span>
+              <Pill tone={single.origin === 'catalog_tier0' ? 'good' : 'neutral'}>{singleProv.label}</Pill>
+            </div>
+            <p className="truncate text-text-muted">
+              {singleRow.date} · {singleRow.venue} · {singleRow.place}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {singleMeta.needsReview ? (
+              <Button variant="primary" onClick={onJumpToSources} disabled={pickBusy}>
+                Review &amp; apply ↓
+              </Button>
+            ) : (
+              <>
+                <Button variant="primary" onClick={handleInlinePick} disabled={pickBusy}>
+                  {pickBusy ? (
+                    <>
+                      <Equalizer size="sm" /> {singleIsCanon ? 'Linking…' : 'Applying…'}
+                    </>
+                  ) : singleIsCanon ? (
+                    'Link'
+                  ) : (
+                    <>
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" /> Apply
+                    </>
+                  )}
+                </Button>
+                <button
+                  type="button"
+                  onClick={onJumpToSources}
+                  className="inline-flex min-h-11 items-center text-xs text-text-muted hover:text-text hover:underline sm:min-h-8"
+                >
+                  View details ↓
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!busy && hasChoices && candidates.length > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-medium text-text">
+            Found {candidates.length} {status === 'candidates' ? 'matching editions' : 'matches'}
+          </span>
+          <Button variant="primary" onClick={onJumpToSources} disabled={pickBusy}>
+            View details ↓
+          </Button>
+        </div>
+      )}
+
+      {showNone && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-text-muted">No matching listing found.</span>
+          <button
+            type="button"
+            onClick={onJumpToSources}
+            className="inline-flex min-h-11 items-center text-xs font-medium text-accent hover:underline sm:min-h-8"
+          >
+            {canDeepSearch ? 'Try Deep search ↓' : 'View details ↓'}
+          </button>
+        </div>
+      )}
+
+      {error && (
+        <p role="alert" className="text-xs text-bad">
+          {error}
+        </p>
+      )}
+    </div>
+  );
 }
 
 export function candidateProvenanceLabel(c: DetailCandidate): string {
@@ -190,7 +371,6 @@ export function CheckDetails({
   pasteBusy = false,
   diagnostics,
 }: Props) {
-  const mapResolutionOrigin = (c: DetailCandidate): ResolutionOrigin => candidateProvenance(c).resolutionOrigin;
   const resolvedDiagnostics = diagnostics !== undefined ? diagnostics : getDetailsDiagnostics(checkedAt);
   const [used, setUsed] = useState<string[]>([]);
   const [pickingId, setPickingId] = useState<string | null>(null);
@@ -236,33 +416,12 @@ export function CheckDetails({
 
   const pickWithOrigin = (c: DetailCandidate) => {
     setPickingId(c.id);
-    setCandidateResolutionOrigin(c.id, mapResolutionOrigin(c));
-    const fmtState = initialFormatSelection(eventFormat, c.inferredFormat);
-    const fmtChecked =
-      fmtState.mode === 'default_on'
-        ? (formatToggles[c.id] ?? true)
-        : fmtState.mode === 'conflict'
-          ? (formatToggles[c.id] ?? false)
-          : false;
-    const perfDefaults = initialPerformerSelection(
-      c.stagedPerformers,
+    const { bundle } = prepareCandidatePick(c, {
+      eventFormat,
       existingSeenKeys,
-      fmtState.mode === 'default_on' || fmtState.mode === 'conflict' ? fmtState.format : eventFormat,
-    );
-    const selectedKeys = new Set(performerSelections[c.id] ?? perfDefaults.checked);
-    const pickedPerformers = (c.stagedPerformers ?? [])
-      .filter((p) => p.artistKey && selectedKeys.has(p.artistKey))
-      .map((p) => ({ rawName: p.rawName, artistKey: p.artistKey }));
-    const bundle: BundleApplyPayload = {
-      ...(c.endDate ? { endDate: c.endDate } : {}),
-      ...(c.region ? { region: c.region } : {}),
-      ...(c.seriesSlug ? { seriesSlug: c.seriesSlug } : {}),
-      ...(c.seriesName ? { seriesName: c.seriesName } : {}),
-      ...(fmtChecked && (fmtState.mode === 'default_on' || fmtState.mode === 'conflict')
-        ? { format: fmtState.format, ...(fmtState.replaceFormat ? { replaceFormat: true } : {}) }
-        : {}),
-      ...(pickedPerformers.length ? { performers: pickedPerformers } : {}),
-    };
+      formatToggle: formatToggles[c.id],
+      selectedPerformerKeys: performerSelections[c.id],
+    });
     onPick(c.id, bundle);
   };
   const [search, setSearch] = useState('');
