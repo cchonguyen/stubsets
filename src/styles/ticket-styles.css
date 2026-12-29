@@ -269,6 +269,53 @@
   opacity: 0.85;
   border: 1px solid var(--color-perf);
 }
+.ticket-stub-media--logo {
+  max-width: 72px;
+  max-height: 44px;
+  color: var(--la-text);
+}
+.ticket-rows .ticket-stub-media--logo {
+  max-width: 56px;
+  max-height: 34px;
+}
+.ticket-stub-logo {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+}
+.ticket-stub-logo.festival-logo-mark--mono {
+  width: 100%;
+  height: 100%;
+  min-width: 32px;
+  min-height: 24px;
+}
+/* Subtle right-side festival logo watermark/emblem behind ticket text (mirrors concert PhotoLayer slot). */
+.ticket-festival-watermark {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 16px 20px;
+  color: var(--la-text);
+  opacity: 0.14;
+}
+:root[data-theme='light'] .ticket-festival-watermark {
+  opacity: 0.11;
+}
+.ticket-festival-watermark-mark {
+  max-width: min(100%, 220px);
+  max-height: min(100%, 116px);
+  width: auto;
+  height: auto;
+}
+.ticket-festival-watermark-mark.festival-logo-mark--mono {
+  width: min(100%, 200px);
+  height: min(100%, 104px);
+}
 /* Stub header: one large dashed perforation with a notch cut into each outer edge. */
 .stub-perf {
   position: relative;
