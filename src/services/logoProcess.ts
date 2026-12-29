@@ -1,5 +1,6 @@
 // Client-side RGBA pixel helpers for preparing non-transparent festival logos before upload.
 // Pure pixel functions run in Node tests without a DOM; processLogoDataUrl wraps them in <canvas>.
+import type { LogoTreatment } from '../server/lineup/types';
 import { computeRasterDimensions, SVG_RASTER_MAX_HEIGHT, SVG_RASTER_MAX_WIDTH } from './logoUpload';
 
 export type LogoProcessMode = 'original' | 'remove_bg' | 'extract_light' | 'extract_dark';
@@ -257,4 +258,65 @@ export async function processLogoDataUrl(sourceDataUrl: string, opts: LogoProces
   }
 
   return canvas.toDataURL('image/png');
+}
+
+/**
+ * Inspect opaque pixels of a transparent logo to auto-detect whether it is a monochrome
+ * white (`mono_light`), monochrome black (`mono_dark`), or colorful (`full_color`) mark.
+ * Only classifies as monochrome when the image already has transparency (so opaque boxes stay `full_color`).
+ */
+export function detectLogoTreatmentRgba(data: Uint8ClampedArray, width: number, height: number): LogoTreatment {
+  const total = width * height;
+  if (total <= 0) return 'full_color';
+  let opaqueCount = 0;
+  let transparentCount = 0;
+  let lowSatCount = 0;
+  let lumaSum = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const a = data[i + 3];
+    if (a < 16) {
+      transparentCount++;
+      continue;
+    }
+    if (a < 64) continue;
+    opaqueCount++;
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+    if (chroma < 28) lowSatCount++;
+    lumaSum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  // Require meaningful transparency so solid-backdrop JPEGs/PNGs stay full_color until cleaned up.
+  if (opaqueCount === 0 || transparentCount / total < 0.08) return 'full_color';
+  if (lowSatCount / opaqueCount < 0.9) return 'full_color';
+  const avgLuma = lumaSum / opaqueCount;
+  if (avgLuma >= 145) return 'mono_light';
+  if (avgLuma <= 110) return 'mono_dark';
+  return 'full_color';
+}
+
+export async function detectLogoTreatmentFromDataUrl(dataUrl: string): Promise<LogoTreatment> {
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('decode failed'));
+      el.src = dataUrl;
+    });
+    const natW = img.naturalWidth || img.width;
+    const natH = img.naturalHeight || img.height;
+    if (!natW || !natH) return 'full_color';
+    const { width, height } = computeRasterDimensions(natW, natH, 256, 256);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return 'full_color';
+    ctx.drawImage(img, 0, 0, width, height);
+    const imgData = ctx.getImageData(0, 0, width, height);
+    return detectLogoTreatmentRgba(imgData.data, width, height);
+  } catch {
+    return 'full_color';
+  }
 }

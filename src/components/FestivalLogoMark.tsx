@@ -19,8 +19,9 @@ export interface FestivalLogoMarkProps {
 /**
  * Shared festival logo renderer used in both Manage preview swatches and ticket headers/stubs.
  * - `full_color`: renders untouched `<img>` (never CSS-inverted).
- * - `mono_dark` / `mono_light`: renders via CSS `mask-image` + `background-color: currentColor`
- *   so monochrome marks inherit the exact ink color across every paper style (`original`, `thermal`, `riso`).
+ * - `mono_dark` / `mono_light`: renders an invisible intrinsic-sizing `<img>` with a
+ *   `position: absolute; inset: 0` CSS `mask-image` + `background-color: currentColor` overlay
+ *   so monochrome marks never collapse to 0px and always tint to exact ticket ink.
  */
 export const FestivalLogoMark: React.FC<FestivalLogoMarkProps> = ({
   logoKey,
@@ -44,29 +45,58 @@ export const FestivalLogoMark: React.FC<FestivalLogoMarkProps> = ({
 
   if (mode === 'mono_dark' || mode === 'mono_light') {
     const maskUrl = `url("${src.replace(/"/g, '\\"')}")`;
-    const maskStyle: React.CSSProperties = {
-      display: 'inline-block',
-      backgroundColor: 'currentColor',
-      maskImage: maskUrl,
-      WebkitMaskImage: maskUrl,
-      maskRepeat: 'no-repeat',
-      WebkitMaskRepeat: 'no-repeat',
-      maskPosition: 'center',
-      WebkitMaskPosition: 'center',
-      maskSize: 'contain',
-      WebkitMaskSize: 'contain',
-      ...(aspectRatio ? { aspectRatio } : {}),
-      ...style,
-    };
     return (
       <span
         className={`festival-logo-mark festival-logo-mark--mono ${className}`.trim()}
-        style={maskStyle}
+        style={{
+          position: 'relative',
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          ...(aspectRatio ? { aspectRatio } : {}),
+          ...style,
+        }}
         data-logo-treatment={mode}
         role={decorative ? undefined : 'img'}
         aria-label={decorative ? undefined : alt}
         aria-hidden={decorative ? true : undefined}
-      />
+      >
+        <img
+          src={src}
+          alt=""
+          aria-hidden="true"
+          width={hasDims ? width! : undefined}
+          height={hasDims ? height! : undefined}
+          loading="lazy"
+          decoding="async"
+          style={{
+            display: 'block',
+            opacity: 0,
+            pointerEvents: 'none',
+            maxWidth: '100%',
+            maxHeight: '100%',
+            width: 'auto',
+            height: 'auto',
+            objectFit: 'contain',
+          }}
+        />
+        <span
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            backgroundColor: 'currentColor',
+            maskImage: maskUrl,
+            WebkitMaskImage: maskUrl,
+            maskRepeat: 'no-repeat',
+            WebkitMaskRepeat: 'no-repeat',
+            maskPosition: 'center',
+            WebkitMaskPosition: 'center',
+            maskSize: 'contain',
+            WebkitMaskSize: 'contain',
+          }}
+        />
+      </span>
     );
   }
 
