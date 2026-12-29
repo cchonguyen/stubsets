@@ -79,6 +79,8 @@ export function portraitMemberRouter(deps: { store: LineupStore }): Router {
           if (p.alias) addNormalized(seedKeys, p.alias);
           for (const partner of p.b2b ?? []) addNormalized(seedKeys, partner);
         }
+        for (const k of edition.artistKeys ?? []) addNormalized(seedKeys, k);
+        for (const k of edition.seriesArtistKeys ?? []) addNormalized(seedKeys, k);
       } else if (rawKeys) {
         for (const part of rawKeys.split(',')) {
           const key = normalizeName(part);

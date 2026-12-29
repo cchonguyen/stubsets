@@ -155,6 +155,8 @@ export function resolveEvent(
   else delete out.seriesArtistKeys;
   if (edition.seriesBrandArtistKeys?.length) out.seriesBrandArtistKeys = [...edition.seriesBrandArtistKeys];
   else delete out.seriesBrandArtistKeys;
+  if (edition.artistKeys?.length) out.editionArtistKeys = [...edition.artistKeys];
+  else delete out.editionArtistKeys;
   if (edition.subtitle?.trim()) out.editionSubtitle = edition.subtitle.trim();
   else delete out.editionSubtitle;
   // The edition's weather record is shared, so a linked event shows it. The event's own copy stays as the fallback.
@@ -225,7 +227,8 @@ export function resolveEvent(
     out.year = edition.year;
   }
   // Structural headliner inheritance (docs/specs/event-taxonomy-and-hierarchy.md §3):
-  // Precedence: user choice (s.role) > explicit source billing (p.billing) > structural inheritance.
+  // Precedence: user choice (s.role) > explicit source billing (p.billing) > edition.artistKeys > tour series.artistKeys > brand.artistKeys.
+  // - Standalone edition artist_keys (non-festival, non-brand): linked artist(s) inherit headliner; other acts stay neutral.
   // - Tour series with artist_keys: linked artist(s) inherit headliner, other acts inherit support.
   // - Artist-curated brand with artist_keys: curating artist(s) inherit headliner when present; other acts stay neutral.
   if (out.seen?.length) {
@@ -237,11 +240,22 @@ export function resolveEvent(
         }
       }
     }
+    const isFestivalEdition =
+      edition.seriesKind === 'festival' ||
+      edition.format === 'festival' ||
+      edition.format === 'camping_festival';
+    const hasBrandPrecedence = Boolean(edition.seriesBrandId || edition.seriesBrand);
+    const editionArtists =
+      !isFestivalEdition && !hasBrandPrecedence && edition.artistKeys?.length
+        ? new Set(edition.artistKeys)
+        : null;
     const tourArtists = edition.seriesKind === 'tour' && edition.seriesArtistKeys?.length ? new Set(edition.seriesArtistKeys) : null;
     const brandArtists = edition.seriesBrandArtistKeys?.length ? new Set(edition.seriesBrandArtistKeys) : null;
-    if (tourArtists || brandArtists) {
+    if (editionArtists || tourArtists || brandArtists) {
       out.seen = out.seen.map((s) => {
         if (s.role || sourceBilling.has(s.key)) return s;
+        if (editionArtists?.has(s.key)) return { ...s, role: 'headliner' };
+        if (editionArtists && !tourArtists && !brandArtists) return s;
         if (tourArtists) return { ...s, role: tourArtists.has(s.key) ? 'headliner' : 'support' };
         if (brandArtists?.has(s.key)) return { ...s, role: 'headliner' };
         return s;

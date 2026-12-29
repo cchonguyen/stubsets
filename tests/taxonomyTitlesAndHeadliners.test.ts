@@ -147,3 +147,125 @@ test('ticketLines follows event taxonomy: festivals always show festival title b
   assert.deepEqual(brandTour.big, ['Ophelia Records Pop-Up']);
   assert.deepEqual(brandTour.small, ['Seven Lions']);
 });
+
+test('edition.artistKeys follows precedence ladder and keeps non-matching acts neutral (non-demotion)', async () => {
+  const { artistSummaries } = await import('../src/services/artists.ts');
+  const standaloneEd = baseEdition({
+    seriesSlug: undefined,
+    seriesName: undefined,
+    seriesKind: undefined,
+    seriesQualifier: undefined,
+    seriesArtistKeys: undefined,
+    name: 'Vegas Residency – Las Vegas',
+    artistKeys: ['zedd'],
+    performances: [
+      { artistKey: 'zedd', name: 'Zedd', days: [], stages: [], status: 'billed', confidence: 1, sources: [] },
+      { artistKey: 'madeon', name: 'Madeon', days: [], stages: [], status: 'billed', confidence: 1, sources: [] },
+      { artistKey: 'joel corry', name: 'Joel Corry', days: [], stages: [], status: 'billed', billing: 'support', confidence: 1, sources: [] },
+    ],
+  });
+
+  // 1. edition.artistKeys promotes Zedd to headliner, leaves co-headliner/B2B Madeon neutral (NOT support),
+  //    and yields to explicit source billing (Joel Corry) and explicit user role.
+  const ev = baseEvent({
+    name: 'Vegas Residency – Las Vegas',
+    seen: [
+      { key: 'zedd', name: 'Zedd', from: 'you' },
+      { key: 'madeon', name: 'Madeon', from: 'you' },
+      { key: 'joel corry', name: 'Joel Corry', from: 'you' },
+    ],
+  });
+  const resolved = resolveEvent(ev, standaloneEd);
+  assert.deepEqual(resolved.editionArtistKeys, ['zedd']);
+  assert.equal(resolved.seen[0].role, 'headliner');
+  assert.equal(resolved.seen[1].role, undefined, 'non-matching act stays neutral, never demoted to support');
+  assert.equal(resolved.seen[2].role, undefined, 'explicit source billing prevents structural override');
+
+  // Ranking > Artists reflects Zedd as headliner cleanly
+  const ranked = artistSummaries([resolved]);
+  const zeddRow = ranked.find((a) => a.key === 'zedd');
+  const madeonRow = ranked.find((a) => a.key === 'madeon');
+  assert.equal(zeddRow?.headlined, 1);
+  assert.equal(madeonRow?.headlined, 0);
+
+  // 2. Explicit user role overrides edition.artistKeys
+  const userOverride = resolveEvent(
+    baseEvent({
+      name: 'Vegas Residency – Las Vegas',
+      seen: [{ key: 'zedd', name: 'Zedd', role: 'support', from: 'you' }],
+    }),
+    standaloneEd,
+  );
+  assert.equal(userOverride.seen[0].role, 'support');
+
+  // 3. Festival and brand-precedence editions ignore edition.artistKeys
+  const festResolved = resolveEvent(
+    baseEvent({ name: 'Big Fest', seen: [{ key: 'zedd', name: 'Zedd', from: 'you' }] }),
+    baseEdition({
+      seriesSlug: 'big-fest',
+      seriesKind: 'festival',
+      seriesArtistKeys: undefined,
+      artistKeys: ['zedd'],
+    }),
+  );
+  assert.equal(festResolved.seen[0].role, undefined);
+
+  const brandResolved = resolveEvent(
+    baseEvent({ name: 'Ophelia Pop-Up', seen: [{ key: 'zedd', name: 'Zedd', from: 'you' }] }),
+    baseEdition({
+      seriesSlug: 'ophelia-popup',
+      seriesBrand: 'Ophelia Records',
+      seriesKind: 'tour',
+      seriesArtistKeys: undefined,
+      artistKeys: ['zedd'],
+    }),
+  );
+  assert.equal(brandResolved.seen[0].role, undefined);
+});
+
+test('Stage-1-only standalone concerts surface editionArtistKeys in eventTitle and ticketLines while festivals/brands ignore them', () => {
+  // Stage-1-only standalone concert with 0 seen acts / 0 performances
+  const stage1 = resolveEvent(
+    baseEvent({ name: 'Vegas Residency', seen: [] }),
+    baseEdition({
+      seriesSlug: undefined,
+      seriesName: undefined,
+      seriesKind: undefined,
+      seriesQualifier: undefined,
+      seriesArtistKeys: undefined,
+      name: 'Vegas Residency',
+      artistKeys: ['zedd'],
+      performances: [],
+    }),
+  );
+  assert.equal(eventTitle(stage1), 'Zedd - Vegas Residency');
+
+  const lines = ticketLines('Vegas Residency', [], { kind: 'concert', editionArtistKeys: ['zedd'] });
+  assert.equal(lines.bigIsEvent, false);
+  assert.deepEqual(lines.big, ['Zedd']);
+  assert.equal(lines.showEventLine, true);
+  assert.equal(lines.eventLine, 'Vegas Residency');
+  assert.equal(lines.askWhoSaw, true);
+
+  // When event name already matches artist key, avoid duplicate title and preserve event casing
+  const exact = ticketLines('MaRLo', [], { kind: 'concert', editionArtistKeys: ['marlo'] });
+  assert.deepEqual(exact.big, ['MaRLo']);
+  assert.equal(exact.showEventLine, false);
+
+  // Festival and brand events ignore editionArtistKeys in ticketLines
+  const festLines = ticketLines('EDC Las Vegas 2025', [], {
+    kind: 'festival',
+    format: 'festival',
+    editionArtistKeys: ['martin garrix'],
+  });
+  assert.equal(festLines.bigIsEvent, true);
+  assert.deepEqual(festLines.big, ['EDC Las Vegas 2025']);
+
+  const brandLines = ticketLines('Ophelia Records Pop-Up', [], {
+    kind: 'concert',
+    seriesBrand: 'Ophelia Records',
+    editionArtistKeys: ['seven lions'],
+  });
+  assert.equal(brandLines.bigIsEvent, true);
+  assert.deepEqual(brandLines.big, ['Ophelia Records Pop-Up']);
+});

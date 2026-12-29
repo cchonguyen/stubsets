@@ -302,3 +302,21 @@ test('inferredBillingFor computes read-time inferences from edition without pers
   };
   assert.deepEqual(inferredBillingFor([rejected], ed), {});
 });
+
+test('billingInferencesFor returns empty when edition.artistKeys or tour seriesArtistKeys already structurally resolve headliners', () => {
+  const withEditionKeys = concert({
+    name: 'Martin Garrix',
+    artistKeys: ['martin garrix'],
+    performances: [act('Martin Garrix'), act('Don Diablo', { billing: 'support' })],
+  });
+  assert.deepEqual(billingInferencesFor(withEditionKeys), []);
+  assert.deepEqual(inferredBillingFor([], withEditionKeys), {});
+
+  const withTourKeys = concert({
+    name: 'Martin Garrix',
+    seriesKind: 'tour',
+    seriesArtistKeys: ['martin garrix'],
+    performances: [act('Martin Garrix'), act('Don Diablo')],
+  });
+  assert.deepEqual(billingInferencesFor(withTourKeys), []);
+});
