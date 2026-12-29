@@ -246,3 +246,12 @@ test('migration 0103_festival_logos.sql adds logo columns, constraints, bundle p
   assert.match(sql, /revoke all on function public\.get_member_events_bundle\(uuid\) from public, anon;/i);
   assert.match(sql, /grant execute on function public\.get_member_events_bundle\(uuid\) to authenticated, service_role;/i);
 });
+
+test('migration 0104_brand_history_operations.sql allows all BrandOperation values including artists and logo', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/0104_brand_history_operations.sql', import.meta.url), 'utf8');
+  assert.match(sql, /drop constraint if exists brand_history_operation_check/i);
+  assert.match(
+    sql,
+    /add constraint brand_history_operation_check[\s\S]*check\s*\(\s*operation in \('rename',\s*'merge',\s*'organization',\s*'artists',\s*'logo'\)\s*\)/i,
+  );
+});
