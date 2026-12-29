@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { EditionWeekend, Fetcher } from '../lineup/types';
 import { QuotaExhaustedError } from '../lineup/quota';
 import { BudgetExhausted, currentBudget } from '../lineup/budget';
+import { needsEntityRelink, putEventUnlinked } from '../entities/linkingStore';
 import { HttpError } from '../lineup/http';
 import type { GuardedReader } from '../reader/guardedReader';
 import { domainOf, htmlToText, isVerbatim, normalizeName } from '../lineup/text';
@@ -480,14 +481,22 @@ export async function runReaderPage(
       notes.push(`gemini (auto): stopped, ${err.reason}`);
     }
   }
-  let next: LoggedEvent = event;
-  if (candidate) {
-    next = applyCandidate(event, candidate, false, ['venue', 'city', 'country']);
-    next.details = { ...event.details, candidates: mergeCandidates([...event.details.candidates, candidate]) };
-    outcome = next.venue !== event.venue || next.city !== event.city || next.country !== event.country ? 'applied' : 'nothing';
+  // Re-read before committing: the event may have been deleted, edited, or filled while
+  // the page fetch and reader call were in flight. Never overwrite newer user state.
+  const latest = await store.getEvent(eventId);
+  if (!latest || !rung4Wanted(latest)) return 'skipped';
+  let next: LoggedEvent = latest;
+  if (candidate && dayCovered(candidate, latest.startDate!)) {
+    next = applyCandidate(latest, candidate, false, ['venue', 'city', 'country']);
+    next.details = { ...latest.details, candidates: mergeCandidates([...latest.details.candidates, candidate]) };
+    outcome = next.venue !== latest.venue || next.city !== latest.city || next.country !== latest.country ? 'applied' : 'nothing';
   }
   next = { ...next, details: { ...next.details, notes: [...(next.details.notes ?? []), ...notes] }, updatedAt: now.toISOString() };
-  await store.putEvent(next);
+  if (needsEntityRelink(latest, next)) {
+    await store.putEvent(next);
+  } else {
+    await putEventUnlinked(store, next);
+  }
   return outcome;
 }
 

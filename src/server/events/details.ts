@@ -22,6 +22,7 @@ import { memberEntryPlace } from '../canon/draftEdition';
 import { resolvedEditionDates } from './inherit';
 import type { GuardedReader } from '../reader/guardedReader';
 import { currentBudget } from '../lineup/budget';
+import { needsEntityRelink, putEventUnlinked } from '../entities/linkingStore';
 import { startTrace, type Trace } from '../telemetry/trace';
 import { geminiReader } from './detailsGemini';
 import { cleanSeriesName, tourSuffixVariants } from '../lineup/seriesResolve';
@@ -1756,8 +1757,34 @@ export async function runQueuedResearch(
   const trace = startTrace('research', { eventId });
   try {
     const updated = await researchEvent(event, finders, fetcher, now, undefined, catalog, { trace });
-    await store.putEvent(updated);
-    return updated;
+    // Re-read before committing: if a manual check, paste, pick, or delete happened while
+    // this queue job was in flight, never clobber the newer state with a stale snapshot.
+    const latest = await store.getEvent(eventId);
+    if (!latest || latest.details.status !== 'pending') return null;
+    const toSave: LoggedEvent =
+      latest.updatedAt === event.updatedAt
+        ? updated
+        : {
+            ...latest,
+            startDate: latest.startDate ?? updated.startDate,
+            endDate: latest.endDate ?? updated.endDate,
+            venue: latest.venue ?? updated.venue,
+            city: latest.city ?? updated.city,
+            region: latest.region ?? updated.region,
+            country: latest.country ?? updated.country,
+            year: latest.year ?? updated.year,
+            month: latest.startDate ?? updated.startDate ? undefined : (latest.month ?? updated.month),
+            sources: { ...updated.sources, ...latest.sources },
+            details: updated.details,
+            editionId: latest.editionId ?? updated.editionId,
+            updatedAt: updated.updatedAt,
+          };
+    if (needsEntityRelink(latest, toSave)) {
+      await store.putEvent(toSave);
+    } else {
+      await putEventUnlinked(store, toSave);
+    }
+    return toSave;
   } finally {
     const b = currentBudget();
     if (b && startUsed !== null) trace.subrequests(Math.max(0, b.used - startUsed));

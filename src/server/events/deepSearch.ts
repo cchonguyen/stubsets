@@ -1,5 +1,6 @@
 import type { Fetcher } from '../lineup/types';
 import type { LineupStore } from '../lineup/store/types';
+import { putEventUnlinked } from '../entities/linkingStore';
 import { QuotaExhaustedError } from '../lineup/quota';
 import { braveWebSearch } from '../lineup/search';
 import { MONTH_NAMES } from '../lineup/months';
@@ -167,8 +168,9 @@ export async function runDeepSearch(deps: DeepSearchDeps, eventId: string): Prom
   }
   if (queries.length && left && !read && outcome !== 'stopped') notes.push(`${NOTE} no page found named this event, so nothing was sent to the AI.`);
 
-  // Re-read: the event may have changed while this message ran (a pick, an edit). Only a still-wanted event gets results.
-  const latest = (await store.getEvent(eventId)) ?? event;
+  // Re-read: the event may have changed while this message ran (a pick, an edit, a delete). Only a still-wanted event gets results.
+  const latest = await store.getEvent(eventId);
+  if (!latest) return 'skipped';
   const stamp = now.toISOString();
   const base = latest.details;
   let details = { ...base, notes: [...(base.notes ?? []), ...notes], deepSearchedAt: stamp };
@@ -176,7 +178,7 @@ export async function runDeepSearch(deps: DeepSearchDeps, eventId: string): Prom
     if (outcome !== 'stopped') outcome = 'found';
     details = { ...details, status: 'choose', candidates: rankCandidates(mergeCandidates([...base.candidates, ...found]), latest.venue) };
   }
-  await store.putEvent({ ...latest, details, updatedAt: stamp });
+  await putEventUnlinked(store, { ...latest, details, updatedAt: stamp });
   return found.length ? 'found' : outcome;
 }
 

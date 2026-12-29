@@ -109,6 +109,8 @@ interface Props {
   onNone: () => void;
   onDismissCanon?: () => void;
   dismissBusy?: boolean;
+  pickBusy?: boolean;
+  error?: string | null;
   // Inside a card whose header holds the Check details button: no frame, title or button of its own, and the
   // Gemini step only once a check has run.
   inline?: boolean;
@@ -171,6 +173,8 @@ export function CheckDetails({
   onNone,
   onDismissCanon,
   dismissBusy = false,
+  pickBusy = false,
+  error = null,
   inline = false,
   nearMatches,
   yours,
@@ -195,6 +199,7 @@ export function CheckDetails({
   };
   const resolvedDiagnostics = diagnostics !== undefined ? diagnostics : getDetailsDiagnostics(checkedAt);
   const [used, setUsed] = useState<string[]>([]);
+  const [pickingId, setPickingId] = useState<string | null>(null);
   const [nearOpen, setNearOpen] = useState(false);
   const [searchAsOpen, setSearchAsOpen] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -211,6 +216,9 @@ export function CheckDetails({
   useEffect(() => {
     setSearchAs(eventName ?? '');
   }, [eventName]);
+  useEffect(() => {
+    if (!pickBusy) setPickingId(null);
+  }, [pickBusy]);
 
   // Keyed (eventId, effectiveSearchQuery) Run 1 candidate retention.
   // Invalidates immediately when eventId, eventName, or Search as query changes.
@@ -233,6 +241,7 @@ export function CheckDetails({
         : [];
 
   const pickWithOrigin = (c: DetailCandidate) => {
+    setPickingId(c.id);
     setCandidateResolutionOrigin(c.id, mapResolutionOrigin(c));
     const fmtState = initialFormatSelection(eventFormat, c.inferredFormat);
     const fmtChecked =
@@ -328,8 +337,14 @@ export function CheckDetails({
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {!isCanonLink && <Pill tone={row.sourceCount > 1 ? 'good' : 'neutral'}>{row.sourceText}</Pill>}
-            <Button variant="primary" onClick={() => pickWithOrigin(c)} disabled={dismissBusy}>
-              {isCanonLink ? 'Link' : (
+            <Button variant="primary" onClick={() => pickWithOrigin(c)} disabled={dismissBusy || pickBusy}>
+              {pickBusy && pickingId === c.id ? (
+                <>
+                  <Equalizer size="sm" /> {isCanonLink ? 'Linking…' : 'Applying…'}
+                </>
+              ) : isCanonLink ? (
+                'Link'
+              ) : (
                 <>
                   <Check className="h-3.5 w-3.5" aria-hidden="true" /> Apply
                 </>
@@ -459,7 +474,7 @@ export function CheckDetails({
     await onPasteText(pasteText);
     setPasteText('');
   };
-  if (inline && !rows.length && !last && !showChoice && !shown.length && !gemini && !near.length && !showEmptyHelpers) return live;
+  if (inline && !rows.length && !last && !showChoice && !shown.length && !gemini && !near.length && !showEmptyHelpers && !error) return live;
   // The fields that differ from what you typed, for one near match (date, venue, city). Venue and city compare
   // case-insensitively here; the server compares them normalized.
   const nearDiffs = (c: DetailCandidate) => {
@@ -510,8 +525,8 @@ export function CheckDetails({
                       </p>
                     ))}
                   </div>
-                  <Button variant="primary" onClick={() => onPick(c.id)}>
-                    Use this
+                  <Button variant="primary" onClick={() => { setPickingId(c.id); onPick(c.id); }} disabled={pickBusy || dismissBusy}>
+                    {pickBusy && pickingId === c.id ? <><Equalizer size="sm" /> Applying…</> : 'Use this'}
                   </Button>
                 </div>
               ))}
@@ -589,12 +604,14 @@ export function CheckDetails({
               {dismissBusy ? 'Dismissing…' : 'None of these — search web / keep mine'}
             </button>
           ) : (
-            <button type="button" onClick={onNone} className="inline-flex min-h-11 items-center sm:min-h-9 text-xs text-text-muted hover:underline">
+            <button type="button" onClick={onNone} disabled={pickBusy || dismissBusy} className="inline-flex min-h-11 items-center sm:min-h-9 text-xs text-text-muted hover:underline disabled:opacity-50">
               None of these
             </button>
           )}
         </div>
       )}
+
+      {error && <p role="alert" className="text-xs text-bad">{error}</p>}
 
       {shown.map((s) => (
         <div key={s.key} className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-accent-tint p-2.5 text-sm">
