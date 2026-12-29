@@ -94,6 +94,9 @@ export interface DetailsLookupDiagnostics {
   };
   finalCandidateCount: number;
   origins: string[];
+  hydratedCount?: number;
+  placePagesFetched?: number;
+  placeFieldsResolved?: number;
   durationMs: number;
 }
 
@@ -1231,6 +1234,9 @@ export async function researchEvent(
   let fallbackCount = 0;
   let structuredRawCount = 0;
   let structuredAfterRelCount = 0;
+  let hydratedCount = 0;
+  let placePagesFetched = 0;
+  let placeFieldsResolved = 0;
   const emitDiagnostics = (finalCandidates: DetailCandidate[]) => {
     if (!opts?.onDiagnostics) return;
     const finalCandidateCount = finalCandidates.length;
@@ -1274,6 +1280,9 @@ export async function researchEvent(
       },
       finalCandidateCount,
       origins,
+      ...(hydratedCount > 0 ? { hydratedCount } : {}),
+      ...(placePagesFetched > 0 ? { placePagesFetched } : {}),
+      ...(placeFieldsResolved > 0 ? { placeFieldsResolved } : {}),
       durationMs: Math.max(0, Date.now() - startedAt),
     };
     opts.onDiagnostics(diag);
@@ -1564,6 +1573,7 @@ export async function researchEvent(
       )
     : null;
   if (hydrateStats && hydrateStats.attempted > 0) {
+    hydratedCount += hydrateStats.hydrated;
     opts?.trace?.step('url_hydrate', {
       provider: hydrateStats.provider,
       attempted: hydrateStats.attempted,
@@ -1753,6 +1763,8 @@ export async function researchEvent(
           isAfterparty: q.isAfterparty,
           skipUrls: hydrateStats?.attemptedUrls,
         });
+        placePagesFetched += placeStats.pagesFetched;
+        placeFieldsResolved += placeStats.resolvedFields;
         if (placeStats.pagesFetched > 0 || placeStats.dedupedHosts > 0) {
           opts?.trace?.step('place_from_page', { ...placeStats });
         }
@@ -1790,6 +1802,8 @@ export async function researchEvent(
       isAfterparty: q.isAfterparty,
       skipUrls: hydrateStats?.attemptedUrls,
     });
+    placePagesFetched += placeStats.pagesFetched;
+    placeFieldsResolved += placeStats.resolvedFields;
     if (placeStats.pagesFetched > 0 || placeStats.dedupedHosts > 0) {
       opts?.trace?.step('place_from_page', { ...placeStats });
     }
@@ -1849,6 +1863,7 @@ export async function runQueuedResearch(
               updatedAt: updated.updatedAt,
             },
     });
+    trace.step('bg_commit', { consumer: 'queued_research', outcome: commit.outcome, unlinked: commit.unlinked });
     return commit.event;
   } finally {
     const b = currentBudget();

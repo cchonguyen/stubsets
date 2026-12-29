@@ -1,6 +1,7 @@
 import type { Fetcher } from '../lineup/types';
 import type { LineupStore } from '../lineup/store/types';
 import { commitBackgroundEventUpdate } from './backgroundCommit';
+import type { Trace } from '../telemetry/trace';
 import { QuotaExhaustedError } from '../lineup/quota';
 import { braveWebSearch } from '../lineup/search';
 import { MONTH_NAMES } from '../lineup/months';
@@ -91,6 +92,7 @@ export interface DeepSearchDeps {
   fetcher: Fetcher; // the app's fetcher: Brave-capped (braveCapFetcher) and refused-hosts aware (refusalFetcher)
   braveKey: string;
   now: Date;
+  trace?: Trace;
 }
 
 // One deep search for one event. Worst case subrequests: getEvent 1 + allowance read 1 + 2 searches (each 1 fetch
@@ -184,6 +186,7 @@ export async function runDeepSearch(deps: DeepSearchDeps, eventId: string): Prom
       return { ...latest, details, updatedAt: stamp };
     },
   });
+  deps.trace?.step('bg_commit', { consumer: 'deep_search', outcome: commit.outcome, unlinked: commit.unlinked });
   if (commit.outcome !== 'written') return 'skipped';
   return found.length ? 'found' : outcome;
 }

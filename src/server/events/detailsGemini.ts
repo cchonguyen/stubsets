@@ -2,6 +2,7 @@ import type { EditionWeekend, Fetcher } from '../lineup/types';
 import { QuotaExhaustedError } from '../lineup/quota';
 import { BudgetExhausted, currentBudget } from '../lineup/budget';
 import { candidateId, commitBackgroundEventUpdate } from './backgroundCommit';
+import type { Trace } from '../telemetry/trace';
 import { rankDiscoveredUrls, scoreDiscoveredUrl } from './match';
 import { HttpError } from '../lineup/http';
 import type { GuardedReader } from '../reader/guardedReader';
@@ -423,6 +424,7 @@ export async function runReaderPage(
   url: string,
   fetcher: Fetcher,
   now: Date,
+  trace?: Trace,
 ): Promise<Rung4Outcome> {
   const event = await store.getEvent(eventId);
   if (!event || !rung4Wanted(event) || isAxs(url)) return 'skipped';
@@ -482,6 +484,7 @@ export async function runReaderPage(
       };
     },
   });
+  trace?.step('bg_commit', { consumer: 'reader_page', outcome: commit.outcome, unlinked: commit.unlinked });
   if (commit.outcome !== 'written') return 'skipped';
   return outcome;
 }

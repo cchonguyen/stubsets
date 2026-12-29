@@ -50,7 +50,7 @@ Active specs, backlog items, and `AGENTS.md`-referenced specs:
 | [specs/model-trials.md](specs/model-trials.md) | Built (69.3): any OpenAI-style AI model by settings, with a trial end time, and adopting it. |
 | [specs/global-editions-admin-spec.md](specs/global-editions-admin-spec.md) | Slices 1 to 4 built. Slice 5 (component reuse) not planned yet. |
 | [specs/unified-enrichment-pipeline.md](specs/unified-enrichment-pipeline.md) | Built & verified live (Slices 1–3, PRs `#1839`–`#1845`, plus hotfixes `#1848`, `#1851`, `#1855`; `cf-placement: remote-IAD`). Slice 4 (Tavily `/extract`) deferred pending live `fetchBlockedCount` telemetry. |
-| [specs/stage1-fetch-consistency-and-hardening.md](specs/stage1-fetch-consistency-and-hardening.md) | Approved 2026-12-29 (Slices 86.1–86.4): shared `commitBackgroundEventUpdate`, deterministic `candidateId`, `setlist.fm` URL hydrator, unified `matchesTypedEvent` & `rankDiscoveredUrls`, `CandidateTier`, telemetry, and Golden Stage 1 Corpus. |
+| [specs/stage1-fetch-consistency-and-hardening.md](specs/stage1-fetch-consistency-and-hardening.md) | Built 2026-12-29 (Slices 86.1–86.4): shared `commitBackgroundEventUpdate`, deterministic `candidateId`, `setlist.fm` URL hydrator, unified `matchesTypedEvent` & `rankDiscoveredUrls`, `CandidateTier`, telemetry, and Golden Stage 1 Corpus. |
 | [specs/series-type-fix.md](specs/series-type-fix.md) | Slices 1, 2, 3 and 5 merged. Slice 4 (the nine tours) not recorded as done. |
 | [tier3-specs.md](tier3-specs.md) | TECH-04 and FETCH-01 built. The other Tier 3 tickets not started. |
 | [engineering-ticket-bank.md](engineering-ticket-bank.md) | Backlog of open tickets. Closed ones are in [archive/engineering-ticket-bank-closed.md](archive/engineering-ticket-bank-closed.md). |

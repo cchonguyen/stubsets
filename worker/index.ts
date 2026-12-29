@@ -501,7 +501,7 @@ export default {
           try {
             if (deps.reader) {
               const store = userId && deps.store.forUser ? deps.store.forUser({ userId, role: role ?? 'member' }) : deps.store;
-              await runReaderPage(store, deps.reader, eventId, url, deps.fetcher, deps.now());
+              await runReaderPage(store, deps.reader, eventId, url, deps.fetcher, deps.now(), trace);
               trace.step('reader_page_done');
             }
           } catch (err) {
@@ -529,7 +529,7 @@ export default {
               const refusedBefore = await loadRefusals(deps.store, nowQ);
               const refusals = { ...refusedBefore };
               const outcome = await runDeepSearch(
-                { store, settings: deps.store, reader: deps.reader, fetcher: refusalFetcher(deps.fetcher, refusals, nowQ), braveKey: process.env.BRAVE_SEARCH_API_KEY, now: nowQ },
+                { store, settings: deps.store, reader: deps.reader, fetcher: refusalFetcher(deps.fetcher, refusals, nowQ), braveKey: process.env.BRAVE_SEARCH_API_KEY, now: nowQ, trace },
                 eventId,
               );
               await saveRefusals(deps.store, refusedBefore, refusals, nowQ).catch(() => undefined);
