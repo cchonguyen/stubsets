@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -65,7 +65,8 @@ test('handleLogoAssetRequest serves /logos/* with immutable cache, CORS, 304 ETa
     const key = 'logos/0123456789abcdef-512.png';
     await storage.put(key, TINY_PNG, 'image/png');
 
-    const res = await handleLogoAssetRequest(new Request(`https://stubsets.com/logos/${key}`), storage);
+    // Public URL omits the leading R2 `logos/` prefix (matching logoUrlsForKey: /logos/<hash>-512.png)
+    const res = await handleLogoAssetRequest(new Request('https://stubsets.com/logos/0123456789abcdef-512.png'), storage);
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('content-type'), 'image/png');
     assert.equal(res.headers.get('cache-control'), LOGO_CACHE_CONTROL);
@@ -76,10 +77,14 @@ test('handleLogoAssetRequest serves /logos/* with immutable cache, CORS, 304 ETa
 
     // 304 on matching If-None-Match
     const cached = await handleLogoAssetRequest(
-      new Request(`https://stubsets.com/logos/${key}`, { headers: { 'If-None-Match': etag! } }),
+      new Request('https://stubsets.com/logos/0123456789abcdef-512.png', { headers: { 'If-None-Match': etag! } }),
       storage,
     );
     assert.equal(cached.status, 304);
+
+    // Wrangler run_worker_first must include /logos/* so Static Assets does not 404 before the Worker runs
+    const wrangler = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
+    assert.match(wrangler, /"\/logos\/\*"/);
 
     // Path traversal / invalid key rejected with 404
     const bad = await handleLogoAssetRequest(new Request('https://stubsets.com/logos/../secret.png'), storage);

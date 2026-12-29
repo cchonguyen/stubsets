@@ -61,7 +61,8 @@ export async function handleLogoAssetRequest(
     return notFoundResponse();
   }
 
-  const key = pathname.slice(LOGOS_ROUTE_PREFIX.length);
+  const raw = pathname.slice(LOGOS_ROUTE_PREFIX.length);
+  const key = raw.startsWith('logos/') ? raw : `logos/${raw}`;
   if (!isValidLogoObjectKey(key)) {
     return notFoundResponse();
   }
