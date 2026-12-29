@@ -166,6 +166,7 @@ export const CanonicalArtistEntry: React.FC<CanonicalArtistEntryProps> = ({
   const [spotifyInput, setSpotifyInput] = useState('');
   const [portraitBusy, setPortraitBusy] = useState<'refetch' | 'spotify' | 'upload' | 'suppress' | 'keepSmall' | null>(null);
   const [portraitError, setPortraitError] = useState<string | null>(null);
+  const [portraitWarning, setPortraitWarning] = useState<string | null>(null);
   const [portraitNotice, setPortraitNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -174,14 +175,16 @@ export const CanonicalArtistEntry: React.FC<CanonicalArtistEntryProps> = ({
     setPortraitImgFailed(false);
     setPortraitExpanded(false);
     setPortraitError(null);
+    setPortraitWarning(null);
     setPortraitNotice(null);
     setSpotifyInput('');
   }, [artist.key, portrait]);
 
-  const applyPortraitUpdate = (next: ArtistPortrait | null, message: string) => {
+  const applyPortraitUpdate = (next: ArtistPortrait | null, message: string | null, warning: string | null = null) => {
     setCurrentPortrait(next);
     setPortraitImgFailed(false);
     setPortraitNotice(message);
+    setPortraitWarning(warning);
     setPortraitError(null);
     onPortraitChanged?.(next);
   };
@@ -235,6 +238,7 @@ export const CanonicalArtistEntry: React.FC<CanonicalArtistEntryProps> = ({
     }
     setPortraitBusy('upload');
     setPortraitError(null);
+    setPortraitWarning(null);
     setPortraitNotice(null);
     try {
       const dataUrl = await new Promise<string>((resolve, reject) => {
@@ -244,7 +248,15 @@ export const CanonicalArtistEntry: React.FC<CanonicalArtistEntryProps> = ({
         reader.readAsDataURL(file);
       });
       const next = await uploadArtistPortrait(artist.key, dataUrl);
-      applyPortraitUpdate(next, 'Uploaded custom portrait and locked it.');
+      if (next.portraitKeyLg) {
+        applyPortraitUpdate(next, 'Uploaded custom portrait and locked it.');
+      } else {
+        applyPortraitUpdate(
+          next,
+          null,
+          'Uploaded custom portrait and locked it, but it is too small for wide banners and tiles (needs at least 600 px on the long side and 420 px on the short side, aspect ratio up to 1.6). Upload a larger photo to use it wide.',
+        );
+      }
     } catch (err) {
       setPortraitError(messageOf(err));
     } finally {
@@ -617,6 +629,7 @@ export const CanonicalArtistEntry: React.FC<CanonicalArtistEntryProps> = ({
                 {portraitNotice}
               </p>
             )}
+            {portraitWarning && <Notice tone="warning">{portraitWarning}</Notice>}
             {portraitError && <Notice tone="error">{portraitError}</Notice>}
           </div>
         </div>
