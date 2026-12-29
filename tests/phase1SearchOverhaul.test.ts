@@ -4,6 +4,10 @@ import express from 'express';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { matchesTypedEvent, rankDiscoveredUrls, registrableRootDomain } from '../src/server/events/match.ts';
+import { extractSetlistFmId, hydrateDiscoveredCandidates } from '../src/server/events/urlHydrate.ts';
+import { candidateProvenance } from '../src/shared/candidateProvenance.ts';
+import { placeFromPage } from '../src/server/events/place.ts';
 import { decomposeBlurb, type BlurbStore } from '../src/server/events/blurb.ts';
 import { parsePastedEventText } from '../src/server/events/pasteEventText.ts';
 import { matchesEventRelevance } from '../src/server/lineup/search.ts';
@@ -1409,4 +1413,230 @@ test('CheckDetails disables Apply while pickBusy and renders inline role=alert e
   );
   assert.match(html, /role="alert"[^>]*>That suggestion is no longer available\./);
   assert.match(html, /disabled=""[^>]*>.*Apply/s);
+});
+
+test('Slice 86.2: matchesTypedEvent handles artist+venue, one-way city abbreviations, afterparties, and rejects venue-only traps', () => {
+  // Artist + venue fused without "at" matches JSON-LD split across name + location.name.
+  assert.equal(
+    matchesTypedEvent('carly rae jepsen bill graham', {
+      names: ['Carly Rae Jepsen'],
+      venue: 'Bill Graham Civic Auditorium',
+      city: 'San Francisco, CA',
+    }),
+    true,
+  );
+  // Rule B: venue-only match for a different artist on the same night is rejected.
+  assert.equal(
+    matchesTypedEvent('carly rae jepsen bill graham', {
+      names: ['Zedd'],
+      venue: 'Bill Graham Civic Auditorium',
+      city: 'San Francisco, CA',
+    }),
+    false,
+  );
+  // One-way city abbreviation applies strictly against candidate.city.
+  assert.equal(
+    matchesTypedEvent('carly rae jepsen sf', {
+      names: ['Carly Rae Jepsen'],
+      venue: 'Bill Graham Civic Auditorium',
+      city: 'San Francisco, CA',
+    }),
+    true,
+  );
+  // "dc" matches Washington, DC but NOT Washington state (Seattle, WA / Washington).
+  assert.equal(
+    matchesTypedEvent('carly rae jepsen dc', {
+      names: ['Carly Rae Jepsen'],
+      venue: '9:30 Club',
+      city: 'Washington, DC',
+    }),
+    true,
+  );
+  assert.equal(
+    matchesTypedEvent('carly rae jepsen dc', {
+      names: ['Carly Rae Jepsen'],
+      venue: 'Paramount Theatre',
+      city: 'Seattle, Washington',
+    }),
+    false,
+  );
+  // Afterparty parity: "Seven Lions red rocks after party" matches Gothic Theatre JSON-LD.
+  assert.equal(
+    matchesTypedEvent(
+      { name: 'Seven Lions red rocks after party', artistName: 'Seven Lions', isAfterparty: true },
+      { names: ['Seven Lions'], venue: 'Gothic Theatre', city: 'Englewood, CO' },
+    ),
+    true,
+  );
+  // placeFromPage resolves venue + city from JSON-LD when user fused artist + venue.
+  const html = `<script type="application/ld+json">${JSON.stringify({
+    '@type': 'MusicEvent',
+    name: 'Carly Rae Jepsen',
+    startDate: '2019-06-28',
+    location: {
+      name: 'Bill Graham Civic Auditorium',
+      address: { addressLocality: 'San Francisco', addressRegion: 'CA', addressCountry: 'United States' },
+    },
+  })}</script>`;
+  const place = placeFromPage(html, 'carly rae jepsen bill graham', '2019-06-28');
+  assert.equal(place?.venue, 'Bill Graham Civic Auditorium');
+  assert.equal(place?.city, 'San Francisco, CA');
+});
+
+test('Slice 86.2: rankDiscoveredUrls ranks before root-domain dedupe, preserves 2-level ccTLDs, and honors maxPerRootDomain', () => {
+  assert.equal(registrableRootDomain('https://www.ticketmaster.co.uk/event/1'), 'ticketmaster.co.uk');
+  assert.equal(registrableRootDomain('https://www.eventbrite.co.uk/e/2'), 'eventbrite.co.uk');
+  assert.equal(registrableRootDomain('https://sf.example.com/e/1'), 'example.com');
+
+  const ranked1 = rankDiscoveredUrls(
+    [
+      { url: 'https://blog.example.org/review', title: 'Review' },
+      { url: 'https://www.axs.com/events/123', title: 'AXS' },
+      { url: 'https://sub1.example.com/low', title: 'No date' },
+      { url: 'https://sub2.example.com/high', title: 'Show on June 28, 2019' },
+      { url: 'https://www.ticketmaster.co.uk/event/1', title: 'Tickets' },
+      { url: 'https://www.eventbrite.co.uk/e/2', title: 'Tickets' },
+      { url: 'https://www.stubhub.com/tickets/99', title: 'StubHub' },
+    ],
+    { eventName: 'Carly Rae Jepsen', maxPerRootDomain: 1 },
+  );
+  // AXS excluded; sub2.example.com (scored higher due to date) wins over sub1.example.com;
+  // ticketmaster.co.uk and eventbrite.co.uk stay distinct; stubhub demoted to end.
+  assert.ok(!ranked1.urls.some((u) => u.includes('axs.com')));
+  assert.ok(ranked1.urls.includes('https://sub2.example.com/high'));
+  assert.ok(!ranked1.urls.includes('https://sub1.example.com/low'));
+  assert.ok(ranked1.urls.includes('https://www.ticketmaster.co.uk/event/1'));
+  assert.ok(ranked1.urls.includes('https://www.eventbrite.co.uk/e/2'));
+  assert.equal(ranked1.urls[ranked1.urls.length - 1], 'https://www.stubhub.com/tickets/99');
+
+  // maxPerRootDomain: 2 allows two distinct event pages on the same global platform (geminiReader).
+  const ranked2 = rankDiscoveredUrls(
+    [
+      { url: 'https://dice.fm/event/1', title: 'Night 1' },
+      { url: 'https://dice.fm/event/2', title: 'Night 2' },
+      { url: 'https://dice.fm/event/3', title: 'Night 3' },
+    ],
+    { eventName: 'Carly Rae Jepsen', maxPerRootDomain: 2 },
+  );
+  assert.deepEqual(ranked2.urls, ['https://dice.fm/event/1', 'https://dice.fm/event/2']);
+  assert.equal(ranked2.dedupedHosts, 1);
+});
+
+test('Slice 86.3: setlist.fm URL hydrator enforces FalseAuto=0 (!q.startDate -> chooseOnly), maxRetries=0, remaining>=8, and strips sets', async () => {
+  assert.equal(
+    extractSetlistFmId('https://www.setlist.fm/setlist/carly-rae-jepsen/2019/bill-graham-civic-auditorium-san-francisco-ca-1b917940.html'),
+    '1b917940',
+  );
+  assert.equal(
+    extractSetlistFmId('https://m.setlist.fm/setlist/carly-rae-jepsen/2019/bill-graham-civic-auditorium-san-francisco-ca-1b917940.html?ref=brave'),
+    '1b917940',
+  );
+  assert.equal(extractSetlistFmId('https://example.com/not-setlist'), null);
+
+  const prevKey = process.env.SETLISTFM_API_KEY;
+  process.env.SETLISTFM_API_KEY = 'test-key';
+  try {
+    let seenMaxRetries: number | undefined;
+    const fetcher = {
+      async get(url: string, opts?: { maxRetries?: number }) {
+        seenMaxRetries = opts?.maxRetries;
+        assert.ok(url.includes('/rest/1.0/setlist/1b917940'));
+        return {
+          status: 200,
+          url,
+          headers: {},
+          body: JSON.stringify({
+            id: '1b917940',
+            eventDate: '28-06-2019',
+            artist: { name: 'Carly Rae Jepsen' },
+            venue: {
+              name: 'Bill Graham Civic Auditorium',
+              city: { name: 'San Francisco', stateCode: 'CA', country: { name: 'United States' } },
+            },
+            tour: { name: 'The Dedicated Tour' },
+            url: 'https://www.setlist.fm/setlist/carly-rae-jepsen/2019/bill-graham-civic-auditorium-san-francisco-ca-1b917940.html',
+            sets: { set: [{ song: [{ name: 'Run Away With Me' }] }] },
+          }),
+        };
+      },
+    };
+    const cand: import('../src/server/events/types.ts').DetailCandidate = {
+      id: 'cand:test',
+      startDate: '2019-06-28',
+      sources: [
+        {
+          sourceType: 'discovered' as const,
+          sourceUrl: 'https://www.setlist.fm/setlist/carly-rae-jepsen/2019/bill-graham-civic-auditorium-san-francisco-ca-1b917940.html',
+          fields: ['startDate' as const],
+          quote: 'June 28, 2019',
+        },
+      ],
+    };
+    // Year-only / undated query (!q.startDate) must keep chooseOnly: true (FalseAuto === 0).
+    const stats = await hydrateDiscoveredCandidates([cand], { name: 'carly rae jepsen bill graham' }, fetcher as never);
+    assert.equal(seenMaxRetries, 0);
+    assert.equal(stats.attempted, 1);
+    assert.equal(stats.hydrated, 1);
+    assert.equal(cand.venue, 'Bill Graham Civic Auditorium');
+    assert.equal(cand.city, 'San Francisco, CA');
+    assert.equal(cand.country, 'United States');
+    assert.equal((cand as any).tourName, 'The Dedicated Tour');
+    assert.equal((cand as any).chooseOnly, true);
+    assert.equal(cand.sources[0].sourceType, 'setlistfm');
+    assert.equal((cand as any).performers?.[0]?.name, 'Carly Rae Jepsen');
+    assert.equal((cand as any).sets, undefined, 'setlist.fm song lists must never be attached');
+
+    // Budget guard: remaining < 8 skips hydration cleanly.
+    const lowBudget = makeBudget();
+    lowBudget.used = lowBudget.limit - 7;
+    const cand2 = { ...cand, venue: undefined, city: undefined, sources: [cand.sources[1]] };
+    const lowStats = await runWithBudget(lowBudget, () =>
+      hydrateDiscoveredCandidates([cand2], { name: 'carly rae jepsen bill graham' }, fetcher as never),
+    );
+    assert.equal(lowStats.attempted, 0);
+    assert.equal(lowStats.skippedBudget, 1);
+  } finally {
+    if (prevKey === undefined) delete process.env.SETLISTFM_API_KEY;
+    else process.env.SETLISTFM_API_KEY = prevKey;
+  }
+});
+
+test('Slice 86.3: candidateProvenance closes schema_ld auto-apply loophole and unifies labels + origins', () => {
+  // Snippet startDate + schema_ld venue from addPlaces must stay tier: 'snippet' (NOT 'schema_ld').
+  const snippetPlusPlace = candidateProvenance({
+    id: 'c1',
+    startDate: '2019-06-28',
+    venue: 'Bill Graham Civic Auditorium',
+    sources: [
+      { sourceType: 'discovered', sourceUrl: 'https://example.test/1', fields: ['startDate'], quote: 'June 28, 2019' },
+      { sourceType: 'discovered', sourceUrl: 'https://example.test/1', fields: ['venue'], quote: 'Bill Graham', readBy: 'schema_ld' },
+    ],
+  });
+  assert.equal(snippetPlusPlace.tier, 'snippet');
+  assert.equal(snippetPlusPlace.label, 'From web');
+
+  // Verified schema_ld startDate qualifies for tier: 'schema_ld'.
+  const verifiedLd = candidateProvenance({
+    id: 'c2',
+    startDate: '2019-06-28',
+    venue: 'Bill Graham Civic Auditorium',
+    sources: [
+      { sourceType: 'discovered', sourceUrl: 'https://example.test/1', fields: ['startDate', 'venue'], quote: 'Bill Graham', readBy: 'schema_ld' },
+    ],
+  });
+  assert.equal(verifiedLd.tier, 'schema_ld');
+  assert.equal(verifiedLd.label, 'From web page');
+
+  // Hydrated setlist.fm candidate gets tier: 'structured_api' and 'From Setlist.fm'.
+  const hydrated = candidateProvenance({
+    id: 'c3',
+    startDate: '2019-06-28',
+    chooseOnly: true,
+    sources: [
+      { sourceType: 'setlistfm', sourceUrl: 'https://www.setlist.fm/setlist/x-1b917940.html', fields: ['startDate', 'venue'] },
+    ],
+  });
+  assert.equal(hydrated.tier, 'structured_api');
+  assert.equal(hydrated.label, 'From Setlist.fm');
+  assert.equal(hydrated.resolutionOrigin, 'fallback');
 });

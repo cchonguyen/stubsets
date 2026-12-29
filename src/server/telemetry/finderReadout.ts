@@ -65,3 +65,76 @@ export function finderReadout(rows: IngestTraceRow[], now: Date, days = 30): Fin
     }))
     .sort((a, b) => b.runs - a.runs || a.finder.localeCompare(b.finder));
 }
+
+export interface Stage1HardeningReadout {
+  hydrationAttempted: number;
+  hydrationSucceeded: number;
+  hydrationHitRate: number | null;
+  placePagesFetched: number;
+  placeFieldsResolved: number;
+  placeDedupedHosts: number;
+  bgCommitsWritten: number;
+  bgCommitsUnlinked: number;
+  bgCommitsAbortedStale: number;
+  bgCommitsAbortedDeleted: number;
+  medianSubrequests: number | null;
+}
+
+/**
+ * 30-day rollup of Stage 1 hardening telemetry (`url_hydrate`, `place_from_page`, `bg_commit`)
+ * from existing `ingest_traces` rows. Zero extra DB reads or writes.
+ */
+export function stage1HardeningReadout(rows: IngestTraceRow[], now: Date, days = 30): Stage1HardeningReadout {
+  const since = now.getTime() - days * DAY_MS;
+  let hydrationAttempted = 0;
+  let hydrationSucceeded = 0;
+  let placePagesFetched = 0;
+  let placeFieldsResolved = 0;
+  let placeDedupedHosts = 0;
+  let bgCommitsWritten = 0;
+  let bgCommitsUnlinked = 0;
+  let bgCommitsAbortedStale = 0;
+  let bgCommitsAbortedDeleted = 0;
+  const subrequests: number[] = [];
+
+  for (const row of rows) {
+    if (row.trigger !== 'research' && row.trigger !== 'research_reader') continue;
+    if (new Date(row.createdAt).getTime() < since) continue;
+    if (typeof row.subrequests === 'number') subrequests.push(row.subrequests);
+    for (const step of row.steps) {
+      const d = step.detail;
+      if (!d) continue;
+      if (step.name === 'url_hydrate') {
+        if (typeof d.attempted === 'number') hydrationAttempted += d.attempted;
+        if (typeof d.hydrated === 'number') hydrationSucceeded += d.hydrated;
+      } else if (step.name === 'place_from_page') {
+        if (typeof d.pagesFetched === 'number') placePagesFetched += d.pagesFetched;
+        if (typeof d.resolvedFields === 'number') placeFieldsResolved += d.resolvedFields;
+        if (typeof d.dedupedHosts === 'number') placeDedupedHosts += d.dedupedHosts;
+      } else if (step.name === 'bg_commit') {
+        if (d.outcome === 'written') {
+          bgCommitsWritten += 1;
+          if (d.unlinked === true) bgCommitsUnlinked += 1;
+        } else if (d.outcome === 'aborted_stale') {
+          bgCommitsAbortedStale += 1;
+        } else if (d.outcome === 'aborted_deleted') {
+          bgCommitsAbortedDeleted += 1;
+        }
+      }
+    }
+  }
+
+  return {
+    hydrationAttempted,
+    hydrationSucceeded,
+    hydrationHitRate: hydrationAttempted ? Math.round((hydrationSucceeded / hydrationAttempted) * 1000) / 1000 : null,
+    placePagesFetched,
+    placeFieldsResolved,
+    placeDedupedHosts,
+    bgCommitsWritten,
+    bgCommitsUnlinked,
+    bgCommitsAbortedStale,
+    bgCommitsAbortedDeleted,
+    medianSubrequests: median(subrequests),
+  };
+}

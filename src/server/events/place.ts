@@ -1,8 +1,8 @@
 import type { Fetcher } from '../lineup/types';
 import { parseJson } from '../lineup/http';
 import { decodeEntities, normalizeName } from '../lineup/text';
-import { eventWords } from '../lineup/search';
 import { NORTH_AMERICA, regionCode } from './regions';
+import { matchesTypedEvent } from './match';
 
 export { regionCode, regionCountry } from './regions';
 
@@ -79,16 +79,17 @@ function pageEvents(html: string): PageEvent[] {
 // whose name (or a performer) has every word of yours, on a day the
 // candidate covers. Several matching events at different places is
 // ambiguous, so nothing is taken.
-export function placeFromPage(html: string, eventName: string, startDate: string, endDate?: string): PagePlace | null {
-  const words = eventWords(eventName);
-  if (!words.length) return null;
+export function placeFromPage(
+  html: string,
+  eventName: string,
+  startDate: string,
+  endDate?: string,
+  opts?: { artistName?: string; isAfterparty?: boolean },
+): PagePlace | null {
   const hits = pageEvents(html).filter((e) => {
     if (!e.startDate || e.startDate < startDate || e.startDate > (endDate ?? startDate)) return false;
     if (!e.venue && !e.city) return false;
-    return e.names.some((n) => {
-      const norm = ` ${normalizeName(n)} `;
-      return words.every((w) => norm.includes(` ${w} `));
-    });
+    return matchesTypedEvent({ name: eventName, artistName: opts?.artistName, isAfterparty: opts?.isAfterparty }, e);
   });
   const places = new Set(hits.map((h) => `${normalizeName(h.venue ?? '')}|${normalizeName(h.city ?? '')}`));
   if (places.size !== 1) return null;
@@ -112,15 +113,16 @@ export interface PageEventDate {
   quote: string;
 }
 
-export function eventsFromPage(html: string, eventName: string, from: string, to: string): PageEventDate[] {
-  const words = eventWords(eventName);
-  if (!words.length) return [];
+export function eventsFromPage(
+  html: string,
+  eventName: string,
+  from: string,
+  to: string,
+  opts?: { artistName?: string; isAfterparty?: boolean },
+): PageEventDate[] {
   const hits = pageEvents(html).filter((e) => {
     if (!e.startDate || e.startDate < from || e.startDate > to) return false;
-    return e.names.some((n) => {
-      const norm = ` ${normalizeName(n)} `;
-      return words.every((w) => norm.includes(` ${w} `));
-    });
+    return matchesTypedEvent({ name: eventName, artistName: opts?.artistName, isAfterparty: opts?.isAfterparty }, e);
   });
   return hits.map((h) => ({
     startDate: h.startDate!,

@@ -1,12 +1,13 @@
-import { randomUUID } from 'node:crypto';
 import type { EditionWeekend, Fetcher } from '../lineup/types';
 import { QuotaExhaustedError } from '../lineup/quota';
 import { BudgetExhausted, currentBudget } from '../lineup/budget';
-import { needsEntityRelink, putEventUnlinked } from '../entities/linkingStore';
+import { candidateId, commitBackgroundEventUpdate } from './backgroundCommit';
+import type { Trace } from '../telemetry/trace';
+import { rankDiscoveredUrls, scoreDiscoveredUrl } from './match';
 import { HttpError } from '../lineup/http';
 import type { GuardedReader } from '../reader/guardedReader';
 import { domainOf, htmlToText, isVerbatim, normalizeName } from '../lineup/text';
-import { braveWebSearch, isEventDomain, matchesEventRelevance } from '../lineup/search';
+import { braveWebSearch, matchesEventRelevance } from '../lineup/search';
 import { findDates } from './parse';
 import { CODES, splitCity } from './regions';
 import { applyCandidate, braveFinder, createEmptyDeepStats, DetailQuery, DetailReader, getQueryStats, mergeCandidates, searchWindow, webQuery } from './details';
@@ -64,45 +65,10 @@ function geminiUnavailableNote(err: unknown): string {
 
 const isAxs = (url: string) => /(^|\.)axs\.com$/.test(domainOf(url));
 
-const EVENT_DIRECTORIES = new Set([
-  'dice.fm',
-  'eventbrite.com',
-  'shotgun.live',
-  'songkick.com',
-  'bandsintown.com',
-  'edmtrain.com',
-  'shazam.com',
-  'jambase.com',
-]);
-
-const RESELLER_DOMAINS = new Set([
-  'eventticketscenter.com',
-  'vividseats.com',
-  'stubhub.com',
-  'seatgeek.com',
-  'viagogo.com',
-]);
-
 const JS_BOT_SHELL_RE = /\b(enable javascript|javascript is required|checking your browser|captcha|verify you are human|access denied|cookies must be enabled)\b/i;
 
-function matchesDomainSet(host: string, domains: Set<string>): boolean {
-  const h = host.toLowerCase().replace(/^www\./, '');
-  if (domains.has(h)) return true;
-  for (const d of domains) {
-    if (h.endsWith(`.${d}`)) return true;
-  }
-  return false;
-}
-
 export function scoreBraveResult(r: { url: string; title: string; description: string }, q: DetailQuery): number {
-  let score = 0;
-  const text = `${r.title} ${r.description}`;
-  if (q.isAfterparty && /\b(after\s*party|afterparty)\b/i.test(text)) score += 3;
-  if (findDates(text).length > 0) score += 2;
-  const host = domainOf(r.url);
-  if (isEventDomain(r.url, q.name) || matchesDomainSet(host, EVENT_DIRECTORIES)) score += 2;
-  if (matchesDomainSet(host, RESELLER_DOMAINS)) score -= 4;
-  return score;
+  return scoreDiscoveredUrl(r, { eventName: q.name, isAfterparty: q.isAfterparty });
 }
 
 export function isShellOrEmptyPage(text: string): boolean {
@@ -161,6 +127,7 @@ export function geminiReader(
       // Keep Brave result titles & descriptions even for AXS URLs (which we never fetch/scrape),
       // so snippet-only fallback can still read Brave's already-returned previews.
       const braveSnippets: Array<{ url: string; title: string; description: string }> = [];
+      let rankedSkippedCount = 0;
       if (braveFinder.enabled()) {
         try {
           const reply = await braveWebSearch(fetcher, webQuery(q), process.env.BRAVE_SEARCH_API_KEY!, 'stage1_gemini');
@@ -169,8 +136,8 @@ export function geminiReader(
             notes.push('gemini: web search failed: Brave Search limit reached; look again later.');
           } else {
             if (deepStats) deepStats.braveResultCount = reply.results.length;
-            const matched: Array<{ url: string; score: number; idx: number }> = [];
-            const other: string[] = [];
+            const matched: Array<{ url: string; title: string; description: string }> = [];
+            const other: Array<{ url: string; title: string; description: string }> = [];
             for (let idx = 0; idx < reply.results.length; idx += 1) {
               const r = reply.results[idx];
               if (!r.url) continue;
@@ -181,18 +148,32 @@ export function geminiReader(
               }
               const norm = ` ${normalizeName(`${title}. ${description}`)} `;
               if (matchesEventRelevance(norm, q.name, { artistName: q.artistName })) {
-                matched.push({ url: r.url, score: scoreBraveResult({ url: r.url, title, description }, q), idx });
+                matched.push({ url: r.url, title, description });
               } else {
-                other.push(r.url);
+                other.push({ url: r.url, title, description });
               }
             }
-            matched.sort((a, b) => b.score - a.score || a.idx - b.idx);
             if (deepStats) {
               deepStats.snippetsWithDateCount = braveSnippets.filter(
                 (s) => findDates(`${s.title} ${s.description}`).length > 0,
               ).length;
             }
-            pages = [...new Set([...urls, ...matched.map((m) => m.url), ...other])];
+            const rankedMatched = rankDiscoveredUrls(matched, {
+              eventName: q.name,
+              isAfterparty: q.isAfterparty,
+              skipUrls: q.skipUrls,
+              maxPerRootDomain: 2,
+              keepOverflow: true,
+            });
+            const rankedOther = rankDiscoveredUrls(other, {
+              eventName: q.name,
+              isAfterparty: q.isAfterparty,
+              skipUrls: q.skipUrls,
+              maxPerRootDomain: 2,
+              keepOverflow: true,
+            });
+            rankedSkippedCount = rankedMatched.skippedCount + rankedOther.skippedCount;
+            pages = [...new Set([...urls, ...rankedMatched.urls, ...rankedOther.urls])];
           }
         } catch (err) {
           if (err instanceof BudgetExhausted) {
@@ -205,7 +186,7 @@ export function geminiReader(
       }
       const skipSet = new Set(q.skipUrls ?? []);
       const nonAxsPages = pages.filter((u) => !isAxs(u));
-      const skippedTriedCount = nonAxsPages.filter((u) => skipSet.has(u)).length;
+      const skippedTriedCount = rankedSkippedCount + nonAxsPages.filter((u) => skipSet.has(u)).length;
       pages = nonAxsPages.filter((u) => !skipSet.has(u)); // AXS is never scraped; skip already-tried URLs
       if (deepStats) {
         deepStats.urlsSkippedTriedCount = skippedTriedCount;
@@ -443,6 +424,7 @@ export async function runReaderPage(
   url: string,
   fetcher: Fetcher,
   now: Date,
+  trace?: Trace,
 ): Promise<Rung4Outcome> {
   const event = await store.getEvent(eventId);
   if (!event || !rung4Wanted(event) || isAxs(url)) return 'skipped';
@@ -481,22 +463,29 @@ export async function runReaderPage(
       notes.push(`gemini (auto): stopped, ${err.reason}`);
     }
   }
-  // Re-read before committing: the event may have been deleted, edited, or filled while
-  // the page fetch and reader call were in flight. Never overwrite newer user state.
-  const latest = await store.getEvent(eventId);
-  if (!latest || !rung4Wanted(latest)) return 'skipped';
-  let next: LoggedEvent = latest;
-  if (candidate && dayCovered(candidate, latest.startDate!)) {
-    next = applyCandidate(latest, candidate, false, ['venue', 'city', 'country']);
-    next.details = { ...latest.details, candidates: mergeCandidates([...latest.details.candidates, candidate]) };
-    outcome = next.venue !== latest.venue || next.city !== latest.city || next.country !== latest.country ? 'applied' : 'nothing';
-  }
-  next = { ...next, details: { ...next.details, notes: [...(next.details.notes ?? []), ...notes] }, updatedAt: now.toISOString() };
-  if (needsEntityRelink(latest, next)) {
-    await store.putEvent(next);
-  } else {
-    await putEventUnlinked(store, next);
-  }
+  // Re-read and commit via the shared background commit primitive.
+  // Never bumps details.checkedAt on partial fills so queued Page 1 cannot self-abort queued Page 2.
+  const commit = await commitBackgroundEventUpdate(store, eventId, {
+    stillWanted: (latest) =>
+      rung4Wanted(latest) &&
+      latest.details.checkedAt === event.details.checkedAt &&
+      latest.details.status === event.details.status,
+    buildNext: (latest) => {
+      let next: LoggedEvent = latest;
+      if (candidate && dayCovered(candidate, latest.startDate!)) {
+        next = applyCandidate(latest, candidate, false, ['venue', 'city', 'country']);
+        next.details = { ...latest.details, candidates: mergeCandidates([...latest.details.candidates, candidate]) };
+        outcome = next.venue !== latest.venue || next.city !== latest.city || next.country !== latest.country ? 'applied' : 'nothing';
+      }
+      return {
+        ...next,
+        details: { ...next.details, notes: [...(next.details.notes ?? []), ...notes] },
+        updatedAt: now.toISOString(),
+      };
+    },
+  });
+  trace?.step('bg_commit', { consumer: 'reader_page', outcome: commit.outcome, unlinked: commit.unlinked });
+  if (commit.outcome !== 'written') return 'skipped';
   return outcome;
 }
 
@@ -641,7 +630,7 @@ export function checkedCandidate(
   }
 
   const c: DetailCandidate = {
-    id: randomUUID(),
+    id: candidateId({ startDate, sources: [{ sourceType: 'discovered', sourceUrl: url }] }),
     startDate,
     endDate,
     ...(weekends ? { weekends } : {}),

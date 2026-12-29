@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { Fetcher, SourceType } from '../lineup/types';
 import { createRateLimitedFetcher, HttpError, parseJson } from '../lineup/http';
 import { InputError } from '../lineup/pipeline';
@@ -22,7 +21,9 @@ import { memberEntryPlace } from '../canon/draftEdition';
 import { resolvedEditionDates } from './inherit';
 import type { GuardedReader } from '../reader/guardedReader';
 import { currentBudget } from '../lineup/budget';
-import { needsEntityRelink, putEventUnlinked } from '../entities/linkingStore';
+import { candidateId, commitBackgroundEventUpdate, dedupeCandidateIds } from './backgroundCommit';
+import { rankDiscoveredUrls } from './match';
+import { hydrateDiscoveredCandidates } from './urlHydrate';
 import { startTrace, type Trace } from '../telemetry/trace';
 import { geminiReader } from './detailsGemini';
 import { cleanSeriesName, tourSuffixVariants } from '../lineup/seriesResolve';
@@ -93,6 +94,9 @@ export interface DetailsLookupDiagnostics {
   };
   finalCandidateCount: number;
   origins: string[];
+  hydratedCount?: number;
+  placePagesFetched?: number;
+  placeFieldsResolved?: number;
   durationMs: number;
 }
 
@@ -257,7 +261,8 @@ function candidate(
     'id' | 'sources'
   >;
   const fields = EVENT_FIELDS.filter((f) => clean[f]);
-  return { id: randomUUID(), ...clean, sources: [{ sourceType, sourceUrl, fields }] };
+  const sources = [{ sourceType, sourceUrl, fields }];
+  return { id: candidateId({ ...clean, sources }), ...clean, sources };
 }
 
 // Ticketmaster Discovery: listings for upcoming and recent events.
@@ -550,11 +555,12 @@ export const braveFinder: DetailFinder = {
         try {
           const res = await fetcher.get(r.url, { headers: { Accept: 'text/html' }, timeoutMs: 8000 });
           if (res.status === 200) {
-            for (const e of eventsFromPage(res.body, q.name, w.from, w.to)) {
+            for (const e of eventsFromPage(res.body, q.name, w.from, w.to, { artistName: q.artistName, isAfterparty: q.isAfterparty })) {
               const c = candidate('discovered', r.url, { startDate: e.startDate });
               c.venue = e.venue;
               c.city = e.city;
               c.sources[0].quote = e.quote;
+              c.sources[0].readBy = 'schema_ld';
               c.sources[0].fields = ['startDate', ...(e.venue ? ['venue'] : []), ...(e.city ? ['city'] : [])] as EventField[];
               out.push(c);
             }
@@ -599,7 +605,7 @@ export function mergeCandidates(all: DetailCandidate[]): DetailCandidate[] {
     // Preserve origin only when every merged candidate shares the same origin.
     if (same.origin !== c.origin) delete same.origin;
   }
-  return out;
+  return dedupeCandidateIds(out);
 }
 
 // Venue match: either name contains the other (after normalizing). Empty on either side is never a match.
@@ -842,7 +848,7 @@ export function groupWeekendCandidates(candidates: DetailCandidate[], eventName?
   for (let i = 0; i < candidates.length; i++) {
     if (!used.has(i)) out.push(candidates[i]);
   }
-  return out;
+  return dedupeCandidateIds(out);
 }
 
 const MAX_PLACE_PAGES = 2; // 1 page for the Brave finder plus 2 for addPlaces keeps the shared total at 3
@@ -852,30 +858,65 @@ const PAGE_READS_PER_SEARCH = 1;
 // venue or city, read the event markup on the pages that gave their date
 // (placeFromPage), a few pages at most. A page that answers adds its own
 // source with the venue and city as the quote.
-export async function addPlaces(candidates: DetailCandidate[], eventName: string, fetcher: Fetcher): Promise<void> {
+export interface AddPlacesStats {
+  pagesFetched: number;
+  resolvedFields: number;
+  dedupedHosts: number;
+  skippedHydrated: number;
+}
+
+export async function addPlaces(
+  candidates: DetailCandidate[],
+  eventName: string,
+  fetcher: Fetcher,
+  opts?: {
+    artistName?: string;
+    isAfterparty?: boolean;
+    skipUrls?: Iterable<string>;
+    refusedHosts?: Iterable<string>;
+  },
+): Promise<AddPlacesStats> {
   let budget = MAX_PLACE_PAGES;
+  const stats: AddPlacesStats = { pagesFetched: 0, resolvedFields: 0, dedupedHosts: 0, skippedHydrated: 0 };
+  const skipSet = new Set(opts?.skipUrls ?? []);
   for (const c of candidates) {
     if ((c.venue && c.city) || !c.startDate) continue;
-    const urls = [...new Set(c.sources.filter((s) => s.sourceType === 'discovered' && s.sourceUrl).map((s) => s.sourceUrl!))];
-    for (const url of urls) {
-      if (budget <= 0) return;
-      if (/(^|\.)axs\.com$/.test(domainOf(url))) continue; // AXS is never scraped
+    const rawItems = c.sources
+      .filter((s) => s.sourceType === 'discovered' && s.sourceUrl)
+      .map((s) => ({ url: s.sourceUrl!, description: s.quote }));
+    const ranked = rankDiscoveredUrls(rawItems, {
+      eventName,
+      isAfterparty: opts?.isAfterparty,
+      skipUrls: skipSet,
+      refusedHosts: opts?.refusedHosts,
+      maxPerRootDomain: 1,
+    });
+    stats.dedupedHosts += ranked.dedupedHosts;
+    stats.skippedHydrated += ranked.skippedCount;
+    for (const url of ranked.urls) {
+      if (budget <= 0) return stats;
       budget--;
+      stats.pagesFetched += 1;
       try {
         const res = await fetcher.get(url, { headers: { Accept: 'text/html' }, timeoutMs: 8000 });
         if (res.status !== 200) continue;
-        const place = placeFromPage(res.body, eventName, c.startDate, c.endDate);
+        const place = placeFromPage(res.body, eventName, c.startDate, c.endDate, {
+          artistName: opts?.artistName,
+          isAfterparty: opts?.isAfterparty,
+        });
         if (!place) continue;
         const fields = (['venue', 'city', 'country'] as const).filter((f) => place[f] && !c[f]);
         if (!fields.length) continue;
         for (const f of fields) c[f] = place[f];
-        c.sources.push({ sourceType: 'discovered', sourceUrl: url, fields: [...fields], quote: place.quote });
+        stats.resolvedFields += fields.length;
+        c.sources.push({ sourceType: 'discovered', sourceUrl: url, fields: [...fields], quote: place.quote, readBy: 'schema_ld' });
         break;
       } catch {
         // An unreachable page just gives no place.
       }
     }
   }
+  return stats;
 }
 
 const covers = (c: DetailCandidate, date: string) => c.startDate === date || Boolean(c.startDate && c.endDate && c.startDate <= date && date <= c.endDate);
@@ -1045,7 +1086,7 @@ function editionCandidate(e: Edition, weekend?: number): DetailCandidate {
   const clean = Object.fromEntries(Object.entries(facts).filter(([, v]) => typeof v === 'string' && v.trim())) as Omit<DetailCandidate, 'id' | 'sources'>;
   // The catalog edition is the source; SourceType has no 'edition', so the stored FieldSource is rewritten by the caller.
   return {
-    id: randomUUID(),
+    id: candidateId({ editionId: e.id }),
     editionId: e.id,
     ...(e.seriesName ? { seriesName: e.seriesName } : {}),
     ...(e.weekends?.length ? { weekends: e.weekends } : {}),
@@ -1193,6 +1234,9 @@ export async function researchEvent(
   let fallbackCount = 0;
   let structuredRawCount = 0;
   let structuredAfterRelCount = 0;
+  let hydratedCount = 0;
+  let placePagesFetched = 0;
+  let placeFieldsResolved = 0;
   const emitDiagnostics = (finalCandidates: DetailCandidate[]) => {
     if (!opts?.onDiagnostics) return;
     const finalCandidateCount = finalCandidates.length;
@@ -1236,6 +1280,9 @@ export async function researchEvent(
       },
       finalCandidateCount,
       origins,
+      ...(hydratedCount > 0 ? { hydratedCount } : {}),
+      ...(placePagesFetched > 0 ? { placePagesFetched } : {}),
+      ...(placeFieldsResolved > 0 ? { placeFieldsResolved } : {}),
       durationMs: Math.max(0, Date.now() - startedAt),
     };
     opts.onDiagnostics(diag);
@@ -1339,7 +1386,7 @@ export async function researchEvent(
       const tier0Candidates: DetailCandidate[] = verified.map((ed) => {
         const fields = EVENT_FIELDS.filter((f) => Boolean(ed[f]));
         return {
-          id: randomUUID(),
+          id: candidateId({ editionId: ed.id }),
           editionId: ed.id,
           seriesSlug: blurb.seriesSlug,
           seriesName: blurb.seriesName,
@@ -1516,6 +1563,26 @@ export async function researchEvent(
     ...(!c.seriesName && blurb.seriesName ? { seriesName: blurb.seriesName } : {}),
   }));
 
+  // Hydrate discovered canonical setlist.fm URLs via API before post-resolution batching & addPlaces.
+  const hydrateStats = !reader
+    ? await hydrateDiscoveredCandidates(
+        merged,
+        { name: q.name, startDate: event.startDate, artistName: q.artistName, isAfterparty: q.isAfterparty },
+        fetcher,
+        MAX_CANDIDATES,
+      )
+    : null;
+  if (hydrateStats && hydrateStats.attempted > 0) {
+    hydratedCount += hydrateStats.hydrated;
+    opts?.trace?.step('url_hydrate', {
+      provider: hydrateStats.provider,
+      attempted: hydrateStats.attempted,
+      hydrated: hydrateStats.hydrated,
+      skippedBudget: hydrateStats.skippedBudget,
+      ms: hydrateStats.ms,
+    });
+  }
+
   // Batched post-resolution series matching (at most 1 findSeriesByAliases call across all top candidates).
   // Matches both Setlist.fm tourName (and "${artist}: ${tourName}") and ticketing/Brave titles stripped of suffixes.
   const stripTitleTails = (raw: string): string =>
@@ -1691,7 +1758,16 @@ export async function researchEvent(
     const pick = autoPick(autoEligible, event.startDate, event.venue, q.city);
     if (pick) {
       if (!reader && budgetRemaining() >= 6) {
-        await addPlaces([pick], event.name, fetcher);
+        const placeStats = await addPlaces([pick], event.name, fetcher, {
+          artistName: q.artistName,
+          isAfterparty: q.isAfterparty,
+          skipUrls: hydrateStats?.attemptedUrls,
+        });
+        placePagesFetched += placeStats.pagesFetched;
+        placeFieldsResolved += placeStats.resolvedFields;
+        if (placeStats.pagesFetched > 0 || placeStats.dedupedHosts > 0) {
+          opts?.trace?.step('place_from_page', { ...placeStats });
+        }
       }
       const near = nearMatches(pick, merged, { startDate: event.startDate, month: event.month, year, venue: event.venue, city: q.city });
       return done(
@@ -1721,7 +1797,16 @@ export async function researchEvent(
   }
   const shown = merged.slice(0, MAX_CANDIDATES);
   if (!reader && budgetRemaining() >= 6) {
-    await addPlaces(shown, event.name, fetcher);
+    const placeStats = await addPlaces(shown, event.name, fetcher, {
+      artistName: q.artistName,
+      isAfterparty: q.isAfterparty,
+      skipUrls: hydrateStats?.attemptedUrls,
+    });
+    placePagesFetched += placeStats.pagesFetched;
+    placeFieldsResolved += placeStats.resolvedFields;
+    if (placeStats.pagesFetched > 0 || placeStats.dedupedHosts > 0) {
+      opts?.trace?.step('place_from_page', { ...placeStats });
+    }
   }
   return done({ status: 'choose', candidates: shown, notes });
 }
@@ -1757,34 +1842,29 @@ export async function runQueuedResearch(
   const trace = startTrace('research', { eventId });
   try {
     const updated = await researchEvent(event, finders, fetcher, now, undefined, catalog, { trace });
-    // Re-read before committing: if a manual check, paste, pick, or delete happened while
-    // this queue job was in flight, never clobber the newer state with a stale snapshot.
-    const latest = await store.getEvent(eventId);
-    if (!latest || latest.details.status !== 'pending') return null;
-    const toSave: LoggedEvent =
-      latest.updatedAt === event.updatedAt
-        ? updated
-        : {
-            ...latest,
-            startDate: latest.startDate ?? updated.startDate,
-            endDate: latest.endDate ?? updated.endDate,
-            venue: latest.venue ?? updated.venue,
-            city: latest.city ?? updated.city,
-            region: latest.region ?? updated.region,
-            country: latest.country ?? updated.country,
-            year: latest.year ?? updated.year,
-            month: latest.startDate ?? updated.startDate ? undefined : (latest.month ?? updated.month),
-            sources: { ...updated.sources, ...latest.sources },
-            details: updated.details,
-            editionId: latest.editionId ?? updated.editionId,
-            updatedAt: updated.updatedAt,
-          };
-    if (needsEntityRelink(latest, toSave)) {
-      await store.putEvent(toSave);
-    } else {
-      await putEventUnlinked(store, toSave);
-    }
-    return toSave;
+    const commit = await commitBackgroundEventUpdate(store, eventId, {
+      stillWanted: (latest) => latest.details.status === 'pending' && latest.details.checkedAt === event.details.checkedAt,
+      buildNext: (latest) =>
+        latest.updatedAt === event.updatedAt
+          ? updated
+          : {
+              ...latest,
+              startDate: latest.startDate ?? updated.startDate,
+              endDate: latest.endDate ?? updated.endDate,
+              venue: latest.venue ?? updated.venue,
+              city: latest.city ?? updated.city,
+              region: latest.region ?? updated.region,
+              country: latest.country ?? updated.country,
+              year: latest.year ?? updated.year,
+              month: latest.startDate ?? updated.startDate ? undefined : (latest.month ?? updated.month),
+              sources: { ...updated.sources, ...latest.sources },
+              details: updated.details,
+              editionId: latest.editionId ?? updated.editionId,
+              updatedAt: updated.updatedAt,
+            },
+    });
+    trace.step('bg_commit', { consumer: 'queued_research', outcome: commit.outcome, unlinked: commit.unlinked });
+    return commit.event;
   } finally {
     const b = currentBudget();
     if (b && startUsed !== null) trace.subrequests(Math.max(0, b.used - startUsed));

@@ -81,9 +81,9 @@ export interface DetailCandidate {
   // Deterministic inferred Format (src/server/events/formatGuess.ts) using canonical src/shared/formats.ts keys.
   inferredFormat?: { format: string; by: 'name' | 'scale' | 'venue-label' | 'venue'; reason: string };
   // quote: the words a web page used for the date, when it came from web search.
-  // readBy: 'gemini' when you asked Gemini to read the page (the quote is still
-  // checked against the page in code).
-  sources: Array<{ sourceType: SourceType; sourceUrl: string; fields: EventField[]; quote?: string; readBy?: 'gemini' }>;
+  // readBy: 'gemini' when Gemini read the page (verbatim-checked in code),
+  // or 'schema_ld' when verified schema.org JSON-LD was extracted in code.
+  sources: Array<{ sourceType: SourceType; sourceUrl: string; fields: EventField[]; quote?: string; readBy?: 'gemini' | 'schema_ld' }>;
   // Performers the listing names (Ticketmaster attractions, the setlist.fm
   // artist). Used only to confirm an act named in the event's own name.
   performers?: Array<{ name: string; sourceType: SourceType; sourceUrl: string }>;

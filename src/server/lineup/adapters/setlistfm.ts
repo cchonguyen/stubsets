@@ -85,6 +85,27 @@ export async function setlistfmSearch(fetcher: AdapterContext['fetcher'], params
   return parseJson<SetlistSearch>(res) ?? { setlist: [], total: 0 };
 }
 
+/**
+ * Fetches a single setlist by ID for Stage 1 URL hydration (maxRetries: 0 to protect Worker budget).
+ * Immediately strips `sets` (song lists) per setlist.fm terms so only event metadata is returned.
+ */
+export async function setlistfmById(
+  fetcher: AdapterContext['fetcher'],
+  setlistId: string,
+): Promise<Omit<Setlist, 'sets'> | null> {
+  const res = await fetcher.get(`https://api.setlist.fm/rest/1.0/setlist/${encodeURIComponent(setlistId)}`, {
+    headers: { 'x-api-key': process.env.SETLISTFM_API_KEY!, Accept: 'application/json' },
+    maxRetries: 0,
+    timeoutMs: 6000,
+  });
+  if (res.status !== 200) return null;
+  const parsed = parseJson<Setlist>(res);
+  if (!parsed) return null;
+  const { sets: _stripped, ...meta } = parsed;
+  void _stripped;
+  return meta;
+}
+
 export const setlistfmAdapter: SourceAdapter = {
   id: 'setlistfm',
   enabled: () => Boolean(process.env.SETLISTFM_API_KEY),

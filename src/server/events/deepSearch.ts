@@ -1,6 +1,7 @@
 import type { Fetcher } from '../lineup/types';
 import type { LineupStore } from '../lineup/store/types';
-import { putEventUnlinked } from '../entities/linkingStore';
+import { commitBackgroundEventUpdate } from './backgroundCommit';
+import type { Trace } from '../telemetry/trace';
 import { QuotaExhaustedError } from '../lineup/quota';
 import { braveWebSearch } from '../lineup/search';
 import { MONTH_NAMES } from '../lineup/months';
@@ -91,6 +92,7 @@ export interface DeepSearchDeps {
   fetcher: Fetcher; // the app's fetcher: Brave-capped (braveCapFetcher) and refused-hosts aware (refusalFetcher)
   braveKey: string;
   now: Date;
+  trace?: Trace;
 }
 
 // One deep search for one event. Worst case subrequests: getEvent 1 + allowance read 1 + 2 searches (each 1 fetch
@@ -168,17 +170,24 @@ export async function runDeepSearch(deps: DeepSearchDeps, eventId: string): Prom
   }
   if (queries.length && left && !read && outcome !== 'stopped') notes.push(`${NOTE} no page found named this event, so nothing was sent to the AI.`);
 
-  // Re-read: the event may have changed while this message ran (a pick, an edit, a delete). Only a still-wanted event gets results.
-  const latest = await store.getEvent(eventId);
-  if (!latest) return 'skipped';
   const stamp = now.toISOString();
-  const base = latest.details;
-  let details = { ...base, notes: [...(base.notes ?? []), ...notes], deepSearchedAt: stamp };
-  if (found.length && deepSearchWanted(latest)) {
-    if (outcome !== 'stopped') outcome = 'found';
-    details = { ...details, status: 'choose', candidates: rankCandidates(mergeCandidates([...base.candidates, ...found]), latest.venue) };
-  }
-  await putEventUnlinked(store, { ...latest, details, updatedAt: stamp });
+  const commit = await commitBackgroundEventUpdate(store, eventId, {
+    stillWanted: (latest) =>
+      deepSearchWanted(latest) &&
+      latest.details.checkedAt === event.details.checkedAt &&
+      latest.details.status === event.details.status,
+    buildNext: (latest) => {
+      const base = latest.details;
+      let details = { ...base, notes: [...(base.notes ?? []), ...notes], deepSearchedAt: stamp };
+      if (found.length) {
+        if (outcome !== 'stopped') outcome = 'found';
+        details = { ...details, status: 'choose', candidates: rankCandidates(mergeCandidates([...base.candidates, ...found]), latest.venue) };
+      }
+      return { ...latest, details, updatedAt: stamp };
+    },
+  });
+  deps.trace?.step('bg_commit', { consumer: 'deep_search', outcome: commit.outcome, unlinked: commit.unlinked });
+  if (commit.outcome !== 'written') return 'skipped';
   return found.length ? 'found' : outcome;
 }
 
