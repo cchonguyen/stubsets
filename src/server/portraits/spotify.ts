@@ -137,11 +137,14 @@ export function selectSpotifyPortraitImage(
   return null;
 }
 
-export const LARGE_PORTRAIT_MIN_SHORT_SIDE = 600;
+export const LARGE_PORTRAIT_MIN_LONG_SIDE = 600;
+export const LARGE_PORTRAIT_MIN_SHORT_SIDE = 420;
+export const LARGE_PORTRAIT_MAX_RATIO = 1.6;
 
-// Picks the source for the large (640 px) variant: the largest HTTPS image whose short side is
-// at least 600 px and that is square-ish (max/min <= 1.2). Unknown sizes never qualify, so a small
-// image is never stretched to banner size.
+// Picks the source for the large (640 px) variant: the largest HTTPS image with a long side of at
+// least 600 px, short side of at least 420 px, and aspect ratio <= 1.6 (covers standard 1:1, 4:5,
+// 3:4, and 2:3 artist press photos without stretching small thumbnails or wide banners).
+// Unknown sizes never qualify, so a small image is never stretched to banner size.
 export function selectSpotifyLargeImage(
   images: Array<{ url?: string; width?: number | null; height?: number | null }> | undefined,
 ): SpotifyImage | null {
@@ -152,7 +155,7 @@ export function selectSpotifyLargeImage(
     const h = typeof img.height === 'number' && Number.isFinite(img.height) ? img.height : 0;
     const min = Math.min(w, h);
     const max = Math.max(w, h);
-    if (min < LARGE_PORTRAIT_MIN_SHORT_SIDE || max / min > 1.2) continue;
+    if (max < LARGE_PORTRAIT_MIN_LONG_SIDE || min < LARGE_PORTRAIT_MIN_SHORT_SIDE || max / min > LARGE_PORTRAIT_MAX_RATIO) continue;
     if (!best || min > Math.min(best.width, best.height)) best = { url: img.url.trim(), width: w, height: h };
   }
   return best;
