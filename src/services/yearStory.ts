@@ -24,7 +24,8 @@ export type StoryCard =
   | { kind: 'mostSeen'; year: number; count: number; acts: StoryAct[] }
   | { kind: 'closing'; year: number; event: { id: string; name: string; date?: string }; act: StoryAct }
   | { kind: 'newFaces'; year: number; count: number; act?: StoryAct; actCount?: number }
-  | { kind: 'longRun'; year: number; act: StoryAct; allTime: number };
+  | { kind: 'longRun'; year: number; act: StoryAct; allTime: number }
+  | { kind: 'poster'; year: number; shows: number; acts: number; topActs: string[] };
 
 const fold = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
@@ -44,8 +45,13 @@ function namedAfter(e: LoggedEvent): { key: string; name: string } | null {
   return hits.length === 1 ? hits[0] : null;
 }
 
-/** The story's cards for `year`, in order: totals, most seen, closing the year, new faces, the long run. */
-export function yearStory(events: LoggedEvent[], year: number, portraits?: MemberPortraitsResponse): StoryCard[] {
+/** The story's cards for `year`, in order: totals, most seen, closing the year, new faces, the long run, and optional poster finale. */
+export function yearStory(
+  events: LoggedEvent[],
+  year: number,
+  portraits?: MemberPortraitsResponse,
+  opts?: { includePoster?: boolean },
+): StoryCard[] {
   const inYear = events.filter((e) => eventYear(e) === year);
   if (!inYear.length) return [];
   const review = yearInReview(events, year);
@@ -107,6 +113,15 @@ export function yearStory(events: LoggedEvent[], year: number, portraits?: Membe
   const second = top(events, 'artist', 2)[1];
   if (second && inYear.some((e) => e.seen.some((s) => s.key === second.key))) {
     cards.push({ kind: 'longRun', year, act: storyAct(second.key, second.label, portraits), allTime: second.count });
+  }
+  if (opts?.includePoster) {
+    cards.push({
+      kind: 'poster',
+      year,
+      shows: inYear.length,
+      acts: review.artists,
+      topActs: ranked.slice(0, 6).map((r) => r.label),
+    });
   }
   return cards;
 }

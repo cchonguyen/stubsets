@@ -720,7 +720,14 @@ export default function App({ initialMe }: { initialMe?: Me }) {
           />
         )}
         {shown === 'map' && <MapView events={went} lineups={lineups} editions={editions} onOpen={openEvent} onOpenTable={openTable} />}
-        {shown === 'stats' && <StatsView events={events} onOpen={openEvent} onOpenTable={openTable} />}
+        {shown === 'stats' && (
+          <StatsView
+            events={events}
+            onOpen={openEvent}
+            onOpenTable={openTable}
+            sample={readOnly ? () => askSample('share') : undefined}
+          />
+        )}
         {shown === 'ranking' && (
           <ArtistsView events={went} onOpenEvent={openEvent} onOpenTable={openTable} onManage={(key) => openManage({ kind: 'artist', name: key })} />
         )}
