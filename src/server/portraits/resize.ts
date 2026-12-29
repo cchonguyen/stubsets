@@ -594,7 +594,9 @@ export async function preparePortraitVariants(
 
 export const PORTRAIT_LARGE_SIZE = 640;
 export const PORTRAIT_LARGE_QUALITY = 80;
-export const PORTRAIT_LARGE_MIN_SHORT_SIDE = 600;
+export const PORTRAIT_LARGE_MIN_LONG_SIDE = 600;
+export const PORTRAIT_LARGE_MIN_SHORT_SIDE = 420;
+export const PORTRAIT_LARGE_MAX_RATIO = 1.6;
 
 export interface PreparedLargePortrait {
   key: string;
@@ -604,10 +606,11 @@ export interface PreparedLargePortrait {
   width: number;
 }
 
-// Prepares the large (640 px) variant for banners and tiles (docs/specs/artist-photo-showcase.md §1).
-// Returns null when the image's short side is under 600 px: a small image is never stretched.
-// With env.IMAGES: 640x640 cover WebP (q80, gravity x 0.5 y 0.2). Without it (local Node dev):
-// stores the validated source bytes under a -640 key.
+// Prepares the large (up to 640 px) variant for banners and tiles (docs/specs/artist-photo-showcase.md §1).
+// Returns null when the image is too small (long side < 600 px or short side < 420 px) or too
+// stretched (ratio > 1.6): a small image is never upscaled.
+// With env.IMAGES: square cover WebP capped at min(640, shortSide) (q80, gravity x 0.5 y 0.2).
+// Without it (local Node dev): stores the validated source bytes under a -640 key.
 export async function prepareLargePortraitVariant(
   input: PreparePortraitInput,
   opts: PreparePortraitOptions = {},
@@ -627,7 +630,14 @@ export async function prepareLargePortraitVariant(
     return null;
   }
   const shortSide = Math.min(dims.width, dims.height);
-  if (shortSide < PORTRAIT_LARGE_MIN_SHORT_SIDE) return null;
+  const longSide = Math.max(dims.width, dims.height);
+  if (
+    longSide < PORTRAIT_LARGE_MIN_LONG_SIDE ||
+    shortSide < PORTRAIT_LARGE_MIN_SHORT_SIDE ||
+    longSide / shortSide > PORTRAIT_LARGE_MAX_RATIO
+  ) {
+    return null;
+  }
 
   if (opts.images) {
     const size = Math.min(PORTRAIT_LARGE_SIZE, shortSide);

@@ -262,9 +262,10 @@ export async function runResolvePortraits(
   let shouldRequeue = false;
 
   try {
-    const artists = await ctx.store.listArtistsNeedingPortraits(PORTRAITS_PER_RUN, now);
-    if (artists.length === 0) {
-      const lg = await runLargePortraitBackfill(ctx);
+    // Prioritize large-variant backfill (most-seen artists first) ahead of unfetched artists so
+    // already-resolved high-frequency artists get wide-display photos without waiting for the full backlog.
+    const lg = await runLargePortraitBackfill(ctx);
+    if (lg.paused || lg.hasMore || lg.saved > 0) {
       job.stage = 'collect';
       job.nextAttemptAt = undefined;
       job.waitingReason = undefined;
@@ -283,19 +284,34 @@ export async function runResolvePortraits(
         appendLog(job, `Added large portraits for ${lg.saved} artist(s); more to do.`, now);
         shouldRequeue = true;
       } else {
-        job.stage = 'done';
-        job.status = 'confirmed';
-        appendLog(
-          job,
-          lg.saved > 0 ? `Added large portraits for ${lg.saved} artist(s).` : 'No eligible artists need portraits.',
-          now,
-        );
+        const remaining = await ctx.store.listArtistsNeedingPortraits(1, now);
+        if (remaining.length > 0) {
+          job.status = 'queued';
+          appendLog(job, `Added large portraits for ${lg.saved} artist(s); continuing portrait resolution.`, now);
+          shouldRequeue = true;
+        } else {
+          job.stage = 'done';
+          job.status = 'confirmed';
+          appendLog(job, `Added large portraits for ${lg.saved} artist(s).`, now);
+        }
       }
       job.updatedAt = ctx.now().toISOString();
       if (persistJob) {
         await runReserved(() => ctx.store.updateJob(job));
         if (shouldRequeue && ctx.onRequeue) await ctx.onRequeue(job.id);
       }
+      return job;
+    }
+
+    const artists = await ctx.store.listArtistsNeedingPortraits(PORTRAITS_PER_RUN, now);
+    if (artists.length === 0) {
+      job.stage = 'done';
+      job.status = 'confirmed';
+      job.nextAttemptAt = undefined;
+      job.waitingReason = undefined;
+      appendLog(job, 'No eligible artists need portraits.', now);
+      job.updatedAt = ctx.now().toISOString();
+      if (persistJob) await runReserved(() => ctx.store.updateJob(job));
       return job;
     }
     const fetcher =

@@ -36,7 +36,7 @@ function spId(n: number): string {
   return `sp${String(n).padStart(20, '0')}`;
 }
 
-test('selectSpotifyLargeImage takes the largest square-ish image with a short side of 600 or more', () => {
+test('selectSpotifyLargeImage takes the largest image with long side >= 600, short side >= 420, and ratio <= 1.6', () => {
   assert.equal(selectSpotifyLargeImage(undefined), null);
   assert.equal(
     selectSpotifyLargeImage([
@@ -47,7 +47,16 @@ test('selectSpotifyLargeImage takes the largest square-ish image with a short si
   );
   assert.equal(selectSpotifyLargeImage([{ url: 'https://i.scdn.co/x', width: null, height: null }]), null);
   assert.equal(selectSpotifyLargeImage([{ url: 'https://i.scdn.co/wide', width: 1200, height: 640 }]), null);
+  assert.equal(selectSpotifyLargeImage([{ url: 'https://i.scdn.co/thin', width: 640, height: 419 }]), null);
   assert.equal(selectSpotifyLargeImage([{ url: 'http://i.scdn.co/640', width: 640, height: 640 }]), null);
+  assert.equal(
+    selectSpotifyLargeImage([{ url: 'https://i.scdn.co/portrait', width: 532, height: 640 }])?.url,
+    'https://i.scdn.co/portrait',
+  );
+  assert.equal(
+    selectSpotifyLargeImage([{ url: 'https://i.scdn.co/4x3', width: 640, height: 480 }])?.url,
+    'https://i.scdn.co/4x3',
+  );
   assert.equal(
     selectSpotifyLargeImage([
       { url: 'https://i.scdn.co/320', width: 320, height: 320 },
@@ -58,9 +67,17 @@ test('selectSpotifyLargeImage takes the largest square-ish image with a short si
   );
 });
 
-test('prepareLargePortraitVariant never stretches a small image and keys the result -640', async () => {
+test('prepareLargePortraitVariant accepts non-square 640px photos (>= 420 short side, <= 1.6 ratio), never stretches small ones, and keys -640', async () => {
   assert.equal(await prepareLargePortraitVariant({ bytes: jpeg(320, 320), source: 'spotify' }), null);
-  assert.equal(await prepareLargePortraitVariant({ bytes: jpeg(640, 599), source: 'spotify' }), null);
+  assert.equal(await prepareLargePortraitVariant({ bytes: jpeg(599, 599), source: 'spotify' }), null);
+  assert.equal(await prepareLargePortraitVariant({ bytes: jpeg(640, 419), source: 'spotify' }), null);
+  assert.equal(await prepareLargePortraitVariant({ bytes: jpeg(1200, 640), source: 'spotify' }), null);
+
+  const nonSquare = await prepareLargePortraitVariant({ bytes: jpeg(532, 640), mime: 'image/jpeg', source: 'spotify' });
+  assert.ok(nonSquare);
+  assert.equal(nonSquare.width, 532);
+  assert.match(nonSquare.key, /^artists\/[0-9a-f]+-640\.jpg$/);
+
   const local = await prepareLargePortraitVariant({ bytes: jpeg(640, 640), mime: 'image/jpeg', source: 'spotify' });
   assert.ok(local);
   assert.match(local.key, /^artists\/[0-9a-f]+-640\.jpg$/);
@@ -258,4 +275,72 @@ test('backfill adds large variants to ready Spotify portraits, most-seen first, 
   assert.equal(again.status, 'confirmed');
   assert.match((await store.getArtistPortrait('artist-6'))?.portraitKeyLg ?? '', /-640\.jpg$/);
   assert.equal((await store.listPortraitsNeedingLarge!(10)).length, 0);
+});
+
+test('runResolvePortraits prioritizes large-variant backfill ahead of unfetched artists, then continues to normal resolution', async () => {
+  clearSpotifyTokenCache();
+  const dir = await mkdtemp(path.join(tmpdir(), 'portrait-lg-priority-'));
+  const store = new FileLineupStore(dir);
+  const storage = createDiskPortraitStorage(dir);
+
+  // artist-1 already has a standard portrait but no large variant yet; artist-2 is unfetched.
+  await store.upsertArtist({ key: 'artist-1', name: 'Artist 1', mbid: 'mbid-1', resolvedAt: NOW.toISOString() });
+  await store.upsertArtist({ key: 'artist-2', name: 'Artist 2', mbid: 'mbid-2', resolvedAt: NOW.toISOString() });
+  await store.upsertArtistPortraits([
+    {
+      artistKey: 'artist-1',
+      mbid: 'mbid-1',
+      portraitStatus: 'ready',
+      portraitKey: 'artists/1111111111111111-256.webp',
+      portraitSource: 'spotify',
+      spotifyId: spId(1),
+      portraitLocked: false,
+      updatedAt: '2026-12-07T00:00:00.000Z',
+    },
+  ]);
+
+  const fetcher = spotifyFetcher((n) => [
+    { url: `https://i.scdn.co/p${n}-640`, width: 640, height: 640 },
+    { url: `https://i.scdn.co/p${n}-320`, width: 320, height: 320 },
+  ]);
+
+  const requeued: string[] = [];
+  const job = await enqueuePortraitResolution(store, NOW);
+
+  // First run handles artist-1's large backfill and re-queues because artist-2 still needs a portrait.
+  const first = await runResolvePortraits(job, {
+    store,
+    fetcher,
+    now: () => NOW,
+    portraitStorage: storage,
+    spotifyClientId: 'cid-pri',
+    spotifyClientSecret: 'sec-pri',
+    tokenFetch,
+    waitTurn: NO_WAIT,
+    binaryFetcher,
+    onRequeue: async (id) => {
+      requeued.push(id);
+    },
+  });
+  assert.equal(first.status, 'queued');
+  assert.deepEqual(requeued, [job.id]);
+  assert.match((await store.getArtistPortrait('artist-1'))?.portraitKeyLg ?? '', /-640\.jpg$/);
+  assert.equal(await store.getArtistPortrait('artist-2'), null);
+
+  // Second run has no large backfill left, so it resolves artist-2 normally (with its large variant too).
+  const second = await runResolvePortraits((await store.getJob(job.id))!, {
+    store,
+    fetcher,
+    now: () => NOW,
+    portraitStorage: storage,
+    spotifyClientId: 'cid-pri',
+    spotifyClientSecret: 'sec-pri',
+    tokenFetch,
+    waitTurn: NO_WAIT,
+    binaryFetcher,
+  });
+  assert.equal(second.status, 'confirmed');
+  const p2 = await store.getArtistPortrait('artist-2');
+  assert.equal(p2?.portraitStatus, 'ready');
+  assert.match(p2?.portraitKeyLg ?? '', /-640\.jpg$/);
 });
