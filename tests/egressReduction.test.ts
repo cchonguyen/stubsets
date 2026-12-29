@@ -891,6 +891,7 @@ test('guardrail: full-table catalog list* calls are locked to explicit allowlist
         'src/server/entities/seriesHealth.ts',
         'src/server/entities/tourNames.ts',
         'src/server/entities/tourNamesImport.ts',
+        'src/server/entities/headlinerFill.ts',
         'src/server/events/formatFill.ts',
         'src/server/events/routes.ts',
         'src/server/tours/dryRun.ts',

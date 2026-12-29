@@ -1166,6 +1166,10 @@ export const canonicalApi = {
   formatFillPlan: () => request<import('../server/events/formatFill').FormatFillPlan>('/api/manage/canonical/format-fill'),
   formatFillApply: (editionIds: string[]) =>
     request<import('../server/events/formatFill').FormatFillResult>('/api/manage/canonical/format-fill', post({ editionIds })),
+  headlinerFillPreview: () =>
+    request<import('../server/entities/headlinerFill').HeadlinerFillPreview>('/api/manage/canonical/headliner-fill'),
+  headlinerFillApply: (items: import('../server/entities/headlinerFill').HeadlinerFillApplyItem[]) =>
+    request<import('../server/entities/headlinerFill').HeadlinerFillApplyResult>('/api/manage/canonical/headliner-fill', post({ items })),
   venueFormatFor: (name: string) =>
     request<{
       venues: import('../server/lineup/types').CanonicalVenue[];

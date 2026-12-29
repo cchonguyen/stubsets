@@ -10,6 +10,7 @@ import { applyGenresCsv, previewGenresCsv } from '../src/server/events/genreCsvA
 import { planFormatFill, applyFormatFill, FORMAT_FILL_BATCH } from '../src/server/events/formatFill.ts';
 import { planVenueFill, applyVenueFill } from '../src/server/canon/venueFill.ts';
 import { previewArtistBrandCleanup, applyArtistBrandCleanup } from '../src/server/entities/artistBrandCleanup.ts';
+import { previewHeadlinerFill, applyHeadlinerFill } from '../src/server/entities/headlinerFill.ts';
 import { tourNightRenames, renameTourNights } from '../src/server/entities/tourNames.ts';
 import { MANAGE_TOOLS, type ManageToolId } from '../src/services/manageNav.ts';
 
@@ -145,6 +146,61 @@ test('Tour names preview and apply fit one request on production-sized catalog',
   assert.ok(applyBytes <= 220_000, `${applyBytes} bytes read`);
 });
 
+test('Fill Headliners preview and apply stay under Workers Free budget on production-sized catalog', async () => {
+  const fake = prodSupabase();
+  const standaloneRows = Array.from({ length: 15 }, (_, i) => ({
+    id: `hf-ed-${i + 1}`,
+    key: `hf-ed-${i + 1}/2025`,
+    year: 2025,
+    name: 'Martin Garrix',
+    start_date: '2025-06-01',
+    end_date: '2025-06-01',
+    status: 'verified',
+    has_lineup: true,
+    updated_at: '2026-12-29T00:00:00.000Z',
+    artist_keys: [],
+  }));
+  fake.seed('event_editions', standaloneRows);
+  fake.seed(
+    'performances',
+    standaloneRows.map((r) => ({
+      id: `hf-p-${r.id}`,
+      edition_id: r.id,
+      artist_key: 'martin garrix',
+      name: 'Martin Garrix',
+      days: [],
+      stages: [],
+      status: 'billed',
+      billing: null,
+      confidence: 1,
+      sources: [],
+    })),
+  );
+  const store = new SupabaseLineupStore(fake.db as any);
+
+  const preview = await inWorkerBudget(() => previewHeadlinerFill(store));
+  report('Fill Headliners preview', preview, fake.rowsRead.n, fake.bytesRead.n);
+  assert.equal(preview.error, undefined, String(preview.error));
+  assert.ok(preview.value!.clean.length > 0, 'expected clean headliner fill matches');
+  assert.ok(preview.used <= 10, `${preview.used} subrequests`);
+  assert.ok(fake.rowsRead.n <= 7500, `${fake.rowsRead.n} rows read`);
+  assert.ok(fake.bytesRead.n <= 550_000, `${fake.bytesRead.n} bytes read`);
+
+  const beforeApplyBytes = fake.bytesRead.n;
+  const apply = await inWorkerBudget(() =>
+    applyHeadlinerFill(
+      store,
+      preview.value!.clean.map((c) => ({ editionId: c.editionId, artistKeys: c.artistKeys })),
+    ),
+  );
+  const applyBytes = fake.bytesRead.n - beforeApplyBytes;
+  report('Fill Headliners apply', apply, fake.rowsRead.n, applyBytes);
+  assert.equal(apply.error, undefined, String(apply.error));
+  assert.ok(apply.value!.applied > 0, 'expected at least one edition updated');
+  assert.ok(apply.used <= 45, `${apply.used} subrequests`);
+  assert.ok(applyBytes <= 250_000, `${applyBytes} bytes read`);
+});
+
 test('guardrail: every MANAGE_TOOLS entry is accounted for in production-sized budget tests', () => {
   // Any NEW tool added to MANAGE_TOOLS in src/services/manageNav.ts MUST have a prodSupabase() +
   // inWorkerBudget() test in bulkBudgetReal.test.ts or importBudgetReal.test.ts (proving subrequest,
@@ -157,6 +213,7 @@ test('guardrail: every MANAGE_TOOLS entry is accounted for in production-sized b
     'import-tour',
     'artist-brand-cleanup',
     'tour-names',
+    'headliner-fill',
   ]);
 
   // Existing pre-guardrail or non-bulk/queue-only tools (one-way ratchet: only shrink this list).
