@@ -548,7 +548,7 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
             const own = votes.filter((v) => v.inferenceId === inf.id);
             inferred[field] = { ...f, votes: new Set(own.map((v) => v.memberId)).size, standing: inferenceStanding(inf, own) };
           }
-          inferredBilling = inferredBillingFor(rows);
+          inferredBilling = inferredBillingFor(rows, edition);
         } catch (err) {
           console.warn('inferred values not loaded', err instanceof Error ? err.name : 'error');
         }

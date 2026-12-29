@@ -1543,19 +1543,39 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
   const [inferred, setInferred] = useState<Partial<Record<InferenceField, InferredView>>>({});
   const [inferredBilling, setInferredBilling] = useState<Record<string, InferredBilling>>({});
   // The header photo (docs/specs/artist-photo-showcase.md §4 & event-taxonomy-and-hierarchy.md §2):
-  // shown for a concert named after one act, or a solo artist tour (seriesArtistKeys of length 1, no brand).
+  // shown for a non-festival, non-brand concert using the unified headliner resolution
+  // (read-time inferredBilling, solo artist tour, or single explicit edition headliner).
   const namedAfterKey = useMemo(() => {
+    const resolvedKind = event.kind ?? eventScale({ ...event, kind: undefined }, edition ? lineupFacts(edition) : undefined).kind;
+    if (
+      resolvedKind === 'festival' ||
+      event.editionFormat === 'festival' ||
+      event.editionFormat === 'camping_festival' ||
+      event.seriesBrand ||
+      edition?.seriesBrandId ||
+      edition?.seriesBrand
+    ) {
+      return null;
+    }
     const heads = Object.entries(inferredBilling).filter(([, b]) => b.role === 'headliner');
     if (heads.length === 1) return heads[0][0];
     if (event.seriesKind === 'concert' && !event.seriesBrand && event.seriesArtistKeys?.length === 1) {
       return event.seriesArtistKeys[0];
     }
+    const explicitHeads = (edition?.performances ?? []).filter(
+      (p) => p.status !== 'cancelled' && p.billing === 'headliner',
+    );
+    if (explicitHeads.length === 1) return explicitHeads[0].artistKey;
     return null;
-  }, [inferredBilling, event.seriesKind, event.seriesBrand, event.seriesArtistKeys]);
+  }, [
+    inferredBilling,
+    event,
+    edition,
+  ]);
   const headerMemberPortraits = useMemberPortraits(namedAfterKey ?? undefined);
   const headerEditionPortraits = useEditionPortraits(namedAfterKey ? event.editionId : null);
-  const headerPhoto = useMemo(() => {
-    if (!namedAfterKey) return undefined;
+  const { headerPhoto, headerStubPhoto } = useMemo(() => {
+    if (!namedAfterKey) return { headerPhoto: undefined, headerStubPhoto: undefined };
     const name =
       event.seen.find((s) => s.key === namedAfterKey)?.name ??
       edition?.performances.find((p) => p.artistKey === namedAfterKey)?.name ??
@@ -1563,9 +1583,13 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
     const resolved = resolveArtistPortraits(
       { key: namedAfterKey, name },
       mergePortraitMaps(headerMemberPortraits, headerEditionPortraits),
-      { size: 256 },
+      { size: 48 },
     );
-    return resolved.mode === 'single' ? resolved.items[0]?.urlLg : undefined;
+    const item = resolved.mode === 'single' ? resolved.items[0] : undefined;
+    return {
+      headerPhoto: item?.urlLg,
+      headerStubPhoto: item?.url ?? item?.urlLg,
+    };
   }, [namedAfterKey, event.seen, edition, headerMemberPortraits, headerEditionPortraits]);
   // The Event Match result for this bill, from LineupDna, shown as pills in the lineup table.
   const [suggestions, setSuggestions] = useState<ArtistSuggestion[]>([]);
@@ -2228,6 +2252,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
             tear={tear}
             onWhoSaw={() => showGap('seen')}
             photoUrl={headerPhoto}
+            stubPhotoUrl={headerStubPhoto}
           />
           <HeroBar
             state={state}
@@ -2740,9 +2765,13 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
               label="Format"
               value={
                 formatShown || setting ? (
-                  <span className={formatGuessed ? 'italic text-text-muted' : undefined} title={formatGuessed ? `Inferred: ${event.editionFormatReason?.reason}` : undefined}>
-                    {[formatShown, setting ? SETTING_LABELS[setting] : ''].filter(Boolean).join(' · ')}
-                    {formatGuessed ? ' · Inferred' : ''}
+                  <span
+                    className={`inline-flex items-center gap-1${formatGuessed ? ' italic text-text-muted' : ''}`}
+                    title={formatGuessed ? `Inferred: ${event.editionFormatReason?.reason}` : undefined}
+                  >
+                    {formatGuessed && <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                    <span>{[formatShown, setting ? SETTING_LABELS[setting] : ''].filter(Boolean).join(' · ')}</span>
+                    {formatGuessed && <span className="sr-only"> (Inferred)</span>}
                   </span>
                 ) : undefined
               }

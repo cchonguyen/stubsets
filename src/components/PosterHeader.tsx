@@ -1,13 +1,14 @@
-import { Check, ChevronRight } from 'lucide-react';
+import { Check, ChevronRight, Sparkles, Tag } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { LoggedEvent, SeenAct, EventKind } from '../server/events/types';
 import type { AttendanceState } from '../server/events/attendance';
 import type { TicketFacts as ImportedFacts } from '../server/events/email/ticketFacts';
 import type { InferredBilling } from '../server/canon/inferredBilling';
 import { KIND_LABELS } from '../server/events/scale';
+import { formatOf, isGuessedFormat } from '../services/format';
 import { admitCount, barcodeBars, shortDate, shorthand, stubPieces, stubSentence, ticketLines, type StubPiece, type TicketAct } from '../services/ticket';
 import type { Gap } from '../services/table';
-import { Ticket, TicketEventLine, TicketHeadline, TicketKicker, TicketSmallLine, StubAdmit, StubBarcode, StubCode, StubKV, StubSentence, StubSerial, StubShortDate, StubStamp } from './ui/Ticket';
+import { Ticket, TicketEventLine, TicketHeadline, TicketSmallLine, StubAdmit, StubBarcode, StubCode, StubKV, StubSentence, StubSerial, StubShortDate, StubStamp } from './ui/Ticket';
 import { GAP_LABEL, gapQuestion } from '../services/poster';
 import { Button } from './ui/Button';
 import { PostIt } from './ui/PostIt';
@@ -51,16 +52,26 @@ interface Props {
   onWhoSaw: () => void; // Opens the Who you saw section.
   // Large photo of the act the show is named after (docs/specs/artist-photo-showcase.md §4), or none.
   photoUrl?: string;
+  // Low-res monochrome portrait for the top-right ticket stub, mirroring photoUrl.
+  stubPhotoUrl?: string;
 }
 
 // The top of the event detail: a true ticket. The body has the kicker, the big line (rules in src/services/ticket.ts),
 // the date and the place. The stub end has only the pieces the event has, in the order docs/archive/ticket-stub.md gives.
-export function PosterHeader({ title, dateLine, placeLine, kind, event, state, seen, inferredBilling = {}, facts, showNumber, tear, onWhoSaw, photoUrl }: Props) {
+export function PosterHeader({ title, dateLine, placeLine, kind, event, state, seen, inferredBilling = {}, facts, showNumber, tear, onWhoSaw, photoUrl, stubPhotoUrl }: Props) {
   const wide = useWide();
   const [photoFailed, setPhotoFailed] = useState(false);
+  const [stubPhotoFailed, setStubPhotoFailed] = useState(false);
   useEffect(() => setPhotoFailed(false), [photoUrl]);
+  useEffect(() => setStubPhotoFailed(false), [stubPhotoUrl]);
   const fx = useFx([event]);
-  const photo = photoUrl && !photoFailed ? photoUrl : undefined;
+  const blockArtistPortrait =
+    kind === 'festival' ||
+    event.editionFormat === 'festival' ||
+    event.editionFormat === 'camping_festival' ||
+    Boolean(event.seriesBrand);
+  const photo = !blockArtistPortrait && photoUrl && !photoFailed ? photoUrl : undefined;
+  const stubPhoto = !blockArtistPortrait && stubPhotoUrl && !stubPhotoFailed ? stubPhotoUrl : undefined;
   const lines = ticketLines(
     title,
     seen.map((s): TicketAct => ({
@@ -149,10 +160,38 @@ export function PosterHeader({ title, dateLine, placeLine, kind, event, state, s
     />
   ) : null;
 
+  const formatName = formatOf(event);
+  const formatInferred = isGuessedFormat(event.editionFormatReason);
+  const formatReason = event.editionFormatReason?.reason;
+  const formatLabelText = formatName
+    ? formatInferred
+      ? `Inferred format: ${formatName}${formatReason ? ` — ${formatReason}` : ''}`
+      : `Format: ${formatName}`
+    : undefined;
+
   const body = (
     <>
       {photoLayer}
-      {kicker.length > 0 && <TicketKicker items={kicker} />}
+      {(formatName || kicker.length > 0) && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] tracking-[0.16em] text-text-muted uppercase">
+          {formatName && (
+            <span
+              data-format-badge={formatInferred ? 'inferred' : 'explicit'}
+              title={formatLabelText}
+              aria-label={formatLabelText}
+              className={`inline-flex items-center gap-1 border border-perf px-1.5 py-0.5 leading-none${formatInferred ? ' italic' : ''}`}
+            >
+              {formatInferred ? (
+                <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+              ) : (
+                <Tag className="h-3 w-3 shrink-0" aria-hidden="true" />
+              )}
+              <span>{formatName}</span>
+            </span>
+          )}
+          {kicker.length > 0 && <span>{kicker.join(' · ')}</span>}
+        </div>
+      )}
       <TicketHeadline names={lines.big} />
       {lines.showEventLine && <TicketEventLine>{lines.eventLine ?? title}</TicketEventLine>}
       {smallText && <TicketSmallLine>{smallText}</TicketSmallLine>}
@@ -170,15 +209,46 @@ export function PosterHeader({ title, dateLine, placeLine, kind, event, state, s
     </>
   );
 
+  const stubMedia = stubPhoto ? (
+    <div className="ticket-stub-media" data-stub-portrait="true" aria-hidden="true">
+      <img
+        src={stubPhoto}
+        alt=""
+        decoding="async"
+        className="ticket-stub-portrait"
+        onError={() => setStubPhotoFailed(true)}
+      />
+    </div>
+  ) : null;
+
   const stub = (
     <>
-      <div className={wide ? 'flex h-full flex-col justify-between gap-3' : 'flex flex-wrap items-center gap-x-5 gap-y-3'}>
-        {pieces.map((p) => (
-          <div key={p} className="flex min-w-0">
-            {piece(p)}
-          </div>
-        ))}
-      </div>
+      {wide ? (
+        <div className="flex h-full flex-col justify-between gap-3">
+          {pieces.length > 0 ? (
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0">{piece(pieces[0])}</div>
+              {stubMedia}
+            </div>
+          ) : (
+            stubMedia && <div className="flex justify-end">{stubMedia}</div>
+          )}
+          {pieces.slice(1).map((p) => (
+            <div key={p} className="flex min-w-0">
+              {piece(p)}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="flex w-full flex-wrap items-center gap-x-5 gap-y-3">
+          {pieces.map((p) => (
+            <div key={p} className="flex min-w-0">
+              {piece(p)}
+            </div>
+          ))}
+          {stubMedia && <div className="ml-auto self-start">{stubMedia}</div>}
+        </div>
+      )}
       {sentence && <StubSentence text={sentence} />}
     </>
   );
