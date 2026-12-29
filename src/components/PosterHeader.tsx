@@ -112,8 +112,11 @@ export function PosterHeader({ title, dateLine, placeLine, kind, event, state, s
       editionArtistKeys: event.editionArtistKeys,
     },
   );
+  const formatName = formatOf(event);
   const year = event.startDate?.match(/^\d{4}/)?.[0] ?? (event.year !== undefined ? String(event.year) : undefined);
-  const kicker = [kind ? KIND_LABELS[kind] : '', year ?? ''].filter(Boolean);
+  const kindLabel = kind ? KIND_LABELS[kind] : '';
+  const kindDuplicatesFormat = Boolean(formatName && kindLabel && formatName.trim().toLowerCase() === kindLabel.trim().toLowerCase());
+  const kicker = [kindDuplicatesFormat ? '' : kindLabel, year ?? ''].filter(Boolean);
   const moreText =
     lines.moreHeadliners > 0 ? `and ${lines.moreHeadliners} more ${lines.moreHeadliners === 1 ? 'headliner' : 'headliners'}` : '';
   const smallText =
@@ -191,6 +194,7 @@ export function PosterHeader({ title, dateLine, placeLine, kind, event, state, s
     <div
       className="ticket-festival-watermark"
       data-festival-watermark="true"
+      data-watermark-treatment={resolvedFestivalLogo.treatment ?? 'full_color'}
       aria-hidden="true"
       style={
         wide
@@ -211,7 +215,6 @@ export function PosterHeader({ title, dateLine, placeLine, kind, event, state, s
     </div>
   ) : null;
 
-  const formatName = formatOf(event);
   const formatInferred = isGuessedFormat(event.editionFormatReason);
   const formatReason = event.editionFormatReason?.reason;
   const formatLabelText = formatName

@@ -178,12 +178,16 @@ test('PosterHeader renders full_color festival logo watermark and stub mark with
   );
 
   assert.match(html, /data-festival-watermark="true"/);
+  assert.match(html, /data-watermark-treatment="full_color"/);
   assert.match(html, /data-stub-logo="true"/);
   assert.match(html, /data-logo-treatment="full_color"/);
   assert.match(html, /src="\/logos\/edc1234567890abc-1024\.webp"/);
   assert.match(html, /src="\/logos\/edc1234567890abc-512\.webp"/);
   assert.doesNotMatch(html, /mask-image/);
   assert.doesNotMatch(html, /data-stub-portrait/);
+  // Format badge already reads "Festival", so the kicker shows only the year (not "Festival · 2025")
+  assert.doesNotMatch(html, /Festival · 2025/);
+  assert.match(html, />2025<\/span>/);
 });
 
 test('PosterHeader renders mono_dark and mono_light festival logos via CSS mask-image tinting', () => {
