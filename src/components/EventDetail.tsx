@@ -78,7 +78,7 @@ import { useToast } from './ui/Toast';
 import { Switch } from './ui/Switch';
 import { Sheet } from './ui/Sheet';
 import { LineupProgress } from './LineupProgress';
-import { CheckDetails, type Suggestion } from './CheckDetails';
+import { CheckDetails, clearRetainedCandidates, type Suggestion } from './CheckDetails';
 import { Pill } from './ui/Pill';
 import { Button } from './ui/Button';
 import { Notice } from './ui/Notice';
@@ -1733,6 +1733,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
         label === "paste-details";
       if (label === "pick" && /no longer available/i.test(message)) {
         const refreshed = `${message} Refreshed with the latest results — try Apply again.`;
+        clearRetainedCandidates(event.id);
         setError(refreshed);
         setCheckError(refreshed);
         void load();

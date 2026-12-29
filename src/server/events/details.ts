@@ -23,6 +23,7 @@ import type { GuardedReader } from '../reader/guardedReader';
 import { currentBudget } from '../lineup/budget';
 import { candidateId, commitBackgroundEventUpdate, dedupeCandidateIds } from './backgroundCommit';
 import { rankDiscoveredUrls } from './match';
+import { hydrateDiscoveredCandidates } from './urlHydrate';
 import { startTrace, type Trace } from '../telemetry/trace';
 import { geminiReader } from './detailsGemini';
 import { cleanSeriesName, tourSuffixVariants } from '../lineup/seriesResolve';
@@ -551,11 +552,12 @@ export const braveFinder: DetailFinder = {
         try {
           const res = await fetcher.get(r.url, { headers: { Accept: 'text/html' }, timeoutMs: 8000 });
           if (res.status === 200) {
-            for (const e of eventsFromPage(res.body, q.name, w.from, w.to)) {
+            for (const e of eventsFromPage(res.body, q.name, w.from, w.to, { artistName: q.artistName, isAfterparty: q.isAfterparty })) {
               const c = candidate('discovered', r.url, { startDate: e.startDate });
               c.venue = e.venue;
               c.city = e.city;
               c.sources[0].quote = e.quote;
+              c.sources[0].readBy = 'schema_ld';
               c.sources[0].fields = ['startDate', ...(e.venue ? ['venue'] : []), ...(e.city ? ['city'] : [])] as EventField[];
               out.push(c);
             }
@@ -904,7 +906,7 @@ export async function addPlaces(
         if (!fields.length) continue;
         for (const f of fields) c[f] = place[f];
         stats.resolvedFields += fields.length;
-        c.sources.push({ sourceType: 'discovered', sourceUrl: url, fields: [...fields], quote: place.quote });
+        c.sources.push({ sourceType: 'discovered', sourceUrl: url, fields: [...fields], quote: place.quote, readBy: 'schema_ld' });
         break;
       } catch {
         // An unreachable page just gives no place.
@@ -1552,6 +1554,25 @@ export async function researchEvent(
     ...(!c.seriesName && blurb.seriesName ? { seriesName: blurb.seriesName } : {}),
   }));
 
+  // Hydrate discovered canonical setlist.fm URLs via API before post-resolution batching & addPlaces.
+  const hydrateStats = !reader
+    ? await hydrateDiscoveredCandidates(
+        merged,
+        { name: q.name, startDate: event.startDate, artistName: q.artistName, isAfterparty: q.isAfterparty },
+        fetcher,
+        MAX_CANDIDATES,
+      )
+    : null;
+  if (hydrateStats && hydrateStats.attempted > 0) {
+    opts?.trace?.step('url_hydrate', {
+      provider: hydrateStats.provider,
+      attempted: hydrateStats.attempted,
+      hydrated: hydrateStats.hydrated,
+      skippedBudget: hydrateStats.skippedBudget,
+      ms: hydrateStats.ms,
+    });
+  }
+
   // Batched post-resolution series matching (at most 1 findSeriesByAliases call across all top candidates).
   // Matches both Setlist.fm tourName (and "${artist}: ${tourName}") and ticketing/Brave titles stripped of suffixes.
   const stripTitleTails = (raw: string): string =>
@@ -1727,7 +1748,14 @@ export async function researchEvent(
     const pick = autoPick(autoEligible, event.startDate, event.venue, q.city);
     if (pick) {
       if (!reader && budgetRemaining() >= 6) {
-        await addPlaces([pick], event.name, fetcher, { artistName: q.artistName, isAfterparty: q.isAfterparty });
+        const placeStats = await addPlaces([pick], event.name, fetcher, {
+          artistName: q.artistName,
+          isAfterparty: q.isAfterparty,
+          skipUrls: hydrateStats?.attemptedUrls,
+        });
+        if (placeStats.pagesFetched > 0 || placeStats.dedupedHosts > 0) {
+          opts?.trace?.step('place_from_page', { ...placeStats });
+        }
       }
       const near = nearMatches(pick, merged, { startDate: event.startDate, month: event.month, year, venue: event.venue, city: q.city });
       return done(
@@ -1757,7 +1785,14 @@ export async function researchEvent(
   }
   const shown = merged.slice(0, MAX_CANDIDATES);
   if (!reader && budgetRemaining() >= 6) {
-    await addPlaces(shown, event.name, fetcher, { artistName: q.artistName, isAfterparty: q.isAfterparty });
+    const placeStats = await addPlaces(shown, event.name, fetcher, {
+      artistName: q.artistName,
+      isAfterparty: q.isAfterparty,
+      skipUrls: hydrateStats?.attemptedUrls,
+    });
+    if (placeStats.pagesFetched > 0 || placeStats.dedupedHosts > 0) {
+      opts?.trace?.step('place_from_page', { ...placeStats });
+    }
   }
   return done({ status: 'choose', candidates: shown, notes });
 }

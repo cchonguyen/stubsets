@@ -8,6 +8,7 @@ import { candidateDateLabel, candidateRowParts, checkedLabel, checkRows, type Ch
 import { weekendLabel } from '../services/format';
 import { formatLabel } from '../shared/formats';
 import { buildPickerView, type PickerChip } from '../services/pickerGroups';
+import { candidateProvenance } from '../shared/candidateProvenance';
 import { Button } from './ui/Button';
 import { Pill } from './ui/Pill';
 import { SourceIcon } from './ui/SourceIcon';
@@ -68,15 +69,7 @@ export function initialPerformerSelection(
 }
 
 export function candidateProvenanceLabel(c: DetailCandidate): string {
-  if (c.origin === 'catalog_tier0') return 'From catalog';
-  if (c.origin === 'snippet') return 'From search preview';
-  if (c.origin === 'pasted') return 'From pasted text';
-  const primary = c.sources[0];
-  if (primary?.sourceType === 'ticketmaster') return 'From Ticketmaster';
-  if (primary?.sourceType === 'setlistfm') return 'From Setlist.fm';
-  if (primary?.sourceType === 'clashfinder') return 'From Clashfinder';
-  if (primary?.sourceType === 'discovered' && primary.readBy === 'gemini') return 'From web page';
-  return 'From web';
+  return candidateProvenance(c).label;
 }
 
 export function candidateCacheKey(eventId: string | undefined, effectiveSearchQuery: string): string {
@@ -84,6 +77,13 @@ export function candidateCacheKey(eventId: string | undefined, effectiveSearchQu
 }
 
 const retainedCandidatesByKey = new Map<string, DetailCandidate[]>();
+
+export function clearRetainedCandidates(eventId: string): void {
+  const prefix = `${eventId}::`;
+  for (const key of retainedCandidatesByKey.keys()) {
+    if (key.startsWith(prefix)) retainedCandidatesByKey.delete(key);
+  }
+}
 
 export interface Suggestion {
   key: string;
@@ -190,13 +190,7 @@ export function CheckDetails({
   pasteBusy = false,
   diagnostics,
 }: Props) {
-  const mapResolutionOrigin = (c: DetailCandidate): ResolutionOrigin => {
-    if (c.origin === 'catalog_tier0') return 'catalog_tier0';
-    if (c.origin === 'pasted') return 'pasted';
-    if (c.origin === 'snippet') return 'snippet';
-    if (c.sources.some((s) => s.readBy === 'gemini')) return 'deep_page';
-    return c.chooseOnly ? 'fallback' : 'structured';
-  };
+  const mapResolutionOrigin = (c: DetailCandidate): ResolutionOrigin => candidateProvenance(c).resolutionOrigin;
   const resolvedDiagnostics = diagnostics !== undefined ? diagnostics : getDetailsDiagnostics(checkedAt);
   const [used, setUsed] = useState<string[]>([]);
   const [pickingId, setPickingId] = useState<string | null>(null);
