@@ -66,14 +66,117 @@ test('nothing is inferred when the name matches no act, or two acts', () => {
   assert.deepEqual(billingInferencesFor(concert({ performances: [act('Radiohead'), act('Radiohead', { artistKey: 'radiohead-2' }), act('Foo')] })), []);
 });
 
-test('nothing is inferred when any act has a stated billing, or the named act is cancelled', () => {
+test('nothing is inferred when an explicit headliner exists, the named act is support, or the named act is cancelled', () => {
   assert.deepEqual(billingInferencesFor(concert({ performances: [act('Radiohead', { billing: 'support' }), act('Foo')] })), []);
   assert.deepEqual(billingInferencesFor(concert({ performances: [act('Radiohead'), act('Foo', { billing: 'headliner' })] })), []);
   assert.deepEqual(billingInferencesFor(concert({ performances: [act('Radiohead', { status: 'cancelled' }), act('Foo')] })), []);
 });
 
-test('a cancelled act does not count toward the two acts', () => {
-  assert.deepEqual(billingInferencesFor(concert({ performances: [act('Radiohead'), act('Foo', { status: 'cancelled' })] })), []);
+test('1-act exact-name standalone concert infers that act as headliner (including when another act is cancelled)', () => {
+  const solo = billingInferencesFor(concert({ name: 'MaRLo', performances: [act('MaRLo')] }));
+  assert.deepEqual(solo.map((x) => [x.subject, x.role]), [['marlo', 'headliner']]);
+  assert.equal(solo[0].reason, 'The event is named after MaRLo.');
+
+  const afterCancel = billingInferencesFor(concert({ performances: [act('Radiohead'), act('Foo', { status: 'cancelled' })] }));
+  assert.deepEqual(afterCancel.map((x) => [x.subject, x.role]), [['radiohead', 'headliner']]);
+
+  // Non-exact 1-act title does not infer
+  assert.deepEqual(billingInferencesFor(concert({ name: 'Summer Nights', performances: [act('MaRLo')] })), []);
+  // Explicitly marked support 1-act does not infer
+  assert.deepEqual(billingInferencesFor(concert({ name: 'MaRLo', performances: [act('MaRLo', { billing: 'support' })] })), []);
+});
+
+test('support-only bill infers the single unmarked act as headliner only when it matches edition.name on a whole-word boundary', () => {
+  // Exact match with support acts already tagged (e.g. Martin Garrix 2025-06-28)
+  const exact = billingInferencesFor(
+    concert({
+      name: 'Martin Garrix',
+      performances: [
+        act('Martin Garrix'),
+        act('Don Diablo', { billing: 'support' }),
+        act('Telykast', { billing: 'support' }),
+      ],
+    }),
+  );
+  assert.deepEqual(exact.map((x) => [x.subject, x.role]), [['martin-garrix', 'headliner']]);
+
+  // Whole-word match inside longer title (e.g. Zedd Pride Weekend Block Party)
+  const wholeWord = billingInferencesFor(
+    concert({
+      name: 'Zedd Pride Weekend Block Party',
+      performances: [act('Zedd'), act('Joel Corry', { billing: 'support' })],
+    }),
+  );
+  assert.deepEqual(wholeWord.map((x) => [x.subject, x.role]), [['zedd', 'headliner']]);
+
+  // Non-matching unmarked act is NOT promoted
+  assert.deepEqual(
+    billingInferencesFor(
+      concert({
+        name: 'Summer Warehouse Party',
+        performances: [act('Zedd'), act('Joel Corry', { billing: 'support' })],
+      }),
+    ),
+    [],
+  );
+
+  // Two unmarked acts alongside support is ambiguous -> NOT inferred
+  assert.deepEqual(
+    billingInferencesFor(
+      concert({
+        name: 'Zedd Pride Weekend Block Party',
+        performances: [act('Zedd'), act('Madeon'), act('Joel Corry', { billing: 'support' })],
+      }),
+    ),
+    [],
+  );
+});
+
+test('festival formats, brand-precedence editions, tribute/theme titles, and short keys are never inferred', () => {
+  assert.deepEqual(billingInferencesFor(concert({ format: 'festival' })), []);
+  assert.deepEqual(billingInferencesFor(concert({ format: 'camping_festival' })), []);
+  assert.deepEqual(billingInferencesFor(concert({ seriesBrandId: 'brand-1' })), []);
+  assert.deepEqual(billingInferencesFor(concert({ seriesBrand: 'Zedd in the Park' })), []);
+
+  // Tribute / theme titles
+  assert.deepEqual(
+    billingInferencesFor(
+      concert({
+        name: 'Radiohead Tribute Night',
+        performances: [act('Radiohead'), act('Opener', { billing: 'support' })],
+      }),
+    ),
+    [],
+  );
+  assert.deepEqual(
+    billingInferencesFor(
+      concert({
+        name: 'Emo Nite featuring Radiohead',
+        performances: [act('Radiohead'), act('Opener', { billing: 'support' })],
+      }),
+    ),
+    [],
+  );
+
+  // Short artist keys (< 3 chars) must not false-match inside longer titles; partial word must not match
+  assert.deepEqual(
+    billingInferencesFor(
+      concert({
+        name: 'LP Party Night',
+        performances: [act('LP'), act('Opener', { billing: 'support' })],
+      }),
+    ),
+    [],
+  );
+  assert.deepEqual(
+    billingInferencesFor(
+      concert({
+        name: 'Zedd Pride Weekend Block Party',
+        performances: [act('Edd'), act('Joel Corry', { billing: 'support' })],
+      }),
+    ),
+    [],
+  );
 });
 
 test('inferBillingRoles stores one row per act with its subject and records each in edition_changes', async () => {
@@ -182,4 +285,20 @@ test('inferredBillingFor lists only active billing rows by act', () => {
     radiohead: { role: 'headliner', reason: 'named after', inferenceId: 'b1' },
     bar: { role: 'support', reason: 'named after', inferenceId: 'b3' },
   });
+});
+
+test('inferredBillingFor computes read-time inferences from edition without persisting and respects rejected rows', () => {
+  const ed = concert({
+    name: 'Martin Garrix',
+    performances: [act('Martin Garrix'), act('Don Diablo', { billing: 'support' })],
+  });
+  const computed = inferredBillingFor([], ed);
+  assert.equal(computed['martin-garrix']?.role, 'headliner');
+  assert.equal(computed['martin-garrix']?.inferenceId, 'read:e1:martin-garrix');
+
+  const rejected: EditionInference = {
+    id: 'r1', editionId: 'e1', field: 'billing', subject: 'martin-garrix', value: 'headliner', reason: 'named after',
+    rule: BILLING_INFER_RULE, inputs: [], parents: [], status: 'rejected', actor: 'system:billing-infer', createdAt: '2026-01-01T00:00:00.000Z',
+  };
+  assert.deepEqual(inferredBillingFor([rejected], ed), {});
 });
