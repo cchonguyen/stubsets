@@ -5,6 +5,7 @@ import { runSeriesCleanup } from './seriesCleanup';
 import { SERIES_CLEANUP_PLAN } from './seriesCleanupPlan';
 import { fixSeriesIssue, seriesHealth } from './seriesHealth';
 import { applyArtistBrandCleanup, previewArtistBrandCleanup } from './artistBrandCleanup';
+import { applyHeadlinerFill, previewHeadlinerFill, type HeadlinerFillApplyItem } from './headlinerFill';
 import { InputError, PipelineDeps } from '../lineup/pipeline';
 import { logServerError } from '../lineup/http';
 import { defaultFinders, DetailFinder, researchEditionFacts } from '../events/details';
@@ -1060,6 +1061,32 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
         ? req.body.brandIds.filter((id: unknown): id is string => typeof id === 'string' && id.trim().length > 0)
         : [];
       res.json(await applyArtistBrandCleanup(store, createSupabaseBrandStore(db), brandIds));
+    } catch (err) {
+      logServerError('entitiesRouter', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // Chunked, undoable Fill Headliners backfill for standalone event_editions (Manage > Tools, owner only).
+  router.get('/manage/canonical/headliner-fill', ownerOnly as any, async (_req, res) => {
+    try {
+      res.json(await previewHeadlinerFill(store));
+    } catch (err) {
+      logServerError('entitiesRouter', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/manage/canonical/headliner-fill', ownerOnly as any, async (req, res) => {
+    try {
+      const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+      const items: HeadlinerFillApplyItem[] = rawItems
+        .filter((x: unknown): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+        .map((x: Record<string, unknown>) => ({
+          editionId: typeof x.editionId === 'string' ? x.editionId : '',
+          artistKeys: Array.isArray(x.artistKeys) ? x.artistKeys.filter((k): k is string => typeof k === 'string') : [],
+        }));
+      res.json(await applyHeadlinerFill(store, items));
     } catch (err) {
       logServerError('entitiesRouter', err);
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });

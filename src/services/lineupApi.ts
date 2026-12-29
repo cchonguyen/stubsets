@@ -1166,6 +1166,10 @@ export const canonicalApi = {
   formatFillPlan: () => request<import('../server/events/formatFill').FormatFillPlan>('/api/manage/canonical/format-fill'),
   formatFillApply: (editionIds: string[]) =>
     request<import('../server/events/formatFill').FormatFillResult>('/api/manage/canonical/format-fill', post({ editionIds })),
+  headlinerFillPreview: () =>
+    request<import('../server/entities/headlinerFill').HeadlinerFillPreview>('/api/manage/canonical/headliner-fill'),
+  headlinerFillApply: (items: import('../server/entities/headlinerFill').HeadlinerFillApplyItem[]) =>
+    request<import('../server/entities/headlinerFill').HeadlinerFillApplyResult>('/api/manage/canonical/headliner-fill', post({ items })),
   venueFormatFor: (name: string) =>
     request<{
       venues: import('../server/lineup/types').CanonicalVenue[];
@@ -1285,6 +1289,7 @@ export const canonicalApi = {
       country?: string | null;
       seriesSlug?: string | null;
       weekends?: EditionWeekend[];
+      artistKeys?: string[] | null;
       sourceNote?: string;
       factSourceNote?: string;
     },
@@ -1301,6 +1306,7 @@ export const canonicalApi = {
         ...(body.country !== undefined ? { country: body.country } : {}),
         ...(body.seriesSlug !== undefined ? { seriesSlug: body.seriesSlug } : {}),
         ...(body.weekends !== undefined ? { weekends: body.weekends } : {}),
+        ...(body.artistKeys !== undefined ? { artistKeys: body.artistKeys } : {}),
         sourceNote: body.sourceNote ?? body.factSourceNote ?? '',
       }),
     }).then((r) => r.edition),

@@ -7,6 +7,7 @@ import { EventTitle } from './EventTitle';
 import { filterOptions, groupReviewSlots, pendingReplacement, splitAddedActs, startGuests, startRows, type ReviewSubject } from '../services/reviewRows';
 import { hasUnambiguousB2bMark, readActName } from '../server/lineup/actName';
 import { normalizeName } from '../server/lineup/text';
+import { suggestEditionHeadlinersClient } from '../services/headlinerSuggest';
 import { normalizeSet, toSeenInput } from '../server/events/seen';
 import type { Edition } from '../server/lineup/types';
 import type { CanonicalConfirmInput, CanonicalDiff } from '../server/lineup/canonicalIngest';
@@ -424,6 +425,33 @@ export const LineupReview: React.FC<LineupReviewProps> = ({
     }
   };
 
+  const headlinerSuggestion = useMemo(() => {
+    if (canonical) return null;
+    return suggestEditionHeadlinersClient(
+      {
+        name: edition?.name ?? event?.name ?? job.input.eventName,
+        seriesKind: edition?.seriesKind ?? event?.seriesKind,
+        format: edition?.format ?? event?.editionFormat,
+        seriesBrand: edition?.seriesBrand ?? event?.seriesBrand,
+        seriesBrandId: edition?.seriesBrandId,
+        seriesArtistKeys: edition?.seriesArtistKeys ?? event?.seriesArtistKeys,
+        artistKeys: edition?.artistKeys ?? event?.editionArtistKeys,
+        startDate: edition?.startDate ?? event?.startDate,
+        endDate: edition?.endDate ?? event?.endDate,
+      },
+      rows
+        .filter((r) => r.accepted)
+        .map((r) => ({
+          artistKey: r.key,
+          name: r.name,
+          billing: r.billing || null,
+          status: r.status,
+        })),
+    );
+  }, [canonical, edition, event, job.input.eventName, rows]);
+
+  const [linkHeadliners, setLinkHeadliners] = useState(true);
+
   const save = async () => {
     if (canonical) {
       const request = canonicalRequest();
@@ -460,6 +488,7 @@ export const LineupReview: React.FC<LineupReviewProps> = ({
           days: r.days,
           stages: r.stages,
         })),
+        ...(linkHeadliners && headlinerSuggestion ? { artistKeys: headlinerSuggestion.artistKeys } : {}),
       });
       onSaved(updated ?? event);
     } catch (err) {
@@ -1097,6 +1126,21 @@ export const LineupReview: React.FC<LineupReviewProps> = ({
           </label>
         )}
         {editing && canonical && preview && <CanonicalDiffPanel diff={preview.diff} stale={!previewed} />}
+        {editing && !canonical && headlinerSuggestion && (
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-text-muted">
+            <input
+              type="checkbox"
+              checked={linkHeadliners}
+              onChange={(e) => setLinkHeadliners(e.target.checked)}
+              className="h-4 w-4 accent-accent"
+            />
+            <span>
+              Link headlining artist on edition:{' '}
+              <strong className="font-medium text-text">{headlinerSuggestion.artistNames.join(' & ')}</strong>{' '}
+              <span className="text-text-faint">({headlinerSuggestion.reason})</span>
+            </span>
+          </label>
+        )}
         <div className="flex items-center justify-end gap-3">
           {error && <p className="mr-auto text-sm text-bad">{error}</p>}
           <button onClick={onClose} className="inline-flex min-h-11 items-center sm:min-h-9 rounded-control px-3 py-2 text-sm text-text-muted hover:text-text">

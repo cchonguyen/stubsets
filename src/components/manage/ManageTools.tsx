@@ -15,6 +15,7 @@ import { ReaderRefreshPanel } from '../ReaderRefreshPanel';
 import { VenueFillPanel } from '../VenueFillPanel';
 import { VenueMergePanel } from '../VenueMergePanel';
 import { FormatFillPanel } from '../FormatFillPanel';
+import { HeadlinerFillPanel } from '../HeadlinerFillPanel';
 import { ArtistGenresPanel } from '../ArtistGenresPanel';
 import { backfillMissingPortraits, type LoggedEvent } from '../../services/lineupApi';
 import { toolGroups, type ManageTabId, type ManageToolId } from '../../services/manageNav';
@@ -166,6 +167,8 @@ export function ToolPanelBody({ id, events, onClose, onDone }: ToolPanelBodyProp
       return <VenueMergePanel />;
     case 'format-fill':
       return <FormatFillPanel events={events} onDone={onDone} />;
+    case 'headliner-fill':
+      return <HeadlinerFillPanel onDone={onDone} />;
     case 'artist-genres':
       return <ArtistGenresPanel events={events} onClose={onClose} />;
     case 'muse-refresh':

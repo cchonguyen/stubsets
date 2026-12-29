@@ -24,6 +24,7 @@ import type { DetailCandidate, EventDetails } from '../server/events/types';
 import type { ArtistAppearance, CanonicalArtistRecord, CanonicalEditionSummary } from '../server/entities/canonicalManage';
 import { sameCountry } from '../server/events/regions';
 import { normalizeName } from '../server/lineup/normalizeName';
+import { isEligibleStandaloneConcert, suggestEditionHeadlinersClient } from '../services/headlinerSuggest';
 import { emptyPlaceFields, type VenueLocation } from '../server/canon/venueLocation';
 import { CanonicalArtistEntry, ORIGIN_LABEL, type SavedChange } from './CanonicalArtistEntry';
 import { CheckDetails, type Suggestion } from './CheckDetails';
@@ -3064,6 +3065,13 @@ const EditionFactsForm: React.FC<{ edition: Edition; onCancel: () => void; onSav
   const stored = (key: (typeof FACT_FIELDS)[number]['key']): string => (edition[key] ?? '') as string;
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(FACT_FIELDS.map((f) => [f.key, stored(f.key)])));
   const [seriesSlug, setSeriesSlug] = useState<string>(edition.seriesSlug ?? '');
+  const initialArtistKeys = useMemo(
+    () => (edition.artistKeys ?? []).map((k) => normalizeName(k)).filter(Boolean),
+    [edition.artistKeys],
+  );
+  const [artistKeys, setArtistKeys] = useState<string[]>(() => initialArtistKeys);
+  const [artistDraft, setArtistDraft] = useState('');
+  const [canonicalArtists, setCanonicalArtists] = useState<Array<{ key: string; name: string }>>([]);
   const [seriesList, setSeriesList] = useState<SeriesSummary[]>([]);
   const [newSeriesOpen, setNewSeriesOpen] = useState(false);
   const [newSeriesName, setNewSeriesName] = useState('');
@@ -3161,6 +3169,9 @@ const EditionFactsForm: React.FC<{ edition: Edition; onCancel: () => void; onSav
         if (alive) setSeriesList([]);
       },
     );
+    void sharedCanonicalArtistsOnce().then((rows) => {
+      if (alive) setCanonicalArtists(rows);
+    });
     return () => {
       alive = false;
     };
@@ -3306,11 +3317,62 @@ const EditionFactsForm: React.FC<{ edition: Edition; onCancel: () => void; onSav
   const suggestions: Suggestion[] = [...fieldSuggestions, ...weekendSuggestion];
   const weekendsMissingStart = weekendsMode === 'multi' && (normalizedWeekends.length === 0 || normalizedWeekends.some((w) => !w.startDate));
   const seriesChanged = seriesSlug !== (edition.seriesSlug ?? '');
+  const artistKeysChanged =
+    artistKeys.length !== initialArtistKeys.length || artistKeys.some((k, i) => k !== initialArtistKeys[i]);
   const weekendsChanged = serializeWeekends(normalizedWeekends) !== serializeWeekends(initialWeekends);
+
+  const artistNameByKey = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const a of canonicalArtists) m.set(normalizeName(a.key), a.name);
+    for (const p of edition.performances) m.set(normalizeName(p.artistKey), p.name);
+    return m;
+  }, [canonicalArtists, edition.performances]);
+
+  const artistSuggestions = useMemo(() => {
+    const q = normalizeName(artistDraft);
+    const chosen = new Set(artistKeys);
+    const matches = canonicalArtists.filter((a) => {
+      const k = normalizeName(a.key);
+      if (!k || chosen.has(k)) return false;
+      return !q || k.includes(q) || normalizeName(a.name).includes(q);
+    });
+    return matches.slice(0, 8).map((a) => a.name);
+  }, [artistDraft, artistKeys, canonicalArtists]);
+
+  const addArtistKey = (raw: string) => {
+    const byName = canonicalArtists.find((a) => normalizeName(a.name) === normalizeName(raw) || normalizeName(a.key) === normalizeName(raw));
+    const key = normalizeName(byName?.key ?? raw);
+    if (!key) return;
+    setArtistKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
+    setArtistDraft('');
+  };
+
+  const headlinerCandidateEdition = {
+    name: values.name,
+    seriesKind: effectiveSeriesKind,
+    format: edition.format,
+    seriesBrand: selectedSeries?.brand ?? (seriesSlug === edition.seriesSlug ? edition.seriesBrand : undefined),
+    seriesBrandId: selectedSeries?.brandId ?? (seriesSlug === edition.seriesSlug ? edition.seriesBrandId : undefined),
+    seriesArtistKeys: selectedSeries?.artistKeys ?? (seriesSlug === edition.seriesSlug ? edition.seriesArtistKeys : undefined),
+    artistKeys,
+    startDate: values.startDate,
+    endDate: values.endDate,
+  };
+  const showHeadlinerEditor = artistKeys.length > 0 || isEligibleStandaloneConcert(headlinerCandidateEdition);
+  const headlinerSuggestion = useMemo(
+    () =>
+      suggestEditionHeadlinersClient(
+        headlinerCandidateEdition,
+        edition.performances,
+        canonicalArtists,
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [values.name, values.startDate, values.endDate, effectiveSeriesKind, seriesSlug, artistKeys, edition.format, edition.performances, canonicalArtists, selectedSeries],
+  );
 
   const trimmed = (key: string) => (values[key] ?? '').trim();
   const fieldChanges = FACT_FIELDS.filter((f) => trimmed(f.key) !== stored(f.key).trim());
-  const hasChanges = fieldChanges.length > 0 || seriesChanged || weekendsChanged;
+  const hasChanges = fieldChanges.length > 0 || seriesChanged || weekendsChanged || artistKeysChanged;
   const nameBlank = trimmed('name') === '';
   const canSave = !saving && !nameBlank && !weekendsMissingStart && note.trim() !== '' && hasChanges;
 
@@ -3350,6 +3412,7 @@ const EditionFactsForm: React.FC<{ edition: Edition; onCancel: () => void; onSav
         country: trimmed('country') || null,
         seriesSlug: seriesSlug || null,
         ...(weekendsChanged ? { weekends: normalizedWeekends } : {}),
+        ...(artistKeysChanged ? { artistKeys: artistKeys.length > 0 ? artistKeys : null } : {}),
         sourceNote: note.trim(),
       });
       onSaved(saved);
@@ -3598,6 +3661,67 @@ const EditionFactsForm: React.FC<{ edition: Edition; onCancel: () => void; onSav
           </div>
         )}
       </div>
+      {showHeadlinerEditor && (
+        <div className="space-y-2 rounded-card border border-line bg-surface-2/40 p-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[11px] uppercase tracking-wider text-text-muted">Headlining artists</span>
+            {headlinerSuggestion && (
+              <button
+                type="button"
+                onClick={() => {
+                  setArtistKeys(headlinerSuggestion.artistKeys);
+                  setNote((prev) => prev.trim() || `Headliner linked (${headlinerSuggestion.reason})`);
+                }}
+                className="inline-flex items-center gap-1 rounded-control border border-accent/40 bg-accent-tint px-2 py-0.5 text-xs font-medium text-text hover:border-accent"
+                title={headlinerSuggestion.reason}
+              >
+                + Use {headlinerSuggestion.artistNames.join(' & ')}
+              </button>
+            )}
+          </div>
+          {artistKeys.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {artistKeys.map((k) => (
+                <span
+                  key={k}
+                  className="inline-flex items-center gap-1 rounded-control border border-line bg-surface-1 px-2 py-0.5 text-xs text-text"
+                >
+                  <span>{artistNameByKey.get(k) ?? k}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${artistNameByKey.get(k) ?? k}`}
+                    onClick={() => setArtistKeys((prev) => prev.filter((x) => x !== k))}
+                    className="text-text-muted hover:text-bad"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="flex gap-2">
+            <SuggestInput
+              type="text"
+              aria-label="Add headlining artist"
+              placeholder="Add headlining artist…"
+              value={artistDraft}
+              suggestions={artistSuggestions}
+              onChange={(e) => setArtistDraft(e.target.value)}
+              onPick={(picked) => addArtistKey(picked)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && artistDraft.trim()) {
+                  e.preventDefault();
+                  addArtistKey(artistDraft);
+                }
+              }}
+              className={`${field} w-full`}
+            />
+            <Button type="button" variant="secondary" disabled={!artistDraft.trim()} onClick={() => addArtistKey(artistDraft)}>
+              Add
+            </Button>
+          </div>
+        </div>
+      )}
       <div className="space-y-2 rounded-card border border-line bg-surface-2/40 p-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-[11px] uppercase tracking-wider text-text-muted">Schedule</span>
