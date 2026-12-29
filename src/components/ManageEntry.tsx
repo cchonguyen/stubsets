@@ -216,6 +216,16 @@ const SharedEditions: React.FC<{ entity: Entity }> = ({ entity }) => {
 // One record in the Manage tab: its events, Rename everywhere, Merge into
 // another, AKAs, and its links (a venue's place, a series' hosts).
 
+type CatalogVenueOption = {
+  id: string;
+  name: string;
+  nameNormalized: string;
+  city?: string;
+  region?: string;
+  country?: string;
+  editionCount: number;
+};
+
 interface ManageEntryProps {
   entity: Entity;
   data: ManageData;
@@ -228,6 +238,8 @@ interface ManageEntryProps {
   onOpenTable: (query: string) => void;
   onChanged: (entry: HistoryEntry, eventsToo?: boolean) => Promise<void>;
   onCatalogChanged?: () => Promise<void>;
+  catalogVenues?: Entity[];
+  canonicalVenues?: CatalogVenueOption[];
 }
 
 const control =
@@ -259,9 +271,10 @@ const Picker: React.FC<{
                   setQ('');
                   onPick(o);
                 }}
-                className="min-h-11 w-full px-2.5 py-1.5 text-left text-sm text-text hover:bg-surface-2 sm:min-h-9"
+                className="flex min-h-11 w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-sm text-text hover:bg-surface-2 sm:min-h-9"
               >
-                {entityLabel(o)}
+                <span className="min-w-0 truncate">{entityLabel(o)}</span>
+                {Boolean(o.attrs.catalogOnly) && <Pill tone="neutral">Catalog</Pill>}
               </button>
             </li>
           ))}
@@ -283,6 +296,8 @@ export const ManageEntry: React.FC<ManageEntryProps> = ({
   onOpenTable,
   onChanged,
   onCatalogChanged,
+  catalogVenues,
+  canonicalVenues,
 }) => {
   const isOwner = useIsOwner();
   const [name, setName] = useState(entity.kind === 'place' ? String(entity.attrs.city ?? entity.name) : entity.name);
@@ -338,11 +353,42 @@ export const ManageEntry: React.FC<ManageEntryProps> = ({
 
   const current = entity.kind === 'place' ? String(entity.attrs.city ?? entity.name) : entity.name;
   const renamed = name.trim() && name.trim() !== current;
-  const merge = (into: Entity) =>
-    run('merge', () => entitiesApi.merge(entity.id, into.id), () => {
+  const syncCanonicalVenue = async (fromName: string, intoName: string, keepId?: string) => {
+    if (!isOwner || isSampleMode()) return;
+    try {
+      const res = await canonicalApi.venueMergeSync({ fromName, intoName, ...(keepId ? { keepId } : {}) });
+      if (res.left > 0) {
+        setCatalogNote(
+          `Moved ${res.moved.length} shared edition${res.moved.length === 1 ? '' : 's'} (${res.left} left — merge again in Duplicate venues to finish).`,
+        );
+      } else if (res.moved.length > 0) {
+        setCatalogNote(
+          `Also moved ${res.moved.length} shared edition${res.moved.length === 1 ? '' : 's'} in the catalog. Undoable in Shared changes.`,
+        );
+      }
+      if (res.keepId) {
+        setSharedEditionsVersion((v) => v + 1);
+        await onCatalogChanged?.();
+      }
+    } catch {
+      // Personal merge succeeded; leave canonical sync non-fatal so personal history stays intact.
+    }
+  };
+  const merge = (into: Entity) => {
+    if (entity.kind === 'venue' && Boolean(into.attrs.catalogOnly)) {
+      const keepId = typeof into.attrs.canonicalVenueId === 'string' ? into.attrs.canonicalVenueId : undefined;
+      return run('merge', () => entitiesApi.rename(entity.id, into.name), () => {
+        setMerging(null);
+        setName(into.name);
+        void syncCanonicalVenue(entity.name, into.name, keepId);
+      });
+    }
+    return run('merge', () => entitiesApi.merge(entity.id, into.id), () => {
       setMerging(null);
+      if (entity.kind === 'venue') void syncCanonicalVenue(entity.name, into.name);
       onOpen(into.id);
     });
+  };
   const { createPlace, busy: creatingPlace } = usePlaceCreate();
   const link = (to: Entity, role: LinkRole, add: boolean) =>
     run(`link:${to.id}`, () => (add ? entitiesApi.link(entity.id, to.id, role) : entitiesApi.unlink(entity.id, to.id, role)));
@@ -359,6 +405,8 @@ export const ManageEntry: React.FC<ManageEntryProps> = ({
   const venuesHere = data.links.filter((l) => l.toId === entity.id && l.role === 'in').map((l) => byId.get(l.fromId)!).filter(Boolean);
   // The header counts only events you went to, like the Table it links to.
   const [mergingCatalogPlace, setMergingCatalogPlace] = useState<{ city: string; region?: string; country?: string; label: string } | null>(null);
+  const [mergingCatalogVenue, setMergingCatalogVenue] = useState<CatalogVenueOption | null>(null);
+  const [catalogVenueQuery, setCatalogVenueQuery] = useState('');
   const [catalogBusy, setCatalogBusy] = useState(false);
   const [catalogNote, setCatalogNote] = useState<string | null>(null);
   const [sharedEditionsVersion, setSharedEditionsVersion] = useState(0);
@@ -442,6 +490,92 @@ export const ManageEntry: React.FC<ManageEntryProps> = ({
     </div>
   );
 
+  const canonicalVenueId = typeof entity.attrs.canonicalVenueId === 'string' ? entity.attrs.canonicalVenueId : undefined;
+  const catalogVenueLabel = (v: CatalogVenueOption) => {
+    const placePart = [v.city, v.region, v.country].filter(Boolean).join(', ');
+    return placePart ? `${v.name} · ${placePart}` : v.name;
+  };
+  const runCatalogVenueMerge = async () => {
+    if (!mergingCatalogVenue || !canonicalVenueId) return;
+    setCatalogBusy(true);
+    setCatalogNote(null);
+    try {
+      const res = await canonicalApi.venueMergeApply({ keepId: mergingCatalogVenue.id, dropIds: [canonicalVenueId] });
+      setMergingCatalogVenue(null);
+      setCatalogVenueQuery('');
+      setCatalogNote(
+        res.left > 0
+          ? `Moved ${res.moved.length} shared edition${res.moved.length === 1 ? '' : 's'} (${res.left} left — merge again to finish).`
+          : `Moved ${res.moved.length} shared edition${res.moved.length === 1 ? '' : 's'} into “${mergingCatalogVenue.name}”. Undoable in Shared changes.`,
+      );
+      setSharedEditionsVersion((v) => v + 1);
+      await onCatalogChanged?.();
+    } catch (err) {
+      setCatalogNote(err instanceof Error ? err.message : 'Could not merge venue.');
+    } finally {
+      setCatalogBusy(false);
+    }
+  };
+
+  const catalogVenueMatches = useMemo(() => {
+    const q = norm(catalogVenueQuery);
+    if (!q || !canonicalVenues?.length) return [];
+    return canonicalVenues
+      .filter((v) => v.id !== canonicalVenueId && norm(catalogVenueLabel(v)).includes(q))
+      .slice(0, 8);
+  }, [catalogVenueQuery, canonicalVenues, canonicalVenueId]);
+
+  const sharedVenueMergeSection = canonicalVenueId ? (
+    <div className="space-y-1.5">
+      <h3 className={sectionTitle}>Merge shared editions into another venue</h3>
+      {catalogNote && <p className="rounded-card border border-line bg-surface-2 px-3 py-2 text-xs text-text">{catalogNote}</p>}
+      {mergingCatalogVenue ? (
+        <div className="space-y-2 rounded-card border border-line bg-accent-tint p-2.5 text-sm text-text">
+          <p>
+            Move all shared editions at “{entity.name}” into “{catalogVenueLabel(mergingCatalogVenue)}”? Logged and undoable in Shared changes.
+          </p>
+          <div className="flex gap-2">
+            <Button variant="primary" disabled={catalogBusy} onClick={() => void runCatalogVenueMerge()} className="min-h-11 sm:min-h-9">
+              {catalogBusy ? <Equalizer size="sm" /> : <GitMerge className="h-3.5 w-3.5" />} Merge editions
+            </Button>
+            <Button variant="secondary" disabled={catalogBusy} onClick={() => setMergingCatalogVenue(null)} className="min-h-11 sm:min-h-9">
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-1">
+          <input
+            className={control}
+            value={catalogVenueQuery}
+            onChange={(e) => setCatalogVenueQuery(e.target.value)}
+            placeholder="Pick the target venue…"
+            aria-label="Merge shared editions into venue"
+            disabled={catalogBusy}
+          />
+          {catalogVenueMatches.length > 0 && (
+            <ul className="rounded-card border border-line bg-surface-1">
+              {catalogVenueMatches.map((v) => (
+                <li key={v.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCatalogVenueQuery('');
+                      setMergingCatalogVenue(v);
+                    }}
+                    className="min-h-11 w-full px-2.5 py-1.5 text-left text-sm text-text hover:bg-surface-2 sm:min-h-9"
+                  >
+                    {catalogVenueLabel(v)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  ) : null;
+
   if (isCatalogOnly) {
     return (
       <section className="space-y-5">
@@ -483,6 +617,7 @@ export const ManageEntry: React.FC<ManageEntryProps> = ({
           </div>
         )}
         {entity.kind === 'venue' && isOwner && !isSampleMode() && <SharedVenueFormat venueName={entity.name} />}
+        {entity.kind === 'venue' && isOwner && !isSampleMode() && sharedVenueMergeSection}
         {isOwner && !isSampleMode() && (entity.kind === 'venue' || entity.kind === 'place') && (
           <SharedEditions key={sharedEditionsVersion} entity={entity} />
         )}
@@ -795,6 +930,9 @@ export const ManageEntry: React.FC<ManageEntryProps> = ({
 
       <div className="space-y-1.5">
         <h3 className={sectionTitle}>Merge</h3>
+        {catalogNote && entity.kind === 'venue' && (
+          <p className="rounded-card border border-line bg-surface-2 px-3 py-2 text-xs text-text">{catalogNote}</p>
+        )}
         {duplicates.length > 0 && (
           <p className="flex flex-wrap items-center gap-1.5 text-xs text-warn">
             Looks like:
@@ -822,7 +960,11 @@ export const ManageEntry: React.FC<ManageEntryProps> = ({
           </div>
         ) : (
           <Picker
-            options={live(entity.kind).filter((e) => e.id !== entity.id)}
+            options={
+              entity.kind === 'venue' && isOwner && !isSampleMode()
+                ? [...live('venue').filter((e) => e.id !== entity.id), ...(catalogVenues ?? []).filter((e) => e.id !== entity.id)]
+                : live(entity.kind).filter((e) => e.id !== entity.id)
+            }
             placeholder={`The ${meta.one} this is the same as…`}
             label="Merge into"
             onPick={setMerging}
