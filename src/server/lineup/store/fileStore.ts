@@ -386,6 +386,24 @@ export class FileLineupStore implements LineupStore {
         else delete out.seriesBrandId;
         if (s.artistKeys?.length) out.seriesArtistKeys = clone(s.artistKeys);
         else delete out.seriesArtistKeys;
+        const resolvedLogoKey = s.logoKey || s.brandLogoKey || undefined;
+        if (resolvedLogoKey) {
+          const fromSeries = Boolean(s.logoKey);
+          out.logoKey = resolvedLogoKey;
+          const w = fromSeries ? s.logoWidth : s.brandLogoWidth;
+          const h = fromSeries ? s.logoHeight : s.brandLogoHeight;
+          const t = fromSeries ? s.logoTreatment : s.brandLogoTreatment;
+          if (typeof w === 'number') out.logoWidth = w;
+          else delete out.logoWidth;
+          if (typeof h === 'number') out.logoHeight = h;
+          else delete out.logoHeight;
+          out.logoTreatment = t ?? 'full_color';
+        } else {
+          delete out.logoKey;
+          delete out.logoWidth;
+          delete out.logoHeight;
+          delete out.logoTreatment;
+        }
         if (s.qualifier !== undefined) out.seriesQualifier = s.qualifier;
         else delete out.seriesQualifier;
         if (s.aliases?.length) out.seriesAliases = clone(s.aliases);

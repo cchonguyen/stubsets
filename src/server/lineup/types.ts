@@ -241,6 +241,15 @@ export interface LookupJob {
 
 export type SeriesKind = 'festival' | 'tour';
 
+export type LogoTreatment = 'full_color' | 'mono_dark' | 'mono_light';
+
+export interface LogoMeta {
+  logoKey?: string | null;
+  logoWidth?: number | null;
+  logoHeight?: number | null;
+  logoTreatment?: LogoTreatment | null;
+}
+
 export interface SeriesRecord {
   slug: string;
   name: string;
@@ -249,6 +258,16 @@ export interface SeriesRecord {
   brandId?: string;
   // Optional headlining canonical artist keys for solo or co-headlined tours (migration 0087).
   artistKeys?: string[];
+  // Optional series-specific logo override (migration 0103); falls back to brand logo at read time.
+  logoKey?: string | null;
+  logoWidth?: number | null;
+  logoHeight?: number | null;
+  logoTreatment?: LogoTreatment | null;
+  // Brand logo carried on read for Manage UI inheritance display (read-only).
+  brandLogoKey?: string | null;
+  brandLogoWidth?: number | null;
+  brandLogoHeight?: number | null;
+  brandLogoTreatment?: LogoTreatment | null;
   // What sets this series apart inside its brand (0058): a place for a festival ("SoCal"), the tour name for a
   // tour ("Duality Tour"). Absent when the brand alone names it. The shown name is built by seriesDisplayName.
   qualifier?: string;
@@ -354,6 +373,11 @@ export interface Edition {
   // Optional canonical headlining artist keys for standalone concerts (0102).
   // Same rule as weather/format: undefined keeps the stored value, null or [] clears it.
   artistKeys?: string[] | null;
+  // Read-only resolved festival logo (series override ?? brand logo, 0103).
+  logoKey?: string;
+  logoWidth?: number;
+  logoHeight?: number;
+  logoTreatment?: LogoTreatment;
 }
 
 // How an edition's Format was filled: who or what, why, from which inputs, and the page quote when one stated it.

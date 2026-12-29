@@ -7,9 +7,11 @@ import {
   BrandError,
   artistsOf,
   brandKey,
+  logoOf,
   normalizeBrandName,
   organizersOf,
   planArtists,
+  planLogo,
   planMerge,
   planOrganization,
   planRename,
@@ -17,6 +19,8 @@ import {
   type BrandChangeRecord,
   type BrandRow,
   type EditionBrief,
+  type LogoMeta,
+  type LogoTreatment,
   type SeriesLink,
 } from './plan';
 
@@ -68,6 +72,7 @@ async function commit(deps: ApplyDeps, change: BrandChangeRecord): Promise<Brand
     aliases: [...change.after.aliases],
     organizationIds: organizersOf(change.after),
     artistKeys: artistsOf(change.after),
+    ...logoOf(change.after),
   };
   if (change.operation === 'merge') {
     await store.moveSeries(change.seriesMoved.map((s) => s.slug), change.brandId);
@@ -108,6 +113,15 @@ export async function setBrandArtists(
 ): Promise<BrandHistoryRow> {
   const brand = await requireBrand(deps.store, brandId);
   return commit(deps, planArtists(brand, artistKeys, (deps.at ?? nowIso)()));
+}
+
+export async function setBrandLogo(
+  deps: ApplyDeps,
+  brandId: string,
+  logo: LogoMeta,
+): Promise<BrandHistoryRow> {
+  const brand = await requireBrand(deps.store, brandId);
+  return commit(deps, planLogo(brand, logo, (deps.at ?? nowIso)()));
 }
 
 export async function mergeBrands(deps: ApplyDeps, sourceId: string, targetId: string): Promise<BrandHistoryRow> {
@@ -152,6 +166,7 @@ export function createMemoryBrandStore(
     aliases: [...b.aliases],
     organizationIds: [...b.organizationIds],
     artistKeys: artistsOf(b),
+    ...logoOf(b),
   });
   const brandMap = new Map(brands.map((b) => [b.id, copy(b)]));
   const seriesMap = new Map(series.map((s) => [s.slug, { ...s }]));
@@ -232,8 +247,13 @@ export function createSupabaseBrandStore(db: SupabaseClient): BrandStore {
   };
   const isMissingArtistKeys = (err: { message?: string } | null | undefined) =>
     /artist_keys/i.test(err?.message ?? '') && /does not exist|schema cache/i.test(err?.message ?? '');
+  const isMissingLogoCols = (err: { message?: string } | null | undefined) =>
+    /logo_(?:key|width|height|treatment)/i.test(err?.message ?? '') && /does not exist|schema cache/i.test(err?.message ?? '');
+  const validTreatment = (v: unknown): LogoTreatment | null =>
+    v === 'full_color' || v === 'mono_dark' || v === 'mono_light' ? v : null;
   // organization_ids (migration 0080) holds every organizer; a row with an empty list and an organization_id
   // reads as that one organizer. artist_keys (migration 0087) holds optional curating/founding artist keys.
+  // logo_* (migration 0103) holds optional festival/brand logo metadata.
   const toRow = (r: any): BrandRow => ({
     id: r.id,
     name: r.name,
@@ -245,24 +265,37 @@ export function createSupabaseBrandStore(db: SupabaseClient): BrandStore {
           ? [r.organization_id]
           : [],
     artistKeys: Array.isArray(r.artist_keys) ? r.artist_keys : [],
+    ...(r.logo_key
+      ? {
+          logoKey: String(r.logo_key),
+          logoWidth: typeof r.logo_width === 'number' ? r.logo_width : null,
+          logoHeight: typeof r.logo_height === 'number' ? r.logo_height : null,
+          logoTreatment: validTreatment(r.logo_treatment) ?? 'full_color',
+        }
+      : { logoKey: null, logoWidth: null, logoHeight: null, logoTreatment: null }),
   });
-  const COLUMNS = 'id, name, aliases, organization_id, organization_ids, artist_keys';
+  const COLUMNS = 'id, name, aliases, organization_id, organization_ids, artist_keys, logo_key, logo_width, logo_height, logo_treatment';
+  const NO_LOGO_COLUMNS = 'id, name, aliases, organization_id, organization_ids, artist_keys';
   const LEGACY_COLUMNS = 'id, name, aliases, organization_id, organization_ids';
+  const selectBrands = async <T extends { error: any }>(run: (cols: string) => Promise<T>): Promise<T> => {
+    let res = await run(COLUMNS);
+    if (isMissingLogoCols(res.error)) res = await run(NO_LOGO_COLUMNS);
+    if (isMissingArtistKeys(res.error)) res = await run(LEGACY_COLUMNS);
+    return res;
+  };
   return {
     async listBrands() {
-      let res = await db.from('brands').select(COLUMNS);
-      if (isMissingArtistKeys(res.error)) res = await db.from('brands').select(LEGACY_COLUMNS);
+      const res = await selectBrands(async (cols) => await db.from('brands').select(cols));
       fail('listBrands', res.error);
       return (res.data ?? []).map(toRow);
     },
     async getBrand(id) {
-      let res = await db.from('brands').select(COLUMNS).eq('id', id).maybeSingle();
-      if (isMissingArtistKeys(res.error)) res = await db.from('brands').select(LEGACY_COLUMNS).eq('id', id).maybeSingle();
+      const res = await selectBrands(async (cols) => await db.from('brands').select(cols).eq('id', id).maybeSingle());
       fail('getBrand', res.error);
       return res.data ? toRow(res.data) : null;
     },
     async listBrandsByArtistKey(artistKey) {
-      const res = await db.from('brands').select(COLUMNS).contains('artist_keys', [artistKey]);
+      const res = await selectBrands(async (cols) => await db.from('brands').select(cols).contains('artist_keys', [artistKey]));
       if (isMissingArtistKeys(res.error)) return [];
       fail('listBrandsByArtistKey', res.error);
       return (res.data ?? []).map(toRow);
@@ -291,6 +324,7 @@ export function createSupabaseBrandStore(db: SupabaseClient): BrandStore {
       }
     },
     async saveBrand(row) {
+      const logo = logoOf(row);
       const payload: Record<string, any> = {
         id: row.id,
         name: row.name,
@@ -300,9 +334,20 @@ export function createSupabaseBrandStore(db: SupabaseClient): BrandStore {
         organization_ids: row.organizationIds,
         organization_id: row.organizationIds[0] ?? null,
         artist_keys: artistsOf(row),
+        logo_key: logo.logoKey ?? null,
+        logo_width: logo.logoWidth ?? null,
+        logo_height: logo.logoHeight ?? null,
+        logo_treatment: logo.logoTreatment ?? null,
         updated_at: new Date().toISOString(),
       };
       let res = await db.from('brands').upsert(payload);
+      if (isMissingLogoCols(res.error)) {
+        delete payload.logo_key;
+        delete payload.logo_width;
+        delete payload.logo_height;
+        delete payload.logo_treatment;
+        res = await db.from('brands').upsert(payload);
+      }
       if (isMissingArtistKeys(res.error)) {
         delete payload.artist_keys;
         res = await db.from('brands').upsert(payload);
