@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { LogoTreatment } from '../server/lineup/types';
 import { LOGO_TREATMENT_OPTIONS, prepareLogoFileForUpload } from '../services/logoUpload';
-import { processLogoDataUrl, type LogoProcessMode } from '../services/logoProcess';
+import { detectLogoTreatmentFromDataUrl, processLogoDataUrl, type LogoProcessMode } from '../services/logoProcess';
 import { FestivalLogoMark } from './FestivalLogoMark';
 import { Button } from './ui/Button';
 import { Equalizer } from './ui/Equalizer';
@@ -109,6 +109,8 @@ export const LogoUploadPanel: React.FC<LogoUploadPanelProps> = ({
       setAutoTrim(true);
       setSourceDataUrl(prepared.dataUrl);
       setDraftDataUrl(prepared.dataUrl);
+      const detected = await detectLogoTreatmentFromDataUrl(prepared.dataUrl);
+      setDraftTreatment(detected);
       if (prepared.rasterizedFromSvg) {
         setRasterNote('SVG rasterized to transparent PNG in your browser before upload.');
       }

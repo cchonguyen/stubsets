@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  detectLogoTreatmentRgba,
   extractMonoMarkRgba,
   removeSolidBackgroundRgba,
   sampleCornerColor,
@@ -89,4 +90,28 @@ test('sortItems supports secondaryCount for Brands Most editions sort', () => {
   assert.deepEqual(byEditions.map((i) => i.id), ['c', 'b', 'a']);
   const bySeries = sortItems(items, 'count');
   assert.deepEqual(bySeries.map((i) => i.id), ['a', 'c', 'b']);
+});
+
+test('detectLogoTreatmentRgba auto-detects transparent white, black, and colorful logos', () => {
+  // Transparent canvas with white mark -> mono_light
+  const whiteMono = makeImage(4, 4, [0, 0, 0, 0]);
+  setPx(whiteMono, 4, 1, 1, [250, 250, 250, 255]);
+  setPx(whiteMono, 4, 2, 1, [245, 245, 248, 255]);
+  assert.equal(detectLogoTreatmentRgba(whiteMono, 4, 4), 'mono_light');
+
+  // Transparent canvas with black mark -> mono_dark
+  const blackMono = makeImage(4, 4, [0, 0, 0, 0]);
+  setPx(blackMono, 4, 1, 1, [15, 15, 15, 255]);
+  setPx(blackMono, 4, 2, 1, [25, 25, 25, 255]);
+  assert.equal(detectLogoTreatmentRgba(blackMono, 4, 4), 'mono_dark');
+
+  // Transparent canvas with colorful mark -> full_color
+  const colorful = makeImage(4, 4, [0, 0, 0, 0]);
+  setPx(colorful, 4, 1, 1, [240, 40, 120, 255]);
+  setPx(colorful, 4, 2, 1, [40, 180, 250, 255]);
+  assert.equal(detectLogoTreatmentRgba(colorful, 4, 4), 'full_color');
+
+  // Fully opaque white box (no transparency) -> stays full_color
+  const opaqueBox = makeImage(4, 4, [255, 255, 255, 255]);
+  assert.equal(detectLogoTreatmentRgba(opaqueBox, 4, 4), 'full_color');
 });
