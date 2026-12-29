@@ -47,7 +47,7 @@ export function needsEntityRelink(before: LoggedEvent, after: LoggedEvent): bool
   return false;
 }
 
-export async function putEventUnlinked(store: LineupStore, event: LoggedEvent): Promise<void> {
+export async function putEventUnlinked(store: Pick<LineupStore, 'putEvent'>, event: LoggedEvent): Promise<void> {
   const direct = (store as any)[UNLINKED_PUT] as ((ev: LoggedEvent) => Promise<void>) | undefined;
   if (direct) return direct(event);
   await store.putEvent(event);
