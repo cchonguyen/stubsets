@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -7,6 +8,14 @@ import express from 'express';
 import { dispatch } from './helpers/testApp.ts';
 import { eventsRouter, type EventsRunner } from '../src/server/events/routes.ts';
 import { runQueuedResearch, type DetailFinder } from '../src/server/events/details.ts';
+import {
+  candidateId,
+  canonicalizeCandidateUrl,
+  commitBackgroundEventUpdate,
+  dedupeCandidateIds,
+} from '../src/server/events/backgroundCommit.ts';
+import { withEntityLinks } from '../src/server/entities/linkingStore.ts';
+import { makeBudget, runWithBudget } from '../src/server/lineup/budget.ts';
 import { newEvent } from '../src/server/events/service.ts';
 import { FileLineupStore } from '../src/server/lineup/store/fileStore.ts';
 import type { PipelineDeps } from '../src/server/lineup/pipeline.ts';
@@ -169,4 +178,89 @@ test('without research: true (imports) or without a queue, nothing is enqueued a
     assert.equal(noQueue.json().research, undefined);
     assert.deepEqual(sent, []);
   });
+});
+
+test('commitBackgroundEventUpdate skips entity reads on a real withEntityLinks store and commits inside runReserved()', async () => {
+  await withStore(async (rawStore) => {
+    let entityReads = 0;
+    const origListEntities = rawStore.listEntities.bind(rawStore);
+    rawStore.listEntities = async () => {
+      entityReads += 1;
+      return origListEntities();
+    };
+    const linkedStore = withEntityLinks(rawStore);
+    const ev = newEvent('carly rae jepsen bill graham', NOW);
+    await rawStore.putEvent(ev);
+
+    // Spend ordinary budget down to the ordinary ceiling (only reserved calls left) to prove runReserved() works.
+    const budget = makeBudget();
+    budget.used = budget.limit - budget.reserve;
+    const res = await runWithBudget(budget, () =>
+      commitBackgroundEventUpdate(linkedStore, ev.id, {
+        stillWanted: (latest) => latest.details.status === 'pending',
+        buildNext: (latest) => ({
+          ...latest,
+          details: { ...latest.details, status: 'choose', notes: ['done'] },
+          updatedAt: NOW.toISOString(),
+        }),
+      }),
+    );
+    assert.equal(res.outcome, 'written');
+    assert.equal(res.unlinked, true);
+    assert.equal(entityReads, 0, 'unlinked commit must skip entity-table scans on a real linkingStore');
+    assert.equal((await rawStore.getEvent(ev.id))?.details.status, 'choose');
+  });
+});
+
+test('candidateId is deterministic, strips only tracking params, prefers structured URLs, and dedupes collisions', () => {
+  assert.equal(
+    canonicalizeCandidateUrl('https://www.setlist.fm/setlist/x-1b917940.html?utm_source=brave&id=42&fbclid=abc#top'),
+    'setlist.fm/setlist/x-1b917940.html?id=42',
+  );
+  assert.equal(
+    canonicalizeCandidateUrl('https://m.setlist.fm/setlist/x-1b917940.html?id=42'),
+    'setlist.fm/setlist/x-1b917940.html?id=42',
+  );
+  const id1 = candidateId({
+    startDate: '2019-06-28',
+    sources: [{ sourceType: 'setlistfm', sourceUrl: 'https://www.setlist.fm/setlist/x-1b917940.html' }],
+  });
+  const id2 = candidateId({
+    startDate: '2019-06-28',
+    venue: 'Bill Graham Civic Auditorium',
+    sources: [
+      { sourceType: 'discovered', sourceUrl: 'https://a.example.com/early' },
+      { sourceType: 'setlistfm', sourceUrl: 'https://m.setlist.fm/setlist/x-1b917940.html?utm_medium=web' },
+    ],
+  });
+  assert.equal(id1, id2, 'structured API URL priority keeps candidate ID stable across merged sources and added venue');
+  assert.match(id1, /^cand:[0-9a-f]{16}$/);
+
+  const deduped = dedupeCandidateIds([
+    { id: id1, startDate: '2019-06-28', sources: [] },
+    { id: id1, startDate: '2019-06-28', sources: [] },
+    { id: id1, startDate: '2019-06-28', sources: [] },
+  ]);
+  assert.deepEqual(
+    deduped.map((c) => c.id),
+    [id1, `${id1}-2`, `${id1}-3`],
+  );
+});
+
+test('static ratchet: Stage 1 background consumers must commit only through commitBackgroundEventUpdate', () => {
+  const root = process.cwd();
+  const checks: Array<{ file: string; fnStart: RegExp }> = [
+    { file: 'src/server/events/details.ts', fnStart: /export async function runQueuedResearch\b/ },
+    { file: 'src/server/events/detailsGemini.ts', fnStart: /export async function runReaderPage\b/ },
+    { file: 'src/server/events/deepSearch.ts', fnStart: /export async function runDeepSearch\b/ },
+    { file: 'src/server/events/backfillResearch.ts', fnStart: /export async function runResearchBackfill\b/ },
+  ];
+  for (const { file, fnStart } of checks) {
+    const src = readFileSync(path.join(root, file), 'utf8');
+    const match = fnStart.exec(src);
+    assert.ok(match, `expected function in ${file}`);
+    const body = src.slice(match.index, match.index + 3500);
+    assert.doesNotMatch(body, /\bstore\.putEvent\s*\(/, `${file} must not call store.putEvent() directly in background consumer`);
+    assert.doesNotMatch(body, /\bputEventUnlinked\s*\(/, `${file} must not call putEventUnlinked() directly in background consumer`);
+  }
 });

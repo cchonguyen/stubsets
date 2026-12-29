@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { candidateId } from './backgroundCommit';
 import { isoDate, MONTH_PATTERN, monthIndex } from '../lineup/months';
 import { findDates } from './parse';
 import { CODES, splitCity } from './regions';
@@ -219,7 +219,7 @@ export function parsePastedEventTextWithDiagnostics(
   if (!fields.length) return finish(null, datesFoundCount, extractedFields);
 
   const candidate: DetailCandidate = {
-    id: randomUUID(),
+    id: candidateId({ startDate: dateHit?.startDate, venue, name: title }),
     ...(title ? { name: title } : {}),
     ...(dateHit?.startDate ? { startDate: dateHit.startDate } : {}),
     ...(dateHit?.endDate ? { endDate: dateHit.endDate } : {}),

@@ -174,8 +174,15 @@ test('deep search keeps a pick made while it ran', async () => {
   const mem = memory(ev);
   const picked = { ...ev, startDate: '2024-10-05', city: 'Los Angeles', details: { ...ev.details, status: 'matched' as const } };
   let reads = 0;
-  const racing = { ...mem, getEvent: async () => (++reads === 1 ? ev : picked) };
-  await runDeepSearch({ store: racing, settings: store, reader, fetcher, braveKey: 'k', now: NOW }, ev.id);
+  const racing = {
+    ...mem,
+    getEvent: async () => {
+      if (++reads === 1) return ev;
+      await mem.putEvent(picked);
+      return picked;
+    },
+  };
+  assert.equal(await runDeepSearch({ store: racing, settings: store, reader, fetcher, braveKey: 'k', now: NOW }, ev.id), 'skipped');
   assert.equal(mem.get().details.status, 'matched');
   assert.equal(mem.get().city, 'Los Angeles');
   assert.equal(mem.get().details.candidates.length, 0);

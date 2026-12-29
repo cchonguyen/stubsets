@@ -1,8 +1,7 @@
-import { randomUUID } from 'node:crypto';
 import type { EditionWeekend, Fetcher } from '../lineup/types';
 import { QuotaExhaustedError } from '../lineup/quota';
 import { BudgetExhausted, currentBudget } from '../lineup/budget';
-import { needsEntityRelink, putEventUnlinked } from '../entities/linkingStore';
+import { candidateId, commitBackgroundEventUpdate } from './backgroundCommit';
 import { HttpError } from '../lineup/http';
 import type { GuardedReader } from '../reader/guardedReader';
 import { domainOf, htmlToText, isVerbatim, normalizeName } from '../lineup/text';
@@ -481,22 +480,28 @@ export async function runReaderPage(
       notes.push(`gemini (auto): stopped, ${err.reason}`);
     }
   }
-  // Re-read before committing: the event may have been deleted, edited, or filled while
-  // the page fetch and reader call were in flight. Never overwrite newer user state.
-  const latest = await store.getEvent(eventId);
-  if (!latest || !rung4Wanted(latest)) return 'skipped';
-  let next: LoggedEvent = latest;
-  if (candidate && dayCovered(candidate, latest.startDate!)) {
-    next = applyCandidate(latest, candidate, false, ['venue', 'city', 'country']);
-    next.details = { ...latest.details, candidates: mergeCandidates([...latest.details.candidates, candidate]) };
-    outcome = next.venue !== latest.venue || next.city !== latest.city || next.country !== latest.country ? 'applied' : 'nothing';
-  }
-  next = { ...next, details: { ...next.details, notes: [...(next.details.notes ?? []), ...notes] }, updatedAt: now.toISOString() };
-  if (needsEntityRelink(latest, next)) {
-    await store.putEvent(next);
-  } else {
-    await putEventUnlinked(store, next);
-  }
+  // Re-read and commit via the shared background commit primitive.
+  // Never bumps details.checkedAt on partial fills so queued Page 1 cannot self-abort queued Page 2.
+  const commit = await commitBackgroundEventUpdate(store, eventId, {
+    stillWanted: (latest) =>
+      rung4Wanted(latest) &&
+      latest.details.checkedAt === event.details.checkedAt &&
+      latest.details.status === event.details.status,
+    buildNext: (latest) => {
+      let next: LoggedEvent = latest;
+      if (candidate && dayCovered(candidate, latest.startDate!)) {
+        next = applyCandidate(latest, candidate, false, ['venue', 'city', 'country']);
+        next.details = { ...latest.details, candidates: mergeCandidates([...latest.details.candidates, candidate]) };
+        outcome = next.venue !== latest.venue || next.city !== latest.city || next.country !== latest.country ? 'applied' : 'nothing';
+      }
+      return {
+        ...next,
+        details: { ...next.details, notes: [...(next.details.notes ?? []), ...notes] },
+        updatedAt: now.toISOString(),
+      };
+    },
+  });
+  if (commit.outcome !== 'written') return 'skipped';
   return outcome;
 }
 
@@ -641,7 +646,7 @@ export function checkedCandidate(
   }
 
   const c: DetailCandidate = {
-    id: randomUUID(),
+    id: candidateId({ startDate, sources: [{ sourceType: 'discovered', sourceUrl: url }] }),
     startDate,
     endDate,
     ...(weekends ? { weekends } : {}),

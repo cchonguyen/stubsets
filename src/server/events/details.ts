@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { Fetcher, SourceType } from '../lineup/types';
 import { createRateLimitedFetcher, HttpError, parseJson } from '../lineup/http';
 import { InputError } from '../lineup/pipeline';
@@ -22,7 +21,7 @@ import { memberEntryPlace } from '../canon/draftEdition';
 import { resolvedEditionDates } from './inherit';
 import type { GuardedReader } from '../reader/guardedReader';
 import { currentBudget } from '../lineup/budget';
-import { needsEntityRelink, putEventUnlinked } from '../entities/linkingStore';
+import { candidateId, commitBackgroundEventUpdate, dedupeCandidateIds } from './backgroundCommit';
 import { startTrace, type Trace } from '../telemetry/trace';
 import { geminiReader } from './detailsGemini';
 import { cleanSeriesName, tourSuffixVariants } from '../lineup/seriesResolve';
@@ -257,7 +256,8 @@ function candidate(
     'id' | 'sources'
   >;
   const fields = EVENT_FIELDS.filter((f) => clean[f]);
-  return { id: randomUUID(), ...clean, sources: [{ sourceType, sourceUrl, fields }] };
+  const sources = [{ sourceType, sourceUrl, fields }];
+  return { id: candidateId({ ...clean, sources }), ...clean, sources };
 }
 
 // Ticketmaster Discovery: listings for upcoming and recent events.
@@ -599,7 +599,7 @@ export function mergeCandidates(all: DetailCandidate[]): DetailCandidate[] {
     // Preserve origin only when every merged candidate shares the same origin.
     if (same.origin !== c.origin) delete same.origin;
   }
-  return out;
+  return dedupeCandidateIds(out);
 }
 
 // Venue match: either name contains the other (after normalizing). Empty on either side is never a match.
@@ -842,7 +842,7 @@ export function groupWeekendCandidates(candidates: DetailCandidate[], eventName?
   for (let i = 0; i < candidates.length; i++) {
     if (!used.has(i)) out.push(candidates[i]);
   }
-  return out;
+  return dedupeCandidateIds(out);
 }
 
 const MAX_PLACE_PAGES = 2; // 1 page for the Brave finder plus 2 for addPlaces keeps the shared total at 3
@@ -1045,7 +1045,7 @@ function editionCandidate(e: Edition, weekend?: number): DetailCandidate {
   const clean = Object.fromEntries(Object.entries(facts).filter(([, v]) => typeof v === 'string' && v.trim())) as Omit<DetailCandidate, 'id' | 'sources'>;
   // The catalog edition is the source; SourceType has no 'edition', so the stored FieldSource is rewritten by the caller.
   return {
-    id: randomUUID(),
+    id: candidateId({ editionId: e.id }),
     editionId: e.id,
     ...(e.seriesName ? { seriesName: e.seriesName } : {}),
     ...(e.weekends?.length ? { weekends: e.weekends } : {}),
@@ -1339,7 +1339,7 @@ export async function researchEvent(
       const tier0Candidates: DetailCandidate[] = verified.map((ed) => {
         const fields = EVENT_FIELDS.filter((f) => Boolean(ed[f]));
         return {
-          id: randomUUID(),
+          id: candidateId({ editionId: ed.id }),
           editionId: ed.id,
           seriesSlug: blurb.seriesSlug,
           seriesName: blurb.seriesName,
@@ -1757,34 +1757,28 @@ export async function runQueuedResearch(
   const trace = startTrace('research', { eventId });
   try {
     const updated = await researchEvent(event, finders, fetcher, now, undefined, catalog, { trace });
-    // Re-read before committing: if a manual check, paste, pick, or delete happened while
-    // this queue job was in flight, never clobber the newer state with a stale snapshot.
-    const latest = await store.getEvent(eventId);
-    if (!latest || latest.details.status !== 'pending') return null;
-    const toSave: LoggedEvent =
-      latest.updatedAt === event.updatedAt
-        ? updated
-        : {
-            ...latest,
-            startDate: latest.startDate ?? updated.startDate,
-            endDate: latest.endDate ?? updated.endDate,
-            venue: latest.venue ?? updated.venue,
-            city: latest.city ?? updated.city,
-            region: latest.region ?? updated.region,
-            country: latest.country ?? updated.country,
-            year: latest.year ?? updated.year,
-            month: latest.startDate ?? updated.startDate ? undefined : (latest.month ?? updated.month),
-            sources: { ...updated.sources, ...latest.sources },
-            details: updated.details,
-            editionId: latest.editionId ?? updated.editionId,
-            updatedAt: updated.updatedAt,
-          };
-    if (needsEntityRelink(latest, toSave)) {
-      await store.putEvent(toSave);
-    } else {
-      await putEventUnlinked(store, toSave);
-    }
-    return toSave;
+    const commit = await commitBackgroundEventUpdate(store, eventId, {
+      stillWanted: (latest) => latest.details.status === 'pending' && latest.details.checkedAt === event.details.checkedAt,
+      buildNext: (latest) =>
+        latest.updatedAt === event.updatedAt
+          ? updated
+          : {
+              ...latest,
+              startDate: latest.startDate ?? updated.startDate,
+              endDate: latest.endDate ?? updated.endDate,
+              venue: latest.venue ?? updated.venue,
+              city: latest.city ?? updated.city,
+              region: latest.region ?? updated.region,
+              country: latest.country ?? updated.country,
+              year: latest.year ?? updated.year,
+              month: latest.startDate ?? updated.startDate ? undefined : (latest.month ?? updated.month),
+              sources: { ...updated.sources, ...latest.sources },
+              details: updated.details,
+              editionId: latest.editionId ?? updated.editionId,
+              updatedAt: updated.updatedAt,
+            },
+    });
+    return commit.event;
   } finally {
     const b = currentBudget();
     if (b && startUsed !== null) trace.subrequests(Math.max(0, b.used - startUsed));
