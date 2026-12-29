@@ -1,0 +1,164 @@
+/* Gig Poster Studio styles (docs/specs/gig-poster-studio.md).
+   Uses only fonts already loaded in app.html. */
+
+.gp-frame {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: 6px;
+  background-color: var(--gp-paper);
+  color: var(--gp-ink);
+  box-shadow: 0 22px 48px -18px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(128 128 128 / 0.22);
+  isolation: isolate;
+  user-select: none;
+}
+
+.gp-frame--4-5 {
+  aspect-ratio: 4 / 5;
+}
+
+.gp-frame--9-16 {
+  aspect-ratio: 9 / 16;
+  max-width: 390px;
+}
+
+.gp-grain {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  opacity: 0.22;
+  mix-blend-mode: var(--gp-blend);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .45 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.gp-inner {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  padding: clamp(16px, 4.2%, 28px);
+  box-sizing: border-box;
+}
+
+.gp-btn {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  border-radius: 3px;
+  transition: opacity 120ms ease, color 120ms ease;
+}
+
+.gp-btn:hover {
+  color: var(--gp-spot1);
+}
+
+.gp-btn:focus-visible {
+  outline: 2px solid var(--gp-spot1);
+  outline-offset: 2px;
+}
+
+/* Risograph misregistration overprint headline */
+.gp-riso-title-wrap {
+  position: relative;
+  display: inline-block;
+  line-height: 0.88;
+}
+
+.gp-riso-title-ghost {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--gp-spot2);
+  mix-blend-mode: var(--gp-blend);
+  transform: translate(var(--gp-misreg, 2px), var(--gp-misreg, 2px));
+}
+
+.gp-riso-title-main {
+  position: relative;
+  color: var(--gp-spot1);
+  mix-blend-mode: var(--gp-blend);
+}
+
+/* Duotone top-artist portrait stamp */
+.gp-duotone-wrap {
+  position: relative;
+  overflow: hidden;
+  border: 1.5px solid var(--gp-ink);
+  background-color: var(--gp-spot1);
+}
+
+.gp-duotone-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 22%;
+  filter: grayscale(1) contrast(1.35) brightness(1.04);
+  mix-blend-mode: multiply;
+}
+
+.gp-duotone-wrap[data-dark='true'] {
+  background-color: var(--gp-paper);
+}
+
+.gp-duotone-wrap[data-dark='true'] .gp-duotone-img {
+  mix-blend-mode: screen;
+  filter: grayscale(1) contrast(1.3) brightness(0.95);
+}
+
+.gp-duotone-tint {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background-color: var(--gp-spot1);
+  mix-blend-mode: color;
+  opacity: 0.85;
+}
+
+/* Festival logo bounded slot */
+.gp-logo-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 68px;
+  max-height: 24px;
+  color: var(--gp-ink);
+}
+
+.gp-logo-slot--sm {
+  max-width: 40px;
+  max-height: 16px;
+}
+
+.gp-logo-mark {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+}
+
+/* Thermal receipt stamp */
+.gp-thermal-stamp {
+  display: inline-block;
+  border: 2.5px solid var(--gp-spot1);
+  color: var(--gp-spot1);
+  padding: 2px 10px;
+  font-family: 'Anton', Impact, sans-serif;
+  letter-spacing: 0.12em;
+  transform: rotate(-7deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gp-btn {
+    transition: none;
+  }
+}

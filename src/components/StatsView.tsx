@@ -25,6 +25,7 @@ import { ArtistAvatar } from './ui/ArtistAvatar';
 import { useMemberPortraits, type MemberPortraitsResponse } from '../services/portraits';
 import { yearStory } from '../services/yearStory';
 import { YearStory } from './YearStory';
+import { GigPosterStudio } from './gigPoster/GigPosterStudio';
 
 // Count tiles are post-its (docs/specs/landing-look.md): tilts and tones repeat in this order.
 const NOTE_TILTS = [-1.25, 1, -0.75, 1.25, -0.5, 0.75];
@@ -47,6 +48,7 @@ interface StatsViewProps {
   events: LoggedEvent[];
   onOpen: (id: string) => void;
   onOpenTable: (query: string) => void;
+  sample?: () => void;
 }
 
 const MONTHS = MONTH_NAMES;
@@ -428,7 +430,7 @@ const SeriesCard: React.FC<{ rows: SeriesStat[]; onPick: (name: string) => void 
   );
 };
 
-export const StatsView: React.FC<StatsViewProps> = ({ events, onOpen, onOpenTable }) => {
+export const StatsView: React.FC<StatsViewProps> = ({ events, onOpen, onOpenTable, sample }) => {
   // Marks the start of this visit before the bars first render, so they grow in once.
   useState(() => {
     openedAt = Date.now();
@@ -656,6 +658,26 @@ export const StatsView: React.FC<StatsViewProps> = ({ events, onOpen, onOpenTabl
           )}
         </section>
       )}
+
+      <section className={`${card} space-y-3`} aria-label="Gig Poster Studio">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 className={title}>Gig Poster Studio</h2>
+            <p className="text-xs text-text-muted">
+              Interactive concert posters built from your attended log. Click any artist or show to inspect.
+            </p>
+          </div>
+        </div>
+        <GigPosterStudio
+          events={events}
+          portraits={portraits}
+          today={today}
+          years={reviewYears}
+          defaultYear={year ?? null}
+          sample={sample}
+          onOpenEvent={onOpen}
+        />
+      </section>
 
       <section className="grid gap-3 sm:grid-cols-2">
         <Ranking name="Top artists" rows={ranks.artist} empty="Mark who you saw on an event to rank artists." portraits={portraits} onPick={(r) => filter('artist', r.key)} />
