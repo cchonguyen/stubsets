@@ -112,10 +112,28 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
     if (!event) res.status(404).json({ error: 'Event not found.' });
     return event;
   };
-  // Re-reads after putEvent so the response reflects store transforms (entity linking, venue place).
-  const saveEvent = async (event: LoggedEvent): Promise<LoggedEvent> => {
+  // Minimum total subrequests needed for a full entity-linking save:
+  // 4 entity-table reads + up to 3 entity writes + 3 putEvents calls + 1 getEvent re-read.
+  const RELINK_SAVE_MIN_BUDGET = 11;
+  // Central save helper: skips the 4-table entity scan when updating an existing event without
+  // entity-linked field changes (Rule #6), falls back to putEventUnlinked when remaining budget
+  // cannot fit a full relink (preserving the 4-call reserve contract), and tolerates a
+  // BudgetExhausted on the post-write getEvent re-read after putEvent has already committed.
+  const saveEvent = async (event: LoggedEvent, before?: LoggedEvent): Promise<LoggedEvent> => {
+    const needsRelink = !before || needsEntityRelink(before, event);
+    const b = currentBudget();
+    const totalLeft = b ? b.limit - b.used : Number.POSITIVE_INFINITY;
+    if (!needsRelink || (before && totalLeft < RELINK_SAVE_MIN_BUDGET)) {
+      await putEventUnlinked(deps.store, event);
+      return event;
+    }
     await deps.store.putEvent(event);
-    return (await deps.store.getEvent(event.id)) ?? event;
+    try {
+      return (await deps.store.getEvent(event.id)) ?? event;
+    } catch (err) {
+      if (err instanceof BudgetExhausted) return event;
+      throw err;
+    }
   };
   const canonicalCandidate = (e: EditionHeader): DetailCandidate => {
     const raw: Record<string, string | undefined> = {
@@ -160,7 +178,7 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
       // The lookup reads the edition's facts through inheritance; the stored event keeps only what was typed.
       const seen = resolveEvent(event, edition);
       const linked = await startLineupLookup(deps, { ...seen, year: seen.year ?? edition.year });
-      current = await saveEvent({ ...event, lineupJobId: linked.event.lineupJobId, updatedAt: linked.event.updatedAt });
+      current = await saveEvent({ ...event, lineupJobId: linked.event.lineupJobId, updatedAt: linked.event.updatedAt }, event);
       job = linked.job;
     } catch {
       // The plain saved event stands.
@@ -170,7 +188,7 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
     try {
       const got = await weatherForEdition(deps.store, edition, current, deps.fetcher, deps.now());
       if (got.weather) {
-        current = await saveEvent({ ...current, weather: got.weather, updatedAt: deps.now().toISOString() });
+        current = await saveEvent({ ...current, weather: got.weather, updatedAt: deps.now().toISOString() }, current);
       }
     } catch {
       // No weather is stored.
@@ -644,13 +662,7 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
         const { seriesSlug: _old, ...rest } = patched;
         updated = seriesSlug ? { ...rest, seriesSlug } : rest;
       }
-      let stored: LoggedEvent;
-      if (needsEntityRelink(event, updated)) {
-        stored = await saveEvent(updated);
-      } else {
-        await putEventUnlinked(deps.store, updated);
-        stored = updated;
-      }
+      let stored = await saveEvent(updated, event);
       await recordOverrides(deps.store, stored, changes);
       // The series it had may now be used by no event (a part-typed name, or a changed one): remove that record, logged and undoable.
       if (body.series !== undefined && event.series && normalizeName(event.series) !== normalizeName(stored.series ?? '')) {
@@ -662,7 +674,7 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
         try {
           const d = await ensureDraftEdition(deps.store, stored, deps.now());
           if (d) {
-            stored = await saveEvent(d.event);
+            stored = await saveEvent(d.event, stored);
             edition = d.edition;
           }
         } catch (err) {
@@ -698,9 +710,7 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
         : await deps.store.getEdition(event.editionId);
       const fields = Array.isArray(req.body?.fields) ? req.body.fields : undefined;
       const updated = resetEventOverrides(event, edition, deps.now(), fields);
-      const stored = needsEntityRelink(event, updated)
-        ? await saveEvent(updated)
-        : (await putEventUnlinked(deps.store, updated), updated);
+      const stored = await saveEvent(updated, event);
       const [venueFormats, tourSiblings] = edition
         ? await Promise.all([
             loadVenueFormats(deps.store, [edition]),
@@ -720,7 +730,7 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
       if (!event) return;
       if (!event.editionId) return res.status(400).json({ error: 'That event is not linked to an edition.' });
       const updated = unlinkEvent(event, deps.now());
-      res.json({ event: await saveEvent(updated) });
+      res.json({ event: await saveEvent(updated, event) });
     } catch (err) {
       fail(res, err);
     }
@@ -777,7 +787,7 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
         if (stops.length === 1) targetId = stops[0].editionId;
         if (stops.length > 1) {
           const candidates = await tourCandidates(stops.map((s) => s.editionId));
-          const saved = await saveEvent({ ...base, startDate: date, details: { ...base.details, status: 'candidates', candidates, notes: [tourNightsNote(stops.length, rejected.subjectKey ? (rejected.performances.find((p) => p.artistKey === rejected.subjectKey)?.name ?? null) : null, rejected.venue ?? null, 'Pick yours.')] } });
+          const saved = await saveEvent({ ...base, startDate: date, details: { ...base.details, status: 'candidates', candidates, notes: [tourNightsNote(stops.length, rejected.subjectKey ? (rejected.performances.find((p) => p.artistKey === rejected.subjectKey)?.name ?? null) : null, rejected.venue ?? null, 'Pick yours.')] } }, event);
           return res.json({ event: saved });
         }
         if (stops.length === 0) {
@@ -818,7 +828,7 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
               details: { ...base.details, status: 'matched', candidates: [] },
               updatedAt: now.toISOString(),
             };
-            const saved = await saveEvent(linkedDraft);
+            const saved = await saveEvent(linkedDraft, event);
             const { event: shown, job } = await completeEditionLink(saved, full);
             return res.json(job ? { event: shown, job } : { event: shown });
           }
@@ -837,12 +847,12 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
           details: { ...base.details, status: 'matched', candidates: [] },
           updatedAt: now.toISOString(),
         };
-        const saved = await saveEvent(linkedDraft);
+        const saved = await saveEvent(linkedDraft, event);
         const { event: shown, job } = await completeEditionLink(saved, other);
         return res.json(job ? { event: shown, job } : { event: shown });
       }
 
-      res.json({ event: await saveEvent(applyPatch(base, { startDate: date ?? null }, now)) });
+      res.json({ event: await saveEvent(applyPatch(base, { startDate: date ?? null }, now), event) });
     } catch (err) {
       fail(res, err);
     }
@@ -884,7 +894,7 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
       } catch (err) {
         if (!(err instanceof BudgetExhausted)) throw err;
       }
-      const saved = await runReserved(() => saveEvent(updated));
+      const saved = await runReserved(() => saveEvent(updated, event));
       // Reader inferences go to the shared edition, so only the owner (or a single-user install) writes them.
       const member = currentMember();
       if (inferred.length && saved.editionId && (!member || member.role === 'owner')) {
@@ -947,7 +957,7 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
         },
         updatedAt: nowIso,
       };
-      const saved = await saveEvent(updated);
+      const saved = await saveEvent(updated, event);
       console.log(JSON.stringify(diagnostics));
       res.json({ event: saved, diagnostics });
     } catch (err) {
@@ -972,7 +982,7 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
       const event = await load(req.params.id, res);
       if (!event) return;
       // "Keep mine" (Stage 5.3): removes the near matches and changes nothing else.
-      if (req.body?.keepMine === true) return res.json({ event: await saveEvent(dismissNearMatches(event, deps.now())) });
+      if (req.body?.keepMine === true) return res.json({ event: await saveEvent(dismissNearMatches(event, deps.now()), event) });
       const fields = Array.isArray(req.body?.fields) ? req.body.fields : undefined;
       const candidateId = typeof req.body?.candidateId === 'string' ? req.body.candidateId : undefined;
       const rawOrigin = typeof req.body?.resolutionOrigin === 'string' ? (req.body.resolutionOrigin as ResolutionOrigin) : undefined;
@@ -996,7 +1006,7 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
           });
         }
         try {
-          return await saveEvent(ev);
+          return await saveEvent(ev, event);
         } finally {
           clearPendingResolutionOrigin(ev.id);
         }
@@ -1134,7 +1144,7 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
         },
         updatedAt: nowIso,
       };
-      const saved = await saveEvent(cleared);
+      const saved = await saveEvent(cleared, event);
       const member = currentMember();
       if (runner.kickResearch) {
         try {
@@ -1154,8 +1164,12 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
       );
       const trace = startTrace('research', { eventId: saved.id });
       const updated = await researchEvent(saved, finders, deps.fetcher, deps.now(), undefined, { ...catalog, skipCanon: true }, { trace });
-      await trace.finish(deps.store);
-      res.json({ event: await saveEvent(updated) });
+      try {
+        await trace.finish(deps.store);
+      } catch (err) {
+        if (!(err instanceof BudgetExhausted)) throw err;
+      }
+      res.json({ event: await runReserved(() => saveEvent(updated, saved)) });
     } catch (err) {
       fail(res, err);
     }
@@ -1170,7 +1184,7 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
       const { weather, note } = await lookupWeather(event, deps.fetcher, deps.now());
       if (!weather) return res.json({ event, note });
       const updated = { ...event, weather, updatedAt: deps.now().toISOString() };
-      res.json({ event: await saveEvent(updated) });
+      res.json({ event: await saveEvent(updated, event) });
     } catch (err) {
       fail(res, err);
     }
