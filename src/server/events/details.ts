@@ -22,6 +22,7 @@ import { resolvedEditionDates } from './inherit';
 import type { GuardedReader } from '../reader/guardedReader';
 import { currentBudget } from '../lineup/budget';
 import { candidateId, commitBackgroundEventUpdate, dedupeCandidateIds } from './backgroundCommit';
+import { rankDiscoveredUrls } from './match';
 import { startTrace, type Trace } from '../telemetry/trace';
 import { geminiReader } from './detailsGemini';
 import { cleanSeriesName, tourSuffixVariants } from '../lineup/seriesResolve';
@@ -852,23 +853,57 @@ const PAGE_READS_PER_SEARCH = 1;
 // venue or city, read the event markup on the pages that gave their date
 // (placeFromPage), a few pages at most. A page that answers adds its own
 // source with the venue and city as the quote.
-export async function addPlaces(candidates: DetailCandidate[], eventName: string, fetcher: Fetcher): Promise<void> {
+export interface AddPlacesStats {
+  pagesFetched: number;
+  resolvedFields: number;
+  dedupedHosts: number;
+  skippedHydrated: number;
+}
+
+export async function addPlaces(
+  candidates: DetailCandidate[],
+  eventName: string,
+  fetcher: Fetcher,
+  opts?: {
+    artistName?: string;
+    isAfterparty?: boolean;
+    skipUrls?: Iterable<string>;
+    refusedHosts?: Iterable<string>;
+  },
+): Promise<AddPlacesStats> {
   let budget = MAX_PLACE_PAGES;
+  const stats: AddPlacesStats = { pagesFetched: 0, resolvedFields: 0, dedupedHosts: 0, skippedHydrated: 0 };
+  const skipSet = new Set(opts?.skipUrls ?? []);
   for (const c of candidates) {
     if ((c.venue && c.city) || !c.startDate) continue;
-    const urls = [...new Set(c.sources.filter((s) => s.sourceType === 'discovered' && s.sourceUrl).map((s) => s.sourceUrl!))];
-    for (const url of urls) {
-      if (budget <= 0) return;
-      if (/(^|\.)axs\.com$/.test(domainOf(url))) continue; // AXS is never scraped
+    const rawItems = c.sources
+      .filter((s) => s.sourceType === 'discovered' && s.sourceUrl)
+      .map((s) => ({ url: s.sourceUrl!, description: s.quote }));
+    const ranked = rankDiscoveredUrls(rawItems, {
+      eventName,
+      isAfterparty: opts?.isAfterparty,
+      skipUrls: skipSet,
+      refusedHosts: opts?.refusedHosts,
+      maxPerRootDomain: 1,
+    });
+    stats.dedupedHosts += ranked.dedupedHosts;
+    stats.skippedHydrated += ranked.skippedCount;
+    for (const url of ranked.urls) {
+      if (budget <= 0) return stats;
       budget--;
+      stats.pagesFetched += 1;
       try {
         const res = await fetcher.get(url, { headers: { Accept: 'text/html' }, timeoutMs: 8000 });
         if (res.status !== 200) continue;
-        const place = placeFromPage(res.body, eventName, c.startDate, c.endDate);
+        const place = placeFromPage(res.body, eventName, c.startDate, c.endDate, {
+          artistName: opts?.artistName,
+          isAfterparty: opts?.isAfterparty,
+        });
         if (!place) continue;
         const fields = (['venue', 'city', 'country'] as const).filter((f) => place[f] && !c[f]);
         if (!fields.length) continue;
         for (const f of fields) c[f] = place[f];
+        stats.resolvedFields += fields.length;
         c.sources.push({ sourceType: 'discovered', sourceUrl: url, fields: [...fields], quote: place.quote });
         break;
       } catch {
@@ -876,6 +911,7 @@ export async function addPlaces(candidates: DetailCandidate[], eventName: string
       }
     }
   }
+  return stats;
 }
 
 const covers = (c: DetailCandidate, date: string) => c.startDate === date || Boolean(c.startDate && c.endDate && c.startDate <= date && date <= c.endDate);
@@ -1691,7 +1727,7 @@ export async function researchEvent(
     const pick = autoPick(autoEligible, event.startDate, event.venue, q.city);
     if (pick) {
       if (!reader && budgetRemaining() >= 6) {
-        await addPlaces([pick], event.name, fetcher);
+        await addPlaces([pick], event.name, fetcher, { artistName: q.artistName, isAfterparty: q.isAfterparty });
       }
       const near = nearMatches(pick, merged, { startDate: event.startDate, month: event.month, year, venue: event.venue, city: q.city });
       return done(
@@ -1721,7 +1757,7 @@ export async function researchEvent(
   }
   const shown = merged.slice(0, MAX_CANDIDATES);
   if (!reader && budgetRemaining() >= 6) {
-    await addPlaces(shown, event.name, fetcher);
+    await addPlaces(shown, event.name, fetcher, { artistName: q.artistName, isAfterparty: q.isAfterparty });
   }
   return done({ status: 'choose', candidates: shown, notes });
 }

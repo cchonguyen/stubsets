@@ -4,6 +4,8 @@ import express from 'express';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { matchesTypedEvent, rankDiscoveredUrls, registrableRootDomain } from '../src/server/events/match.ts';
+import { placeFromPage } from '../src/server/events/place.ts';
 import { decomposeBlurb, type BlurbStore } from '../src/server/events/blurb.ts';
 import { parsePastedEventText } from '../src/server/events/pasteEventText.ts';
 import { matchesEventRelevance } from '../src/server/lineup/search.ts';
@@ -1409,4 +1411,111 @@ test('CheckDetails disables Apply while pickBusy and renders inline role=alert e
   );
   assert.match(html, /role="alert"[^>]*>That suggestion is no longer available\./);
   assert.match(html, /disabled=""[^>]*>.*Apply/s);
+});
+
+test('Slice 86.2: matchesTypedEvent handles artist+venue, one-way city abbreviations, afterparties, and rejects venue-only traps', () => {
+  // Artist + venue fused without "at" matches JSON-LD split across name + location.name.
+  assert.equal(
+    matchesTypedEvent('carly rae jepsen bill graham', {
+      names: ['Carly Rae Jepsen'],
+      venue: 'Bill Graham Civic Auditorium',
+      city: 'San Francisco, CA',
+    }),
+    true,
+  );
+  // Rule B: venue-only match for a different artist on the same night is rejected.
+  assert.equal(
+    matchesTypedEvent('carly rae jepsen bill graham', {
+      names: ['Zedd'],
+      venue: 'Bill Graham Civic Auditorium',
+      city: 'San Francisco, CA',
+    }),
+    false,
+  );
+  // One-way city abbreviation applies strictly against candidate.city.
+  assert.equal(
+    matchesTypedEvent('carly rae jepsen sf', {
+      names: ['Carly Rae Jepsen'],
+      venue: 'Bill Graham Civic Auditorium',
+      city: 'San Francisco, CA',
+    }),
+    true,
+  );
+  // "dc" matches Washington, DC but NOT Washington state (Seattle, WA / Washington).
+  assert.equal(
+    matchesTypedEvent('carly rae jepsen dc', {
+      names: ['Carly Rae Jepsen'],
+      venue: '9:30 Club',
+      city: 'Washington, DC',
+    }),
+    true,
+  );
+  assert.equal(
+    matchesTypedEvent('carly rae jepsen dc', {
+      names: ['Carly Rae Jepsen'],
+      venue: 'Paramount Theatre',
+      city: 'Seattle, Washington',
+    }),
+    false,
+  );
+  // Afterparty parity: "Seven Lions red rocks after party" matches Gothic Theatre JSON-LD.
+  assert.equal(
+    matchesTypedEvent(
+      { name: 'Seven Lions red rocks after party', artistName: 'Seven Lions', isAfterparty: true },
+      { names: ['Seven Lions'], venue: 'Gothic Theatre', city: 'Englewood, CO' },
+    ),
+    true,
+  );
+  // placeFromPage resolves venue + city from JSON-LD when user fused artist + venue.
+  const html = `<script type="application/ld+json">${JSON.stringify({
+    '@type': 'MusicEvent',
+    name: 'Carly Rae Jepsen',
+    startDate: '2019-06-28',
+    location: {
+      name: 'Bill Graham Civic Auditorium',
+      address: { addressLocality: 'San Francisco', addressRegion: 'CA', addressCountry: 'United States' },
+    },
+  })}</script>`;
+  const place = placeFromPage(html, 'carly rae jepsen bill graham', '2019-06-28');
+  assert.equal(place?.venue, 'Bill Graham Civic Auditorium');
+  assert.equal(place?.city, 'San Francisco, CA');
+});
+
+test('Slice 86.2: rankDiscoveredUrls ranks before root-domain dedupe, preserves 2-level ccTLDs, and honors maxPerRootDomain', () => {
+  assert.equal(registrableRootDomain('https://www.ticketmaster.co.uk/event/1'), 'ticketmaster.co.uk');
+  assert.equal(registrableRootDomain('https://www.eventbrite.co.uk/e/2'), 'eventbrite.co.uk');
+  assert.equal(registrableRootDomain('https://sf.example.com/e/1'), 'example.com');
+
+  const ranked1 = rankDiscoveredUrls(
+    [
+      { url: 'https://blog.example.org/review', title: 'Review' },
+      { url: 'https://www.axs.com/events/123', title: 'AXS' },
+      { url: 'https://sub1.example.com/low', title: 'No date' },
+      { url: 'https://sub2.example.com/high', title: 'Show on June 28, 2019' },
+      { url: 'https://www.ticketmaster.co.uk/event/1', title: 'Tickets' },
+      { url: 'https://www.eventbrite.co.uk/e/2', title: 'Tickets' },
+      { url: 'https://www.stubhub.com/tickets/99', title: 'StubHub' },
+    ],
+    { eventName: 'Carly Rae Jepsen', maxPerRootDomain: 1 },
+  );
+  // AXS excluded; sub2.example.com (scored higher due to date) wins over sub1.example.com;
+  // ticketmaster.co.uk and eventbrite.co.uk stay distinct; stubhub demoted to end.
+  assert.ok(!ranked1.urls.some((u) => u.includes('axs.com')));
+  assert.ok(ranked1.urls.includes('https://sub2.example.com/high'));
+  assert.ok(!ranked1.urls.includes('https://sub1.example.com/low'));
+  assert.ok(ranked1.urls.includes('https://www.ticketmaster.co.uk/event/1'));
+  assert.ok(ranked1.urls.includes('https://www.eventbrite.co.uk/e/2'));
+  assert.equal(ranked1.urls[ranked1.urls.length - 1], 'https://www.stubhub.com/tickets/99');
+
+  // maxPerRootDomain: 2 allows two distinct event pages on the same global platform (geminiReader).
+  const ranked2 = rankDiscoveredUrls(
+    [
+      { url: 'https://dice.fm/event/1', title: 'Night 1' },
+      { url: 'https://dice.fm/event/2', title: 'Night 2' },
+      { url: 'https://dice.fm/event/3', title: 'Night 3' },
+    ],
+    { eventName: 'Carly Rae Jepsen', maxPerRootDomain: 2 },
+  );
+  assert.deepEqual(ranked2.urls, ['https://dice.fm/event/1', 'https://dice.fm/event/2']);
+  assert.equal(ranked2.dedupedHosts, 1);
 });
