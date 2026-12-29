@@ -61,6 +61,11 @@ function isFestivalOrBrandEdition(edition: Edition): boolean {
 // The rule, in code only. Nothing here is a model call or a guess from a name alone.
 export function billingInferencesFor(edition: Edition): BillingInference[] {
   if (isFestivalOrBrandEdition(edition)) return [];
+  // Structural headliner links (edition, tour series, or curated brand) already resolve headliners
+  // cleanly at read time with zero "Inferred" pill clutter: never emit inferred billing alongside them.
+  if (edition.artistKeys?.length) return [];
+  if (edition.seriesKind === 'tour' && edition.seriesArtistKeys?.length) return [];
+  if (edition.seriesBrandArtistKeys?.length) return [];
   const facts = lineupFacts(edition);
   if (facts.acts > CONCERT_MAX_ACTS || facts.clashfinder) return [];
   const live = edition.performances.filter((p) => p.status !== 'cancelled');

@@ -121,3 +121,32 @@ test('PosterHeader suppresses main and stub artist portraits on festivals and br
   assert.doesNotMatch(brandHtml, /seven-lions-640\.webp/);
   assert.doesNotMatch(brandHtml, /seven-lions-96\.webp/);
 });
+
+test('PosterHeader renders Stage-1-only standalone concert headline and portraits from editionArtistKeys with empty seen', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(PosterHeader, {
+      title: 'Vegas Residency',
+      dateLine: 'Sat, Apr 28, 2018',
+      placeLine: 'OMNIA · Las Vegas, NV',
+      kind: 'concert',
+      event: baseEvent({
+        name: 'Vegas Residency',
+        seen: [],
+        editionArtistKeys: ['zedd'],
+      }),
+      state: 'went',
+      seen: [],
+      facts: null,
+      showNumber: null,
+      tear: 'idle',
+      onWhoSaw: () => {},
+      photoUrl: '/portraits/artists/zedd-640.webp',
+      stubPhotoUrl: '/portraits/artists/zedd-96.webp',
+    }),
+  );
+  assert.match(html, /Zedd/);
+  assert.match(html, /Vegas Residency/);
+  assert.match(html, /Who did you see\?/);
+  assert.match(html, /src="\/portraits\/artists\/zedd-640\.webp"/);
+  assert.match(html, /src="\/portraits\/artists\/zedd-96\.webp"/);
+});

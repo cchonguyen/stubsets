@@ -80,9 +80,11 @@ export function PosterHeader({ title, dateLine, placeLine, kind, event, state, s
     })),
     {
       kind,
+      format: event.editionFormat,
       seriesBrand: event.seriesBrand,
       seriesQualifier: event.seriesQualifier,
       seriesArtistKeys: event.seriesArtistKeys,
+      editionArtistKeys: event.editionArtistKeys,
     },
   );
   const year = event.startDate?.match(/^\d{4}/)?.[0] ?? (event.year !== undefined ? String(event.year) : undefined);

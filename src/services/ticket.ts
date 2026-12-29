@@ -13,9 +13,11 @@ export type TicketAct = { name: string; role?: Billing; inferred?: boolean; gues
 
 export interface TicketTaxonomy {
   kind?: 'concert' | 'festival';
+  format?: string;
   seriesBrand?: string;
   seriesQualifier?: string;
   seriesArtistKeys?: string[];
+  editionArtistKeys?: string[];
 }
 
 export interface TicketLines {
@@ -32,29 +34,46 @@ export interface TicketLines {
 // Compare text ignoring case, punctuation and repeated spaces.
 const sameKey = (s: string) => s.replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
 const sameText = (a: string, b: string): boolean => sameKey(a) === sameKey(b);
+const titleCaseKey = (key: string): string =>
+  key.trim().replace(/(^|\s)(\S)/g, (_, sp: string, ch: string) => `${sp}${ch.toUpperCase()}`);
 
 // The big and small lines on a ticket. Follows event taxonomy when provided
 // (docs/specs/event-taxonomy-and-hierarchy.md §2):
 // - Festivals always put the festival title in the big headline.
 // - Brand/label tours (brand with no tour artist_keys) put the brand/tour title in the big headline.
 // - Artist tours put the headlining artist(s) in the big headline and only the concise tour name below.
-// - Standalone concerts put headliner(s) in the big headline.
+// - Standalone concerts put headliner(s) in the big headline (including structural edition.artistKeys when acts are empty).
 export function ticketLines(eventName: string, acts: TicketAct[], taxonomy?: TicketTaxonomy): TicketLines {
   const askWhoSaw = acts.length === 0;
   const anyRole = acts.some((a) => a.role !== undefined);
   const headIdx = acts.map((a, i) => (a.role === 'headliner' ? i : -1)).filter((i) => i >= 0);
 
-  const isFestival = taxonomy?.kind === 'festival';
-  const isBrandTour = taxonomy?.kind === 'concert' && Boolean(taxonomy.seriesBrand) && !taxonomy.seriesArtistKeys?.length;
-  const isArtistTour = taxonomy?.kind === 'concert' && Boolean(taxonomy.seriesArtistKeys?.length) && !taxonomy.seriesBrand;
+  const isFestival =
+    taxonomy?.kind === 'festival' ||
+    taxonomy?.format === 'festival' ||
+    taxonomy?.format === 'camping_festival';
+  const isBrandEvent = Boolean(taxonomy?.seriesBrand);
+  const isBrandTour = taxonomy?.kind === 'concert' && isBrandEvent && !taxonomy?.seriesArtistKeys?.length;
+  const isArtistTour = taxonomy?.kind === 'concert' && Boolean(taxonomy?.seriesArtistKeys?.length) && !isBrandEvent;
+  const standaloneEditionKeys =
+    !isFestival && !isBrandEvent && taxonomy?.editionArtistKeys?.length ? taxonomy.editionArtistKeys : [];
 
   let bigIdx: number[] = [];
   let bigIsEvent = false;
   let moreHeadliners = 0;
   const hidden = new Set<number>();
+  let editionHeadline: string[] | null = null;
 
-  if (acts.length === 0 || isFestival || isBrandTour) {
+  if (isFestival || isBrandTour || (isBrandEvent && acts.length === 0)) {
     bigIsEvent = true;
+  } else if (acts.length === 0) {
+    if (standaloneEditionKeys.length > 0) {
+      const shown = standaloneEditionKeys.slice(0, 2);
+      moreHeadliners = Math.max(0, standaloneEditionKeys.length - 2);
+      editionHeadline = shown.map((k) => (shown.length === 1 && sameText(eventName, k) ? eventName.trim() : titleCaseKey(k)));
+    } else {
+      bigIsEvent = true;
+    }
   } else if (headIdx.length === 1 || headIdx.length === 2) {
     bigIdx = headIdx;
   } else if (headIdx.length >= 3) {
@@ -67,7 +86,7 @@ export function ticketLines(eventName: string, acts: TicketAct[], taxonomy?: Tic
     bigIsEvent = true;
   }
 
-  const big = bigIsEvent ? [eventName] : bigIdx.map((i) => acts[i].name);
+  const big = editionHeadline ?? (bigIsEvent ? [eventName] : bigIdx.map((i) => acts[i].name));
   const rest = acts.map((_, i) => i).filter((i) => !bigIdx.includes(i) && !hidden.has(i));
   const supports = rest.filter((i) => acts[i].role === 'support');
   const others = rest.filter((i) => acts[i].role !== 'support');

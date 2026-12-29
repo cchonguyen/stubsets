@@ -27,7 +27,7 @@ Ranked goals:
 
 Ordered: when two conflict, the earlier one wins.
 
-1. **Always verify, and label every inference.** Look for a source first. When none settles a field, an inferred value must have a stated reason, named inputs, and an "Inferred" label—never overwriting typed/verified values or guessing dates. Missing data stays empty. (Structural catalog inheritance—like a series's city, kind, or tour/brand headlining artists—is derived at read time from verified catalog links and always yields to explicit user or source values.)
+1. **Always verify, and label every inference.** Look for a source first. When none settles a field, an inferred value must have a stated reason, named inputs, and an "Inferred" label—never overwriting typed/verified values or guessing dates. Missing data stays empty. (Structural catalog inheritance—like a series's city, kind, or standalone edition / tour / brand headlining artists—is derived at read time from verified catalog links and always yields to explicit user or source values.)
 2. **Capture beats completeness.** Saving an event never waits on research, quota, or network calls.
 3. **Two stages, triggered separately.** Stage 1 records the event (name, date, place). Stage 2 finds the lineup only when asked. A failed or parked Stage 2 never affects Stage 1.
 4. **Every fact has a source.** Every event field and lineup act records where it came from (you, or a cited URL + quoted span).
@@ -47,7 +47,7 @@ Ordered: when two conflict, the earlier one wins.
 | **Series** | A recurring festival in a place (`EDC Las Vegas`) or a tour (`John Summit – CTRL ESCAPE`) that groups editions, remembers lineup sources, and informs type (`Festival` or `Concert`). |
 | **Brand** | A festival franchise or event/label collective (`EDC`, `Dreamstate`, `Anjunabeats`, `Experts Only`, `Ophelia Records`, `Niteharts`) that groups series, holds organizers, and may link to curating/founding canonical artists. |
 | **Act / Seen act** | A performer billed at an edition vs. an act you say you saw (can exist without any lineup lookup). |
-| **Billing role** | *Headliner*, *Support*, or unstated. Explicit roles come from source wording or your choice; tour and artist-curated brand links provide read-time structural headliner inheritance. |
+| **Billing role** | *Headliner*, *Support*, or unstated. Explicit roles come from source wording or your choice; standalone `event_editions.artist_keys` (other acts stay neutral), tour `event_series.artist_keys` (other acts inherit support), and curated `brands.artist_keys` (other acts stay neutral) provide read-time structural headliner inheritance (`user > source > edition > tour > brand`). |
 | **Type & Format** | **Type** (`Concert` / `Festival`) is computed from user choice, series kind, or day/act rules. **Format** (club night, warehouse, etc.) is a shared edition attribute with venue defaults. |
 | **Source / Candidate** | Where a fact came from (you, or URL + quote) and unaccepted suggestions waiting for your tap. |
 

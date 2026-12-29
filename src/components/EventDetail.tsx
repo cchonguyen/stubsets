@@ -1544,7 +1544,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
   const [inferredBilling, setInferredBilling] = useState<Record<string, InferredBilling>>({});
   // The header photo (docs/specs/artist-photo-showcase.md §4 & event-taxonomy-and-hierarchy.md §2):
   // shown for a non-festival, non-brand concert using the unified headliner precedence:
-  // user choice (seen) > explicit edition billing > read-time inferredBilling > solo artist tour.
+  // user choice (seen) > explicit edition billing > edition.artistKeys > tour series.artistKeys > read-time inferredBilling.
   const namedAfterKey = useMemo(() => {
     const resolvedKind = event.kind ?? eventScale({ ...event, kind: undefined }, edition ? lineupFacts(edition) : undefined).kind;
     if (
@@ -1569,11 +1569,14 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
     ];
     if (explicitHeadKeys.length === 1) return explicitHeadKeys[0];
     if (explicitHeadKeys.length > 1) return null;
-    const inferredHeads = Object.entries(inferredBilling).filter(([, b]) => b.role === 'headliner');
-    if (inferredHeads.length === 1) return inferredHeads[0][0];
+    const editionArtistKeys = event.editionArtistKeys ?? edition?.artistKeys ?? [];
+    if (editionArtistKeys.length === 1) return editionArtistKeys[0];
+    if (editionArtistKeys.length > 1) return null;
     if (event.seriesKind === 'concert' && !event.seriesBrand && event.seriesArtistKeys?.length === 1) {
       return event.seriesArtistKeys[0];
     }
+    const inferredHeads = Object.entries(inferredBilling).filter(([, b]) => b.role === 'headliner');
+    if (inferredHeads.length === 1) return inferredHeads[0][0];
     return null;
   }, [
     inferredBilling,

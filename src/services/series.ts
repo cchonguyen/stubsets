@@ -199,8 +199,26 @@ export function eventTitleParts(e: LoggedEvent): { artists?: string; name: strin
     }
     return { name: e.weekend ? `${title} · Weekend ${e.weekend}` : title };
   }
+  const isFestival =
+    eventScale(e).kind === 'festival' ||
+    e.editionFormat === 'festival' ||
+    e.editionFormat === 'camping_festival';
+  if (isFestival) return { name: e.name };
   const main = artistsOf(e.seen);
-  if (!main.length || main.length > 2 || eventScale(e).kind === 'festival') return { name: e.name };
+  if (!main.length) {
+    // Stage-1-only standalone concert with structural edition.artistKeys (non-festival, non-brand):
+    // surface the canonical headliner(s) in front of the event title unless the title already names them.
+    if (!e.seriesBrand && e.editionArtistKeys?.length && e.editionArtistKeys.length <= 2) {
+      const name = ` ${seriesKey(e.name)} `;
+      if (e.editionArtistKeys.some((k) => name.includes(` ${seriesKey(k)} `))) return { name: e.name };
+      const labels = e.editionArtistKeys.map((k) =>
+        k.replace(/(^|\s)(\S)/g, (_, sp: string, ch: string) => `${sp}${ch.toUpperCase()}`),
+      );
+      return { artists: labels.join(', '), name: e.name };
+    }
+    return { name: e.name };
+  }
+  if (main.length > 2) return { name: e.name };
   const name = ` ${seriesKey(e.name)} `;
   if (main.some((a) => name.includes(` ${seriesKey(a.name)} `))) return { name: e.name };
   const b2b = main.length === 2 && !!main[0].b2b?.includes(main[1].key);
