@@ -78,7 +78,13 @@ import { useToast } from './ui/Toast';
 import { Switch } from './ui/Switch';
 import { Sheet } from './ui/Sheet';
 import { LineupProgress } from './LineupProgress';
-import { CheckDetails, clearRetainedCandidates, type Suggestion } from './CheckDetails';
+import {
+  buildCandidatePickBundle,
+  CheckDetails,
+  clearRetainedCandidates,
+  EditionCheckStrip,
+  type Suggestion,
+} from './CheckDetails';
 import { Pill } from './ui/Pill';
 import { Button } from './ui/Button';
 import { Notice } from './ui/Notice';
@@ -311,7 +317,6 @@ const InferredNote: React.FC<{ inferred: InferredView; type: string; onAct?: (in
   const isOwner = useIsOwner();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [checkError, setCheckError] = useState<string | null>(null);
   const raw = String(inferred.value);
   const shown = type === 'date' ? (whenLabel({ startDate: raw }) ?? raw) : raw;
   const reason = inferred.reason.replace(/[.\s]+$/, '');
@@ -376,7 +381,6 @@ const InferredInfo: React.FC<{ items: InferredItem[]; onAct?: (inferenceId: stri
   const isOwner = useIsOwner();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [checkError, setCheckError] = useState<string | null>(null);
   const act = async (inferenceId: string) => {
     if (!onAct) return;
     setBusy(inferenceId);
@@ -1568,6 +1572,11 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
+  const [justChecked, setJustChecked] = useState(false);
+  useEffect(() => {
+    setJustChecked(false);
+    setCheckError(null);
+  }, [event.id]);
   const [lineupUrl, setLineupUrl] = useState('');
   // Concerts get "+ Add" first; "Look it up" opens the full lineup lookup (docs/specs/who-i-saw-lineup.md).
   const [lookupOpen, setLookupOpen] = useState(false);
@@ -1713,7 +1722,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
     };
   }, [event.id, event.details.status, job?.status, load]);
 
-  const run = async (label: string, fn: () => Promise<LoggedEvent | void>) => {
+  const run = async (label: string, fn: () => Promise<LoggedEvent | void>): Promise<LoggedEvent | void> => {
     setBusy(label);
     setError(null);
     setCheckError(null);
@@ -1723,6 +1732,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
         setHydrated(updated);
         onChange(updated);
       }
+      return updated;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const isCheckAction =
@@ -1741,8 +1751,47 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
         setError(message);
         if (isCheckAction) setCheckError(message);
       }
+      return undefined;
     } finally {
       setBusy(null);
+    }
+  };
+
+  const jumpToSources = () => {
+    document.getElementById("event-sources")?.scrollIntoView({ behavior: scrollBehavior(), block: "nearest" });
+  };
+
+  const handleTopCheckDetails = async () => {
+    const activeBefore = typeof document !== "undefined" ? document.activeElement : null;
+    const updated = await run("research", () => eventsApi.research(event.id));
+    setJustChecked(true);
+    if (!updated || typeof document === "undefined" || typeof window === "undefined") return;
+    const activeAfter = document.activeElement;
+    const focusedOtherInput =
+      activeAfter &&
+      activeAfter !== activeBefore &&
+      (activeAfter.tagName === "INPUT" ||
+        activeAfter.tagName === "TEXTAREA" ||
+        activeAfter.tagName === "SELECT" ||
+        (activeAfter as HTMLElement).isContentEditable);
+    if (focusedOtherInput) return;
+    const sourcesEl = document.getElementById("event-sources");
+    if (!sourcesEl) return;
+    const belowFold = sourcesEl.getBoundingClientRect().top > window.innerHeight - 40;
+    if (!belowFold) return;
+    const cands = updated.details.candidates ?? [];
+    const singleNeedsReview =
+      cands.length === 1 &&
+      buildCandidatePickBundle(cands[0], {
+        eventFormat: updated.format ?? null,
+        existingSeenKeys: (updated.seen ?? []).map((s) => s.key),
+      }).needsReview;
+    const shouldScroll =
+      cands.length > 1 ||
+      singleNeedsReview ||
+      updated.details.status === "none";
+    if (shouldScroll) {
+      sourcesEl.scrollIntoView({ behavior: scrollBehavior(), block: "nearest" });
     }
   };
   // Saves are tracked for the status line. A failed patch is kept so Try again can resend it.
@@ -2238,10 +2287,23 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
               label={busy === "research" ? "Checking details…" : "Check details"}
               busy={busy === "research"}
               disabled={busy === "research" || busy === "research-gemini"}
-              onClick={() => void run("research", () => eventsApi.research(event.id))}
+              onClick={() => void handleTopCheckDetails()}
               className="disabled:cursor-default disabled:opacity-60"
             />
           </div>
+          <EditionCheckStrip
+            busy={busy === "research"}
+            pickBusy={busy === "pick"}
+            status={details.status}
+            candidates={details.candidates}
+            error={checkError}
+            justChecked={justChecked}
+            canDeepSearch={Boolean(lineupStatus?.gemini && aiReadsLeft !== 0)}
+            eventFormat={event.format ?? null}
+            existingSeenKeys={(event.seen ?? []).map((s) => s.key)}
+            onPick={(id, bundle) => void run("pick", () => eventsApi.pick(event.id, id, undefined, undefined, bundle))}
+            onJumpToSources={jumpToSources}
+          />
           {needsWeekendPrompt(event, edition) && !weekendPromptDismissed && edition?.weekends && (
             <div className="space-y-2 rounded-card border border-accent-tint-line bg-accent-tint p-2.5">
               <p className="text-sm font-medium text-text">Which weekend did you go?</p>
@@ -3102,7 +3164,9 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
                 eventsApi.research(event.id, Boolean(useGemini), q),
               )
             }
-            onPasteText={(text) => run("paste-details", () => eventsApi.pasteDetails(event.id, text))}
+            onPasteText={async (text) => {
+              await run("paste-details", () => eventsApi.pasteDetails(event.id, text));
+            }}
             pasteBusy={busy === "paste-details"}
             onKeepMine={() => void run("pick", () => eventsApi.keepMine(event.id))}
           />

@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs';
 import { BudgetExhausted, makeBudget, runWithBudget } from '../src/server/lineup/budget.ts';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { CheckDetails } from '../src/components/CheckDetails.tsx';
+import { buildCandidatePickBundle, CheckDetails, EditionCheckStrip } from '../src/components/CheckDetails.tsx';
 import { tourSuffixVariants } from '../src/server/lineup/seriesResolve.ts';
 import { checkedCandidate, geminiReader, namesEvent } from '../src/server/events/detailsGemini.ts';
 import { eventsRouter } from '../src/server/events/routes.ts';
@@ -1639,4 +1639,148 @@ test('Slice 86.3: candidateProvenance closes schema_ld auto-apply loophole and u
   assert.equal(hydrated.tier, 'structured_api');
   assert.equal(hydrated.label, 'From Setlist.fm');
   assert.equal(hydrated.resolutionOrigin, 'fallback');
+});
+
+test('Slice 86.5: buildCandidatePickBundle builds full Enrichment Bundle and flags format conflicts and festival bills for review', () => {
+  const clubCand: import('../src/server/events/types.ts').DetailCandidate = {
+    id: 'cand:club',
+    startDate: '2023-03-31',
+    endDate: '2023-04-01',
+    venue: 'The Warfield',
+    city: 'San Francisco, CA',
+    region: 'CA',
+    seriesSlug: 'the-big-tour',
+    seriesName: 'The Big! Tour',
+    inferredFormat: { format: 'club_night', by: 'venue', reason: 'venue default' },
+    stagedPerformers: [
+      { rawName: 'Betty Who', artistKey: 'betty-who', role: 'headliner' },
+      { rawName: 'Unlinked Opener', artistKey: null, role: 'support' },
+    ],
+    sources: [{ sourceType: 'setlistfm', sourceUrl: 'https://www.setlist.fm/setlist/x-43bb238b.html', fields: ['startDate', 'venue'] }],
+  };
+  const { bundle, needsReview } = buildCandidatePickBundle(clubCand, { eventFormat: null, existingSeenKeys: [] });
+  assert.equal(needsReview, false);
+  assert.equal(bundle.endDate, '2023-04-01');
+  assert.equal(bundle.region, 'CA');
+  assert.equal(bundle.seriesSlug, 'the-big-tour');
+  assert.equal(bundle.seriesName, 'The Big! Tour');
+  assert.equal(bundle.format, 'club_night');
+  assert.deepEqual(bundle.performers, [{ rawName: 'Betty Who', artistKey: 'betty-who' }]);
+
+  // Format conflict requires explicit Review & apply instead of silent bypass.
+  const conflict = buildCandidatePickBundle(clubCand, { eventFormat: 'festival', existingSeenKeys: [] });
+  assert.equal(conflict.needsReview, true);
+
+  // Festival / > 6 act bill requires explicit Review & apply for performer chips.
+  const festCand: import('../src/server/events/types.ts').DetailCandidate = {
+    ...clubCand,
+    inferredFormat: { format: 'festival', by: 'scale', reason: 'multi-day' },
+    stagedPerformers: Array.from({ length: 7 }, (_, i) => ({ rawName: `Act ${i}`, artistKey: `act-${i}`, role: 'unknown' as const })),
+  };
+  const fest = buildCandidatePickBundle(festCand, { eventFormat: null, existingSeenKeys: [] });
+  assert.equal(fest.needsReview, true);
+});
+
+test('Slice 86.5: EditionCheckStrip renders busy, single Apply/Link, Review & apply, multi-match, none, and inline error states', () => {
+  const baseCand: import('../src/server/events/types.ts').DetailCandidate = {
+    id: 'cand:1',
+    startDate: '2023-03-31',
+    venue: 'The Warfield',
+    city: 'San Francisco, CA',
+    sources: [{ sourceType: 'setlistfm', sourceUrl: 'https://www.setlist.fm/setlist/x-43bb238b.html', fields: ['startDate', 'venue'] }],
+  };
+
+  // Checking state with aria-live="polite"
+  const busyHtml = renderToStaticMarkup(
+    createElement(EditionCheckStrip, {
+      busy: true,
+      pickBusy: false,
+      status: 'pending',
+      candidates: [],
+      error: null,
+      onPick: () => {},
+      onJumpToSources: () => {},
+    }),
+  );
+  assert.match(busyHtml, /aria-live="polite"[^>]*>.*Checking sources…/s);
+
+  // Single choose match -> 1-tap Apply + From Setlist.fm + View details
+  const singleHtml = renderToStaticMarkup(
+    createElement(EditionCheckStrip, {
+      busy: false,
+      pickBusy: false,
+      status: 'choose',
+      candidates: [baseCand],
+      error: null,
+      onPick: () => {},
+      onJumpToSources: () => {},
+    }),
+  );
+  assert.match(singleHtml, /From Setlist\.fm/);
+  assert.match(singleHtml, />.*Apply<\/button>/s);
+  assert.match(singleHtml, /View details ↓/);
+
+  // Single canonical edition candidate -> Link + From catalog
+  const canonHtml = renderToStaticMarkup(
+    createElement(EditionCheckStrip, {
+      busy: false,
+      pickBusy: false,
+      status: 'candidates',
+      candidates: [{ ...baseCand, editionId: 'ed-1', origin: 'catalog_tier0' }],
+      error: null,
+      onPick: () => {},
+      onJumpToSources: () => {},
+    }),
+  );
+  assert.match(canonHtml, /From catalog/);
+  assert.match(canonHtml, />Link<\/button>/);
+
+  // Single match with format conflict -> Review & apply ↓ (never silent 1-tap Apply)
+  const conflictHtml = renderToStaticMarkup(
+    createElement(EditionCheckStrip, {
+      busy: false,
+      pickBusy: false,
+      status: 'choose',
+      candidates: [{ ...baseCand, inferredFormat: { format: 'club_night', by: 'venue', reason: 'club' } }],
+      eventFormat: 'festival',
+      error: null,
+      onPick: () => {},
+      onJumpToSources: () => {},
+    }),
+  );
+  assert.match(conflictHtml, /Review &amp; apply ↓/);
+  assert.doesNotMatch(conflictHtml, />.*Apply<\/button>/s);
+
+  // Multiple matches + inline error + pickBusy disabled
+  const multiHtml = renderToStaticMarkup(
+    createElement(EditionCheckStrip, {
+      busy: false,
+      pickBusy: true,
+      status: 'choose',
+      candidates: [baseCand, { ...baseCand, id: 'cand:2', startDate: '2023-04-01' }],
+      error: 'That suggestion is no longer available.',
+      onPick: () => {},
+      onJumpToSources: () => {},
+    }),
+  );
+  assert.match(multiHtml, /Found 2 matches/);
+  assert.match(multiHtml, /disabled=""[^>]*>View details ↓/);
+  assert.match(multiHtml, /role="alert"[^>]*>That suggestion is no longer available\./);
+
+  // justChecked + none -> Try Deep search ↓
+  const noneHtml = renderToStaticMarkup(
+    createElement(EditionCheckStrip, {
+      busy: false,
+      pickBusy: false,
+      status: 'none',
+      candidates: [],
+      error: null,
+      justChecked: true,
+      canDeepSearch: true,
+      onPick: () => {},
+      onJumpToSources: () => {},
+    }),
+  );
+  assert.match(noneHtml, /No matching listing found\./);
+  assert.match(noneHtml, /Try Deep search ↓/);
 });
