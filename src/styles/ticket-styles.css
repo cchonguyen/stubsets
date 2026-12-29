@@ -301,18 +301,25 @@
   justify-content: flex-end;
   padding: 16px 24px;
   color: var(--la-text);
-  opacity: 0.55;
+  opacity: 0.28;
+  filter: saturate(0.45) contrast(0.82);
+  mix-blend-mode: luminosity;
 }
 :root[data-theme='light'] .ticket-festival-watermark {
-  opacity: 0.45;
+  opacity: 0.24;
+  mix-blend-mode: multiply;
 }
 .ticket-festival-watermark[data-watermark-treatment='mono_dark'],
 .ticket-festival-watermark[data-watermark-treatment='mono_light'] {
-  opacity: 0.30;
+  opacity: 0.22;
+  filter: none;
+  mix-blend-mode: normal;
 }
 :root[data-theme='light'] .ticket-festival-watermark[data-watermark-treatment='mono_dark'],
 :root[data-theme='light'] .ticket-festival-watermark[data-watermark-treatment='mono_light'] {
-  opacity: 0.26;
+  opacity: 0.18;
+  filter: none;
+  mix-blend-mode: normal;
 }
 .ticket-festival-watermark-mark {
   max-width: min(100%, 240px);
