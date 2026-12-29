@@ -179,11 +179,12 @@ const toEventKind = (kind: string): EventKind =>
 
 const FormatChip: React.FC<{ value: string; inferred?: string }> = ({ value, inferred }) => (
   <span
-    className={`rounded-control bg-surface-3 px-1.5 py-0.5 text-[11px] text-text-muted${inferred ? ' italic' : ''}`}
+    className={`inline-flex items-center gap-1 rounded-control bg-surface-3 px-1.5 py-0.5 text-[11px] text-text-muted${inferred ? ' italic' : ''}`}
     title={inferred ? `Inferred: ${inferred}` : undefined}
+    aria-label={inferred ? `${value} (Inferred: ${inferred})` : undefined}
   >
-    {value}
-    {inferred ? ' · Inferred' : ''}
+    {inferred && <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />}
+    <span>{value}</span>
   </span>
 );
 
