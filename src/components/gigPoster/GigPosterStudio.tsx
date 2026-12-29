@@ -19,6 +19,7 @@ import {
 } from '../../services/gigPoster';
 import { isSampleMode } from '../../services/sampleMode';
 import { artistHash } from '../../services/nav';
+import { canSharePngFile, exportGigPosterPng } from '../../services/gigPosterCanvas';
 import { Segmented } from '../ui/Segmented';
 import { SwissPoster } from './SwissPoster';
 import { RisoPoster } from './RisoPoster';
@@ -67,10 +68,13 @@ export const GigPosterStudio: React.FC<GigPosterStudioProps> = ({
   onOpenEvent,
   onOpenArtist,
   onExportPng,
-  exportBusy = false,
-  exportLabel = 'Download PNG',
+  exportBusy,
+  exportLabel,
 }) => {
   const initialPrefs = useMemo(() => loadGigPosterPrefs(), []);
+  const [internalBusy, setInternalBusy] = useState(false);
+  const isBusy = exportBusy ?? internalBusy;
+  const buttonLabel = exportLabel ?? (canSharePngFile() ? 'Share / Save PNG' : 'Download PNG');
 
   const [template, setTemplate] = useState<PosterTemplateId>(initialPrefs.template ?? 'swiss');
   const [press, setPress] = useState<PosterPressId>(() => initialPrefs.press ?? defaultPressForTheme());
@@ -149,13 +153,22 @@ export const GigPosterStudio: React.FC<GigPosterStudioProps> = ({
     else setScope({ kind: 'year', year: Number(val) });
   };
 
-  const handleExport = () => {
-    if (model.empty || exportBusy) return;
+  const handleExport = async () => {
+    if (model.empty || isBusy) return;
     if (sample) {
       sample();
       return;
     }
-    if (onExportPng) void onExportPng(model);
+    if (onExportPng) {
+      await onExportPng(model);
+      return;
+    }
+    setInternalBusy(true);
+    try {
+      await exportGigPosterPng(model);
+    } finally {
+      setInternalBusy(false);
+    }
   };
 
   const frameStyle = {
@@ -326,16 +339,14 @@ export const GigPosterStudio: React.FC<GigPosterStudioProps> = ({
               </label>
             )}
 
-            {onExportPng && (
-              <button
-                type="button"
-                onClick={handleExport}
-                disabled={model.empty || exportBusy}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-control bg-accent-fill px-3 py-1.5 text-xs font-semibold text-on-accent hover:brightness-110 disabled:opacity-50"
-              >
-                {exportBusy ? 'Rendering…' : exportLabel}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => void handleExport()}
+              disabled={model.empty || isBusy}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-control bg-accent-fill px-3 py-1.5 text-xs font-semibold text-on-accent hover:brightness-110 disabled:opacity-50"
+            >
+              {isBusy ? 'Rendering…' : buttonLabel}
+            </button>
           </div>
         </div>
       </div>
