@@ -86,6 +86,10 @@ test('handleLogoAssetRequest serves /logos/* with immutable cache, CORS, 304 ETa
     const wrangler = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
     assert.match(wrangler, /"\/logos\/\*"/);
 
+    // Express app must mount the 8mb uploadJson parser on brand and series logo routes (not default 100kb)
+    const appSrc = readFileSync(new URL('../src/server/app.ts', import.meta.url), 'utf8');
+    assert.ok(appSrc.includes('(?:brands|series)\\/[^/]+\\/logo'), 'uploadJson regex must cover brand and series logo routes');
+
     // Path traversal / invalid key rejected with 404
     const bad = await handleLogoAssetRequest(new Request('https://stubsets.com/logos/../secret.png'), storage);
     assert.equal(bad.status, 404);

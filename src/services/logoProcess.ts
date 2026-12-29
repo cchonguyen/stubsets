@@ -1,5 +1,6 @@
 // Client-side RGBA pixel helpers for preparing non-transparent festival logos before upload.
 // Pure pixel functions run in Node tests without a DOM; processLogoDataUrl wraps them in <canvas>.
+import { computeRasterDimensions, SVG_RASTER_MAX_HEIGHT, SVG_RASTER_MAX_WIDTH } from './logoUpload';
 
 export type LogoProcessMode = 'original' | 'remove_bg' | 'extract_light' | 'extract_dark';
 
@@ -211,9 +212,14 @@ export async function processLogoDataUrl(sourceDataUrl: string, opts: LogoProces
     el.onerror = () => reject(new Error('Could not decode logo image for processing.'));
     el.src = sourceDataUrl;
   });
-  const width = img.naturalWidth || img.width;
-  const height = img.naturalHeight || img.height;
-  if (!width || !height) return sourceDataUrl;
+  const natW = img.naturalWidth || img.width;
+  const natH = img.naturalHeight || img.height;
+  if (!natW || !natH) return sourceDataUrl;
+  // Cap working canvas to the server's max 1024x512 variant so large pasted images stay fast and compact.
+  const needsDownscale = natW > SVG_RASTER_MAX_WIDTH || natH > SVG_RASTER_MAX_HEIGHT;
+  const { width, height } = needsDownscale
+    ? computeRasterDimensions(natW, natH, SVG_RASTER_MAX_WIDTH, SVG_RASTER_MAX_HEIGHT)
+    : { width: natW, height: natH };
 
   const canvas = document.createElement('canvas');
   canvas.width = width;

@@ -92,9 +92,9 @@ export function createApiApp(
   app.use('/api/manage/canonical/artist-cleanup', express.json({ limit: '5mb' }));
   app.use('/api/manage/canonical/tours', express.json({ limit: '5mb' }));
   app.use('/api/manage/festivals-import', express.json({ limit: '5mb' }));
-  // Owner custom portrait uploads accept up to 5 MiB binary images as base64 JSON (~6mb ceiling).
-  const uploadJson = express.json({ limit: '6mb' });
-  app.use(/^\/api\/manage\/canonical\/artists\/[^/]+\/portrait\/upload$/, (req, res, next) => {
+  // Owner portrait and festival logo uploads accept up to 5 MiB binary images as base64 JSON (~8mb ceiling).
+  const uploadJson = express.json({ limit: '8mb' });
+  app.use(/^\/api\/manage\/canonical\/(?:artists\/[^/]+\/portrait\/upload|(?:brands|series)\/[^/]+\/logo)$/, (req, res, next) => {
     uploadJson(req, res, (err) => {
       if (!err) return next();
       const status = (err as { status?: number }).status ?? 400;
