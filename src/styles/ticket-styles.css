@@ -291,7 +291,7 @@
   min-width: 32px;
   min-height: 24px;
 }
-/* Subtle right-side festival logo watermark/emblem behind ticket text (mirrors concert PhotoLayer slot). */
+/* Right-side festival logo emblem/watermark behind ticket text (mirrors concert PhotoLayer slot). */
 .ticket-festival-watermark {
   position: absolute;
   z-index: -1;
@@ -299,22 +299,30 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding: 16px 20px;
+  padding: 16px 24px;
   color: var(--la-text);
-  opacity: 0.14;
+  opacity: 0.55;
 }
 :root[data-theme='light'] .ticket-festival-watermark {
-  opacity: 0.11;
+  opacity: 0.45;
+}
+.ticket-festival-watermark[data-watermark-treatment='mono_dark'],
+.ticket-festival-watermark[data-watermark-treatment='mono_light'] {
+  opacity: 0.30;
+}
+:root[data-theme='light'] .ticket-festival-watermark[data-watermark-treatment='mono_dark'],
+:root[data-theme='light'] .ticket-festival-watermark[data-watermark-treatment='mono_light'] {
+  opacity: 0.26;
 }
 .ticket-festival-watermark-mark {
-  max-width: min(100%, 220px);
-  max-height: min(100%, 116px);
+  max-width: min(100%, 240px);
+  max-height: min(100%, 140px);
   width: auto;
   height: auto;
 }
 .ticket-festival-watermark-mark.festival-logo-mark--mono {
-  width: min(100%, 200px);
-  height: min(100%, 104px);
+  width: min(100%, 220px);
+  height: min(100%, 124px);
 }
 /* Stub header: one large dashed perforation with a notch cut into each outer edge. */
 .stub-perf {
