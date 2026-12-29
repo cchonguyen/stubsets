@@ -35,7 +35,7 @@
     // stubsets.com before any file is served. The share page (/s/<code>) and the old app addresses
     // are answered by the Worker before any static file, in either case of "s".
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/index.html", "/app", "/app.html", "/demo", "/privacy", "/privacy.html", "/terms", "/terms.html", "/unsubscribe", "/robots.txt", "/sitemap.xml", "/api/*", "/s", "/s/*", "/S", "/S/*", "/portraits/*"]
+    "run_worker_first": ["/", "/index.html", "/app", "/app.html", "/demo", "/privacy", "/privacy.html", "/terms", "/terms.html", "/unsubscribe", "/robots.txt", "/sitemap.xml", "/api/*", "/s", "/s/*", "/S", "/S/*", "/portraits/*", "/logos/*"]
   },
   // ACCESS_TEAM_DOMAIN (https://<team>.cloudflareaccess.com) and ACCESS_AUD
   // (the Access application's audience tag) turn on the Worker's own check of
