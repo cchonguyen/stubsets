@@ -24,6 +24,7 @@ import { TicketStylePicker } from './ThemePicker';
 import { artistSummaries, sortArtists } from '../services/artists';
 import { resolveArtistPortraits, useMemberPortraits, type MemberPortraitsResponse } from '../services/portraits';
 import { Segmented } from './ui/Segmented';
+import { GigPosterStudio } from './gigPoster/GigPosterStudio';
 
 // Event cards: pick a show you went to, choose what shows, and save the card
 // as a PNG. The card is drawn here in the browser; nothing is sent to the
@@ -603,7 +604,12 @@ export const ShareCards: React.FC<{ events: LoggedEvent[]; today: string; sample
       .filter((r): r is NonNullable<typeof r> => r !== null);
   }, [cards, byArtist, genreData.vocabulary, today]);
 
-  const [cardKind, setCardKind] = useState<'event' | 'yearGenres' | 'mostSeen'>('event');
+  const posterYears = useMemo(
+    () => [...new Set(cards.map((e) => eventYear(e)).filter((y): y is number => Boolean(y)))].sort((a, b) => b - a),
+    [cards],
+  );
+
+  const [cardKind, setCardKind] = useState<'event' | 'yearGenres' | 'mostSeen' | 'gigPoster'>('event');
   const [stubStyle, setStubStyle] = useState<StubStyle>(() => parseStubStyle(document.documentElement.dataset.stub));
   const portraits = useMemberPortraits(cards.length);
   const msContent = useMemo(() => mostSeenContent(cards, portraits), [cards, portraits]);
@@ -750,10 +756,21 @@ export const ShareCards: React.FC<{ events: LoggedEvent[]; today: string; sample
           { value: 'event', label: 'Event card' },
           ...(yearResults.length > 0 ? [{ value: 'yearGenres' as const, label: 'Year in genres' }] : []),
           { value: 'mostSeen', label: 'Most seen' },
+          { value: 'gigPoster', label: 'Gig Poster' },
         ]}
       />
 
-      {cardKind === 'mostSeen' && msContent ? (
+      {cardKind === 'gigPoster' ? (
+        <GigPosterStudio
+          events={events}
+          portraits={portraits}
+          today={today}
+          years={posterYears}
+          defaultYear={posterYears[0] ?? null}
+          lockShareSafe
+          sample={sample}
+        />
+      ) : cardKind === 'mostSeen' && msContent ? (
         <div className="space-y-4">
           <canvas
             ref={msCanvasRef}

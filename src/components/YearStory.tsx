@@ -45,7 +45,7 @@ const Kicker = ({ children }: { children: React.ReactNode }) => (
 const Big = ({ children }: { children: React.ReactNode }) => <p className="poster-head text-5xl leading-[0.95] sm:text-6xl">{children}</p>;
 const Pink = ({ children }: { children: React.ReactNode }) => <span className="text-[color:var(--la-second)]">{children}</span>;
 
-function Card({ card }: { card: StoryCard }) {
+function Card({ card, onOpenPoster }: { card: StoryCard; onOpenPoster?: () => void }) {
   switch (card.kind) {
     case 'totals':
       return (
@@ -115,6 +115,35 @@ function Card({ card }: { card: StoryCard }) {
           </div>
         </div>
       );
+    case 'poster':
+      return (
+        <div className="flex h-full flex-col items-center justify-center gap-6 px-8 pb-20 pt-14 text-center">
+          <Kicker>Your {card.year} poster</Kicker>
+          <div className="w-full max-w-[260px] rounded-md border border-white/25 bg-[#121218] p-5 shadow-2xl">
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-white/60">
+              STUBSETS · {card.year}
+            </p>
+            <p className="poster-head mt-1 text-5xl leading-none text-[color:var(--la-second)]">{card.year}</p>
+            {card.topActs.length > 0 && (
+              <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-white/90">
+                {card.topActs.join(' · ')}
+              </p>
+            )}
+            <p className="mt-4 border-t border-white/15 pt-2 font-mono text-[10px] uppercase tracking-wider text-white/65">
+              {plural(card.shows, 'show')} · {plural(card.acts, 'act')}
+            </p>
+          </div>
+          {onOpenPoster && (
+            <button
+              type="button"
+              onClick={onOpenPoster}
+              className="inline-flex min-h-11 items-center rounded-control bg-accent-fill px-5 py-2.5 text-sm font-semibold text-on-accent hover:brightness-110"
+            >
+              Customize &amp; download poster
+            </button>
+          )}
+        </div>
+      );
   }
 }
 
@@ -125,10 +154,21 @@ const cardLabel = (c: StoryCard): string => {
     case 'closing': return `Closing the year: ${c.act.name}, ${day(c.event.date)}.`;
     case 'newFaces': return `${plural(c.count, 'first-timer')}${c.act ? `, including ${c.act.name}` : ''}.`;
     case 'longRun': return `The long run: ${c.act.name}, ${plural(c.allTime, 'time')} all-time.`;
+    case 'poster': return `Your ${c.year} Gig Poster: ${plural(c.shows, 'show')}, ${plural(c.acts, 'act')}.`;
   }
 };
 
-export function YearStory({ year, cards, onClose }: { year: number; cards: StoryCard[]; onClose: () => void }) {
+export function YearStory({
+  year,
+  cards,
+  onClose,
+  onOpenPoster,
+}: {
+  year: number;
+  cards: StoryCard[];
+  onClose: () => void;
+  onOpenPoster?: () => void;
+}) {
   const track = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(0);
@@ -191,7 +231,7 @@ export function YearStory({ year, cards, onClose }: { year: number; cards: Story
         >
           {cards.map((c, i) => (
             <section key={c.kind} aria-roledescription="slide" aria-label={`${i + 1} of ${cards.length}: ${cardLabel(c)}`} className="h-full w-full shrink-0 snap-start">
-              <Card card={c} />
+              <Card card={c} onOpenPoster={onOpenPoster} />
             </section>
           ))}
         </div>

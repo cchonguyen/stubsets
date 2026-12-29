@@ -1,5 +1,5 @@
 import { levelOf } from '../server/events/genreVocabulary';
-import React, { Fragment, useEffect, useMemo, useState } from 'react';
+import React, { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useFx } from './useFx';
 import { motion, useReducedMotion } from 'motion/react';
 import { genresApi, GenresList, LoggedEvent } from '../services/lineupApi';
@@ -24,6 +24,7 @@ import { Segmented } from './ui/Segmented';
 import { ArtistAvatar } from './ui/ArtistAvatar';
 import { useMemberPortraits, type MemberPortraitsResponse } from '../services/portraits';
 import { yearStory } from '../services/yearStory';
+import { scrollBehavior } from '../services/motion';
 import { YearStory } from './YearStory';
 import { GigPosterStudio } from './gigPoster/GigPosterStudio';
 
@@ -462,7 +463,19 @@ export const StatsView: React.FC<StatsViewProps> = ({ events, onOpen, onOpenTabl
   const review = useMemo(() => (year ? yearInReview(past, year) : null), [past, year]);
   // "Play your year" (docs/specs/artist-photo-showcase.md §7): built only when opened.
   const [storyOpen, setStoryOpen] = useState(false);
-  const story = useMemo(() => (storyOpen && year ? yearStory(past, year, portraits) : []), [storyOpen, past, year, portraits]);
+  const [forcedPosterYear, setForcedPosterYear] = useState<number | null>(null);
+  const posterRef = useRef<HTMLElement>(null);
+  const story = useMemo(
+    () => (storyOpen && year ? yearStory(past, year, portraits, { includePoster: true }) : []),
+    [storyOpen, past, year, portraits],
+  );
+  const openPosterFromStory = () => {
+    setStoryOpen(false);
+    if (year) setForcedPosterYear(year);
+    requestAnimationFrame(() => {
+      posterRef.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+    });
+  };
   const prevEvents = useMemo(
     () => (year && years.some((y) => y.year === year - 1 && y.events > 0) ? yearInReview(past, year - 1).events : undefined),
     [past, years, year],
@@ -576,7 +589,9 @@ export const StatsView: React.FC<StatsViewProps> = ({ events, onOpen, onOpenTabl
           >
             <span aria-hidden="true">▶</span> Play your {year}
           </button>
-          {storyOpen && story.length > 0 && <YearStory year={year} cards={story} onClose={() => setStoryOpen(false)} />}
+          {storyOpen && story.length > 0 && (
+            <YearStory year={year} cards={story} onClose={() => setStoryOpen(false)} onOpenPoster={openPosterFromStory} />
+          )}
           <ul className="space-y-1 text-sm text-text-muted">
             {review.topArtist && (
               <li className="flex items-center gap-2">
@@ -659,7 +674,7 @@ export const StatsView: React.FC<StatsViewProps> = ({ events, onOpen, onOpenTabl
         </section>
       )}
 
-      <section className={`${card} space-y-3`} aria-label="Gig Poster Studio">
+      <section ref={posterRef} className={`${card} space-y-3`} aria-label="Gig Poster Studio">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2 className={title}>Gig Poster Studio</h2>
@@ -674,6 +689,7 @@ export const StatsView: React.FC<StatsViewProps> = ({ events, onOpen, onOpenTabl
           today={today}
           years={reviewYears}
           defaultYear={year ?? null}
+          forcedYear={forcedPosterYear}
           sample={sample}
           onOpenEvent={onOpen}
         />

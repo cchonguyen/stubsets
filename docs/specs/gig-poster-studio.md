@@ -1,6 +1,6 @@
 # Gig Poster Studio
 
-Status: locked for implementation (2026-12-29).
+Status: built 2026-12-29 (slices 87.1 to 87.3).
 
 ## 1. Goal & Scope
 
