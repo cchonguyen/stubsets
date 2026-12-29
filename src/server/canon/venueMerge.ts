@@ -38,6 +38,12 @@ export interface VenueMergeResult {
   left: number;
 }
 
+export interface VenueMergeSyncResult extends VenueMergeResult {
+  keepId: string | null;
+  droppedIds: string[];
+  aliasAdded: boolean;
+}
+
 const nameKey = (name: string) => normalizeName(name).replace(/^the /, '');
 const cityKey = (c?: string) => normalizeName(c ?? '');
 
@@ -220,6 +226,70 @@ export async function applyVenueMerge(
     result.moved.push({ editionId: edition.id, changeId: w.change?.id ?? null });
   }
   return result;
+}
+
+// Owner-only sync called alongside a personal venue merge (including merging into a catalog-only venue).
+// Merges any place-compatible canonical_venues rows matching `fromName` into the kept canonical venue
+// (via applyVenueMerge, so edition moves are logged and undoable) and records `fromName` as a venue alias
+// when safe so future captures resolve straight to the kept venue without drifting.
+export async function syncCanonicalVenueMerge(
+  store: LineupStore,
+  input: { fromName: string; intoName: string; keepId?: string; actor?: string; budgetLeft?: () => number },
+): Promise<VenueMergeSyncResult> {
+  const empty: VenueMergeSyncResult = { keepId: null, droppedIds: [], moved: [], aliases: 0, left: 0, aliasAdded: false };
+  const fromNorm = normalizeName(input.fromName);
+  const intoNorm = normalizeName(input.intoName);
+  if (!fromNorm || !intoNorm) return empty;
+
+  const venues = await store.listCanonicalVenues();
+  let keep: CanonicalVenue | undefined;
+  if (input.keepId) {
+    keep = venues.find((v) => v.id === input.keepId);
+  }
+  if (!keep) {
+    const candidates = venues.filter((v) => normalizeName(v.name) === intoNorm);
+    if (!candidates.length) return empty;
+    if (candidates.length === 1) {
+      keep = candidates[0];
+    } else {
+      const places = candidates.map((v) => cleanVenuePlace({ name: v.name, city: v.city, region: v.region, country: v.country }));
+      const cities = new Set(places.map((p) => p.city).filter((c): c is string => !!c).map(cityKey));
+      const countries = new Set(places.map((p) => p.country).filter((c): c is string => !!c).map((c) => canonicalCountry(c)));
+      if (cities.size > 1 || countries.size > 1) return empty;
+      const headers = await store.listEditionHeaders({ limit: SCAN_LIMIT });
+      const counts = new Map<string, number>();
+      for (const h of headers) if (h.venueId) counts.set(h.venueId, (counts.get(h.venueId) ?? 0) + 1);
+      keep = [...candidates].sort((a, b) => fullness(b) - fullness(a) || (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0) || a.id.localeCompare(b.id))[0];
+    }
+  }
+  if (!keep) return empty;
+
+  const sameNameSources = venues.filter((v) => v.id !== keep.id && normalizeName(v.name) === fromNorm);
+  const compatibleDrops = sameNameSources.filter((v) => placesCompatible(v, keep));
+  const hasConflictingCitySource = sameNameSources.length > compatibleDrops.length;
+
+  if (compatibleDrops.length > 0) {
+    const dropIds = compatibleDrops.map((d) => d.id);
+    const res = await applyVenueMerge(store, {
+      keepId: keep.id,
+      dropIds,
+      actor: input.actor,
+      budgetLeft: input.budgetLeft,
+    });
+    return {
+      ...res,
+      keepId: keep.id,
+      droppedIds: dropIds,
+      aliasAdded: fromNorm !== normalizeName(keep.name),
+    };
+  }
+
+  if (!hasConflictingCitySource && fromNorm !== normalizeName(keep.name)) {
+    await store.addVenueAlias(keep.id, fromNorm);
+    return { keepId: keep.id, droppedIds: [], moved: [], aliases: 1, left: 0, aliasAdded: true };
+  }
+
+  return { keepId: keep.id, droppedIds: [], moved: [], aliases: 0, left: 0, aliasAdded: false };
 }
 
 export class VenueMergeError extends Error {

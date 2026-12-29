@@ -49,7 +49,7 @@ import { addEditionAct, ownerVerifyEdition, writeEdition } from '../canon/editio
 import { venueLocation } from '../canon/venueLocation';
 import { suggestVenueNames } from '../canon/venueSuggest';
 import { applyVenueFill, inferVenuePlaces, planVenueFill } from '../canon/venueFill';
-import { applyVenueMerge, planVenueMerges, VenueMergeError } from '../canon/venueMerge';
+import { applyVenueMerge, planVenueMerges, syncCanonicalVenueMerge, VenueMergeError } from '../canon/venueMerge';
 import { confirmInference, rejectReviewedInference } from '../canon/inferenceReview';
 import { lineupProposalPayload, matchEditionName, offersForEditions, prepareCatalog } from '../canon/nameArtists';
 import { normalizeName } from '../lineup/normalizeName';
@@ -1347,6 +1347,22 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
       const dropIds = Array.isArray(body.dropIds) ? body.dropIds.filter((x): x is string => typeof x === 'string').slice(0, 20) : [];
       if (!keepId) return res.status(400).json({ error: 'keepId is required.' });
       res.json(await applyVenueMerge(store, { keepId, dropIds }));
+    } catch (err) {
+      if (err instanceof VenueMergeError) return res.status(400).json({ error: err.message });
+      logServerError('entitiesRouter', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // Owner-only canonical sync when a personal venue is merged into another venue (personal or catalog-only).
+  router.post('/manage/canonical/venue-merges/sync', ownerOnly as any, async (req, res) => {
+    try {
+      const body = (req.body ?? {}) as { fromName?: unknown; intoName?: unknown; keepId?: unknown };
+      const fromName = typeof body.fromName === 'string' ? body.fromName.trim() : '';
+      const intoName = typeof body.intoName === 'string' ? body.intoName.trim() : '';
+      const keepId = typeof body.keepId === 'string' && body.keepId.trim() ? body.keepId.trim() : undefined;
+      if (!fromName || !intoName) return res.status(400).json({ error: 'fromName and intoName are required.' });
+      res.json(await syncCanonicalVenueMerge(store, { fromName, intoName, keepId }));
     } catch (err) {
       if (err instanceof VenueMergeError) return res.status(400).json({ error: err.message });
       logServerError('entitiesRouter', err);
