@@ -1543,8 +1543,8 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
   const [inferred, setInferred] = useState<Partial<Record<InferenceField, InferredView>>>({});
   const [inferredBilling, setInferredBilling] = useState<Record<string, InferredBilling>>({});
   // The header photo (docs/specs/artist-photo-showcase.md §4 & event-taxonomy-and-hierarchy.md §2):
-  // shown for a non-festival, non-brand concert using the unified headliner resolution
-  // (read-time inferredBilling, solo artist tour, or single explicit edition headliner).
+  // shown for a non-festival, non-brand concert using the unified headliner precedence:
+  // user choice (seen) > explicit edition billing > read-time inferredBilling > solo artist tour.
   const namedAfterKey = useMemo(() => {
     const resolvedKind = event.kind ?? eventScale({ ...event, kind: undefined }, edition ? lineupFacts(edition) : undefined).kind;
     if (
@@ -1557,15 +1557,23 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
     ) {
       return null;
     }
-    const heads = Object.entries(inferredBilling).filter(([, b]) => b.role === 'headliner');
-    if (heads.length === 1) return heads[0][0];
+    const userHeadKeys = [...new Set(event.seen.filter((s) => s.role === 'headliner').map((s) => s.key))];
+    if (userHeadKeys.length === 1) return userHeadKeys[0];
+    if (userHeadKeys.length > 1) return null;
+    const explicitHeadKeys = [
+      ...new Set(
+        (edition?.performances ?? [])
+          .filter((p) => p.status !== 'cancelled' && p.billing === 'headliner')
+          .map((p) => p.artistKey),
+      ),
+    ];
+    if (explicitHeadKeys.length === 1) return explicitHeadKeys[0];
+    if (explicitHeadKeys.length > 1) return null;
+    const inferredHeads = Object.entries(inferredBilling).filter(([, b]) => b.role === 'headliner');
+    if (inferredHeads.length === 1) return inferredHeads[0][0];
     if (event.seriesKind === 'concert' && !event.seriesBrand && event.seriesArtistKeys?.length === 1) {
       return event.seriesArtistKeys[0];
     }
-    const explicitHeads = (edition?.performances ?? []).filter(
-      (p) => p.status !== 'cancelled' && p.billing === 'headliner',
-    );
-    if (explicitHeads.length === 1) return explicitHeads[0].artistKey;
     return null;
   }, [
     inferredBilling,
