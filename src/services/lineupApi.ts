@@ -1289,6 +1289,7 @@ export const canonicalApi = {
       country?: string | null;
       seriesSlug?: string | null;
       weekends?: EditionWeekend[];
+      artistKeys?: string[] | null;
       sourceNote?: string;
       factSourceNote?: string;
     },
@@ -1305,6 +1306,7 @@ export const canonicalApi = {
         ...(body.country !== undefined ? { country: body.country } : {}),
         ...(body.seriesSlug !== undefined ? { seriesSlug: body.seriesSlug } : {}),
         ...(body.weekends !== undefined ? { weekends: body.weekends } : {}),
+        ...(body.artistKeys !== undefined ? { artistKeys: body.artistKeys } : {}),
         sourceNote: body.sourceNote ?? body.factSourceNote ?? '',
       }),
     }).then((r) => r.edition),

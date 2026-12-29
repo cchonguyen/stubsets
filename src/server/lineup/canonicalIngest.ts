@@ -398,6 +398,7 @@ export interface EditionFactsInput {
   country?: string | null;
   seriesSlug?: string | null;
   weekends?: EditionWeekend[];
+  artistKeys?: string[] | null;
   sourceNote: string;
 }
 
@@ -460,6 +461,18 @@ export function parseEditionFacts(body: unknown): EditionFactsInput {
     ...(b.country !== undefined ? { country: str(b.country, 'country', 80) ?? null } : {}),
     ...(b.seriesSlug !== undefined ? { seriesSlug: str(b.seriesSlug, 'seriesSlug', 120) ?? null } : {}),
     ...(b.weekends !== undefined ? { weekends: parseWeekends(b.weekends) } : {}),
+    ...(b.artistKeys !== undefined
+      ? {
+          artistKeys:
+            b.artistKeys === null
+              ? null
+              : Array.isArray(b.artistKeys)
+                ? [...new Set(b.artistKeys.map((k) => (typeof k === 'string' ? normalizeName(k) : '')).filter(Boolean))]
+                : (() => {
+                    throw new CanonicalInputError('artistKeys must be an array of artist keys or null.');
+                  })(),
+        }
+      : {}),
     sourceNote,
   };
 }
@@ -506,6 +519,9 @@ export async function editEditionFacts(store: LineupStore, editionId: string, in
     } else {
       delete edition.weekends;
     }
+  }
+  if (input.artistKeys !== undefined) {
+    edition.artistKeys = input.artistKeys && input.artistKeys.length > 0 ? input.artistKeys : null;
   }
   await writeEdition(store, { edition, actor: 'owner', reason: 'edition facts edited' });
   // The owner's correction of a title or venue shows in the review inbox (ids, field, old and new public value only).

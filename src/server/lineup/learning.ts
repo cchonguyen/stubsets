@@ -54,6 +54,8 @@ export interface ConfirmRequest {
   // Defaults to the logged event's facts, then what the sources found.
   facts?: EditionFactsInput;
   performers: ReviewedPerformer[];
+  // Optional owner-confirmed structural headliner keys for standalone concerts (written only on confirm).
+  artistKeys?: string[];
 }
 
 export interface ConfirmResult {
@@ -347,6 +349,21 @@ export async function confirmLookup(store: LineupStore, job: LookupJob, req: Con
   // An existing series by its slug, name or other names; a confirm never makes one.
   const series = existing?.seriesSlug ? null : await findSeries(store, job.input.eventName);
   const seriesSlug = existing?.seriesSlug ?? series?.slug;
+  const requestedArtistKeys = Array.isArray(req.artistKeys)
+    ? [...new Set(req.artistKeys.map((k) => normalizeName(String(k))).filter(Boolean))]
+    : [];
+  const canApplyArtistKeys =
+    requestedArtistKeys.length > 0 &&
+    !existing?.artistKeys?.length &&
+    existing?.seriesKind !== 'festival' &&
+    series?.kind !== 'festival' &&
+    existing?.format !== 'festival' &&
+    existing?.format !== 'camping_festival' &&
+    !existing?.seriesBrandId &&
+    !existing?.seriesBrand &&
+    !series?.brandId &&
+    !series?.brand &&
+    !(existing?.seriesArtistKeys?.length || series?.artistKeys?.length);
   const edition: Edition = {
     id: existing?.id ?? randomUUID(),
     key: job.editionKey,
@@ -363,6 +380,7 @@ export async function confirmLookup(store: LineupStore, job: LookupJob, req: Con
     ...(existing?.weekends?.length ? { weekends: existing.weekends } : {}),
     ...(existing?.venueId ? { venueId: existing.venueId } : {}),
     ...(existing?.hasLineup !== undefined ? { hasLineup: existing.hasLineup } : {}),
+    ...(canApplyArtistKeys ? { artistKeys: requestedArtistKeys } : {}),
     status: 'verified',
     // Surprise guests live on the stored acts, not in research: keep them through a re-confirm.
     performances: carryGuests(dedupe(performances), existing?.performances ?? []),
