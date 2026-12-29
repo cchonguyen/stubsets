@@ -327,6 +327,10 @@
   width: auto;
   height: auto;
 }
+.ticket-festival-watermark-mark.festival-logo-mark--color {
+  -webkit-mask-image: radial-gradient(ellipse 86% 86% at 50% 50%, #000 58%, transparent 100%);
+  mask-image: radial-gradient(ellipse 86% 86% at 50% 50%, #000 58%, transparent 100%);
+}
 .ticket-festival-watermark-mark.festival-logo-mark--mono {
   width: min(100%, 220px);
   height: min(100%, 124px);
