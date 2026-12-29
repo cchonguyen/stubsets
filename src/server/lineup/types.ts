@@ -351,6 +351,9 @@ export interface Edition {
   houseRules?: string[] | null;
   // Announced but did not happen (0084). Same rule as weather: undefined keeps the stored value, null or false clears it.
   cancelled?: boolean | null;
+  // Optional canonical headlining artist keys for standalone concerts (0102).
+  // Same rule as weather/format: undefined keeps the stored value, null or [] clears it.
+  artistKeys?: string[] | null;
 }
 
 // How an edition's Format was filled: who or what, why, from which inputs, and the page quote when one stated it.

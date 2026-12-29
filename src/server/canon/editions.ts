@@ -7,6 +7,7 @@
 // write is never rolled back silently; a missing change record is reported by the log, not hidden.
 import type { Edition, EditionChange, EditionHeader, EditionPerformance, EditionWeekend, InferenceField } from '../lineup/types';
 import type { LineupStore } from '../lineup/store/types';
+import { normalizeName } from '../lineup/normalizeName';
 import { runReserved } from '../lineup/budget';
 import { tidyPlace } from '../events/regions';
 import { needsVenueTie, tieVenue } from './venueResolve';
@@ -61,11 +62,20 @@ function sameValue(a: unknown, b: unknown): boolean {
   return false;
 }
 
-// Fields where an edition without the key keeps the stored value and null clears it (0049, 0081).
-const KEEP_FIELDS = ['weather', 'format', 'formatReason', 'houseRules', 'cancelled'] as const;
+// Fields where an edition without the key keeps the stored value and null clears it (0049, 0081, 0102).
+const KEEP_FIELDS = ['weather', 'format', 'formatReason', 'houseRules', 'cancelled', 'artistKeys'] as const;
 type KeepField = (typeof KEEP_FIELDS)[number];
 const isKeepField = (k: string): k is KeepField => (KEEP_FIELDS as readonly string[]).includes(k);
 const normalizeRules = (r: string[] | null | undefined): string[] | null => (r && r.length ? [...new Set(r)].sort() : null);
+const normalizeArtistKeys = (keys: string[] | null | undefined): string[] | null => {
+  if (!keys || keys.length === 0) return null;
+  const out: string[] = [];
+  for (const k of keys) {
+    const n = normalizeName(k);
+    if (n && !out.includes(n)) out.push(n);
+  }
+  return out.length ? out : null;
+};
 
 function snapshot(e: Edition | EditionHeader | null, includePerformances = true): Snapshot {
   const s: Snapshot = {};
@@ -78,6 +88,7 @@ function snapshot(e: Edition | EditionHeader | null, includePerformances = true)
   for (const k of KEEP_FIELDS) {
     if (k === 'houseRules') s[k] = normalizeRules(e?.houseRules);
     else if (k === 'cancelled') s[k] = e?.cancelled ? true : null;
+    else if (k === 'artistKeys') s[k] = normalizeArtistKeys(e?.artistKeys);
     else s[k] = (e?.[k] as unknown) ?? null;
   }
   return s;

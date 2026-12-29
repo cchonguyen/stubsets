@@ -3,7 +3,7 @@ import { mergeGuests } from '../lineup/guests';
 import type { ArtistIdentity, ArtistPortrait, Edition, EditionArtistRef, EditionHeader, EditionPerformance, EditionWeekend, SeriesKind, SeriesRecord, SetTime } from '../lineup/types';
 import { runReserved } from '../lineup/budget';
 import { normalizeName } from '../lineup/text';
-import type { CanonicalUndoResult, LineupStore } from '../lineup/store/types';
+import type { CanonicalUndoResult, LineupStore, TaxonomyArtistKeySnapshot } from '../lineup/store/types';
 import { CanonicalStoreError, editionMatchesStatusFilter, isVerifiedStatus } from '../lineup/store/types';
 import type { CanonicalEditionStatusFilter } from '../lineup/store/types';
 import { currentMember } from '../auth/requestScope';
@@ -957,7 +957,10 @@ export async function applyArtistChangePlan(store: LineupStore, plan: ArtistChan
     const after = plan.change.artists.after[0];
     if (after) {
       await carrySharedGenres(store, plan.operation, plan.key, after.key, after.name);
-      if (store.replaceTaxonomyArtistKey) await store.replaceTaxonomyArtistKey(plan.key, after.key);
+      if (store.replaceTaxonomyArtistKey) {
+        const snapshot = await store.replaceTaxonomyArtistKey(plan.key, after.key);
+        if (snapshot) rememberTaxonomySnapshot(entry.id, snapshot);
+      }
     }
   }
   return entry;
@@ -1080,12 +1083,25 @@ export function portraitsForCanonicalUndo(params: {
 
 const MAX_PORTRAIT_SNAPSHOTS = 100;
 const applyPortraitSnapshots = new Map<string, ArtistPortrait[]>();
+const applyTaxonomySnapshots = new Map<string, TaxonomyArtistKeySnapshot>();
 
 function rememberPortraitSnapshot(id: string, portraits: ArtistPortrait[]): void {
   applyPortraitSnapshots.set(id, portraits.map((p) => ({ ...p })));
   if (applyPortraitSnapshots.size > MAX_PORTRAIT_SNAPSHOTS) {
     const oldest = applyPortraitSnapshots.keys().next().value;
     if (oldest !== undefined) applyPortraitSnapshots.delete(oldest);
+  }
+}
+
+function rememberTaxonomySnapshot(id: string, snapshot: TaxonomyArtistKeySnapshot): void {
+  applyTaxonomySnapshots.set(id, {
+    series: snapshot.series.map((s) => ({ slug: s.slug, artistKeys: [...s.artistKeys] })),
+    brands: snapshot.brands.map((b) => ({ id: b.id, artistKeys: [...b.artistKeys] })),
+    editions: snapshot.editions.map((e) => ({ id: e.id, artistKeys: [...e.artistKeys] })),
+  });
+  if (applyTaxonomySnapshots.size > MAX_PORTRAIT_SNAPSHOTS) {
+    const oldest = applyTaxonomySnapshots.keys().next().value;
+    if (oldest !== undefined) applyTaxonomySnapshots.delete(oldest);
   }
 }
 
@@ -1177,6 +1193,16 @@ async function undoArtistChange(store: LineupStore, entry: HistoryEntry, at: str
       await runReserved(() => store.upsertArtistPortraits(toRestore));
     }
     applyPortraitSnapshots.delete(entry.id);
+  }
+  const savedTaxonomy = applyTaxonomySnapshots.get(entry.id);
+  if (savedTaxonomy && typeof store.restoreTaxonomyArtistKeys === 'function') {
+    await runReserved(() => store.restoreTaxonomyArtistKeys!(savedTaxonomy));
+    applyTaxonomySnapshots.delete(entry.id);
+  } else if (entry.operation === 'canonical-rename' && typeof store.replaceTaxonomyArtistKey === 'function') {
+    const afterKey = after.artists[0]?.key;
+    if (afterKey && afterKey !== change.key) {
+      await runReserved(() => store.replaceTaxonomyArtistKey!(afterKey, change.key));
+    }
   }
   const done = { ...entry, undoneAt: at };
   await store.putEntityHistory(done);
