@@ -1,6 +1,7 @@
 import { Check, ChevronRight, Sparkles, Tag } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { LoggedEvent, SeenAct, EventKind } from '../server/events/types';
+import type { LogoTreatment } from '../server/lineup/types';
 import type { AttendanceState } from '../server/events/attendance';
 import type { TicketFacts as ImportedFacts } from '../server/events/email/ticketFacts';
 import type { InferredBilling } from '../server/canon/inferredBilling';
@@ -15,6 +16,8 @@ import { PostIt } from './ui/PostIt';
 import { NameList } from './ui/NameList';
 import { Segmented } from './ui/Segmented';
 import { PhotoLayer } from './ui/PhotoBanner';
+import { FestivalLogoMark } from './FestivalLogoMark';
+import { isSampleMode } from '../services/sampleMode';
 import { priceLabel, usdHint } from '../services/money';
 import { useFx } from './useFx';
 
@@ -54,24 +57,46 @@ interface Props {
   photoUrl?: string;
   // Low-res monochrome portrait for the top-right ticket stub, mirroring photoUrl.
   stubPhotoUrl?: string;
+  // Optional resolved festival logo (Series override ?? Brand default). Ignored on concerts and in sample mode.
+  festivalLogo?: {
+    key: string;
+    width?: number | null;
+    height?: number | null;
+    treatment?: LogoTreatment | null;
+    alt?: string;
+  } | null;
 }
 
 // The top of the event detail: a true ticket. The body has the kicker, the big line (rules in src/services/ticket.ts),
 // the date and the place. The stub end has only the pieces the event has, in the order docs/archive/ticket-stub.md gives.
-export function PosterHeader({ title, dateLine, placeLine, kind, event, state, seen, inferredBilling = {}, facts, showNumber, tear, onWhoSaw, photoUrl, stubPhotoUrl }: Props) {
+export function PosterHeader({ title, dateLine, placeLine, kind, event, state, seen, inferredBilling = {}, facts, showNumber, tear, onWhoSaw, photoUrl, stubPhotoUrl, festivalLogo }: Props) {
   const wide = useWide();
   const [photoFailed, setPhotoFailed] = useState(false);
   const [stubPhotoFailed, setStubPhotoFailed] = useState(false);
   useEffect(() => setPhotoFailed(false), [photoUrl]);
   useEffect(() => setStubPhotoFailed(false), [stubPhotoUrl]);
   const fx = useFx([event]);
-  const blockArtistPortrait =
+  const isFestival =
     kind === 'festival' ||
     event.editionFormat === 'festival' ||
-    event.editionFormat === 'camping_festival' ||
-    Boolean(event.seriesBrand);
+    event.editionFormat === 'camping_festival';
+  const blockArtistPortrait = isFestival || Boolean(event.seriesBrand);
   const photo = !blockArtistPortrait && photoUrl && !photoFailed ? photoUrl : undefined;
   const stubPhoto = !blockArtistPortrait && stubPhotoUrl && !stubPhotoFailed ? stubPhotoUrl : undefined;
+  const resolvedFestivalLogo =
+    isFestival && !isSampleMode()
+      ? festivalLogo !== undefined
+        ? festivalLogo
+        : event.logoKey
+          ? {
+              key: event.logoKey,
+              width: event.logoWidth ?? null,
+              height: event.logoHeight ?? null,
+              treatment: event.logoTreatment ?? 'full_color',
+              alt: `${event.seriesBrand || title} logo`,
+            }
+          : null
+      : null;
   const lines = ticketLines(
     title,
     seen.map((s): TicketAct => ({
@@ -162,6 +187,30 @@ export function PosterHeader({ title, dateLine, placeLine, kind, event, state, s
     />
   ) : null;
 
+  const festivalWatermark = resolvedFestivalLogo ? (
+    <div
+      className="ticket-festival-watermark"
+      data-festival-watermark="true"
+      aria-hidden="true"
+      style={
+        wide
+          ? { top: 0, bottom: 0, right: 'var(--ticket-stub-w)', width: '42%' }
+          : { top: 0, right: 0, width: '58%', height: 'var(--notch-y, 60%)' }
+      }
+    >
+      <FestivalLogoMark
+        logoKey={resolvedFestivalLogo.key}
+        width={resolvedFestivalLogo.width}
+        height={resolvedFestivalLogo.height}
+        treatment={resolvedFestivalLogo.treatment}
+        variant="1024"
+        alt=""
+        decorative
+        className="ticket-festival-watermark-mark"
+      />
+    </div>
+  ) : null;
+
   const formatName = formatOf(event);
   const formatInferred = isGuessedFormat(event.editionFormatReason);
   const formatReason = event.editionFormatReason?.reason;
@@ -174,6 +223,7 @@ export function PosterHeader({ title, dateLine, placeLine, kind, event, state, s
   const body = (
     <>
       {photoLayer}
+      {festivalWatermark}
       {(formatName || kicker.length > 0) && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] tracking-[0.16em] text-text-muted uppercase">
           {formatName && (
@@ -221,6 +271,18 @@ export function PosterHeader({ title, dateLine, placeLine, kind, event, state, s
         onError={() => setStubPhotoFailed(true)}
       />
     </div>
+  ) : resolvedFestivalLogo ? (
+    <div className="ticket-stub-media ticket-stub-media--logo" data-stub-logo="true">
+      <FestivalLogoMark
+        logoKey={resolvedFestivalLogo.key}
+        width={resolvedFestivalLogo.width}
+        height={resolvedFestivalLogo.height}
+        treatment={resolvedFestivalLogo.treatment}
+        variant="512"
+        alt={resolvedFestivalLogo.alt ?? `${title} logo`}
+        className="ticket-stub-logo"
+      />
+    </div>
   ) : null;
 
   const stub = (
@@ -266,7 +328,7 @@ export function PosterHeader({ title, dateLine, placeLine, kind, event, state, s
         stub={stub}
         tearing={tear === 'tearing'}
         torn={tear === 'torn'}
-        className={photo ? 'isolate' : ''}
+        className={photo || resolvedFestivalLogo ? 'isolate' : ''}
       />
     </header>
   );

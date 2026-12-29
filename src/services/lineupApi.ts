@@ -1377,6 +1377,26 @@ export const canonicalApi = {
     request<{ series: SeriesRecord; editions: CanonicalEditionSummary[] }>(
       `/api/manage/canonical/series/${encodeURIComponent(slug)}/editions`,
     ),
+  uploadBrandLogo: (brandId: string, body: { dataUrl?: string; treatment?: import('../server/lineup/types').LogoTreatment }) =>
+    request<{ brand: import('./brandsApi').BrandRecord; historyId: string }>(
+      `/api/manage/canonical/brands/${encodeURIComponent(brandId)}/logo`,
+      post(body),
+    ),
+  removeBrandLogo: (brandId: string) =>
+    request<{ brand: import('./brandsApi').BrandRecord; historyId: string }>(
+      `/api/manage/canonical/brands/${encodeURIComponent(brandId)}/logo`,
+      { method: 'DELETE' },
+    ),
+  uploadSeriesLogo: (slug: string, body: { dataUrl?: string; treatment?: import('../server/lineup/types').LogoTreatment }) =>
+    request<{ series: SeriesRecord; historyId: string | null }>(
+      `/api/manage/canonical/series/${encodeURIComponent(slug)}/logo`,
+      post(body),
+    ),
+  removeSeriesLogo: (slug: string) =>
+    request<{ series: SeriesRecord; historyId: string | null }>(
+      `/api/manage/canonical/series/${encodeURIComponent(slug)}/logo`,
+      { method: 'DELETE' },
+    ),
   // Check details for an edition facts draft or stored edition. Owner only.
   researchEdition: (id: string, body?: { name?: string; startDate?: string; endDate?: string; venue?: string; city?: string; useGemini?: boolean }) =>
     request<EventDetails>(`/api/manage/canonical/editions/${encodeURIComponent(id)}/details`, post(body)),

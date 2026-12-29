@@ -25,6 +25,8 @@ import type { ArtistAppearance, CanonicalArtistRecord, CanonicalEditionSummary }
 import { sameCountry } from '../server/events/regions';
 import { normalizeName } from '../server/lineup/normalizeName';
 import { isEligibleStandaloneConcert, suggestEditionHeadlinersClient } from '../services/headlinerSuggest';
+import { hasEffectiveLogo } from '../services/logoUpload';
+import { LogoUploadPanel } from './LogoUploadPanel';
 import { emptyPlaceFields, type VenueLocation } from '../server/canon/venueLocation';
 import { CanonicalArtistEntry, ORIGIN_LABEL, type SavedChange } from './CanonicalArtistEntry';
 import { CheckDetails, type Suggestion } from './CheckDetails';
@@ -642,6 +644,7 @@ const ArchiveBrands: React.FC<{ query: string; sort?: SortKey }> = ({ query, sor
     setPage(1);
   }, [query, sort]);
   const [brands, setBrands] = useState<BrandRecord[] | null>(null);
+  const [logoFilter, setLogoFilter] = useState<'all' | 'missing'>('all');
   const [organizations, setOrganizations] = useState<Array<{ id: string; name: string }>>([]);
   const [editing, setEditing] = useState<{ id: string; mode: 'rename' | 'merge' } | null>(null);
   const [artistDraftByBrand, setArtistDraftByBrand] = useState<Record<string, string>>({});
@@ -692,10 +695,11 @@ const ArchiveBrands: React.FC<{ query: string; sort?: SortKey }> = ({ query, sor
       const hit = rows.filter((b) => b.id === focusedBrandId);
       if (hit.length > 0) return hit;
     }
+    const byLogo = logoFilter === 'missing' ? rows.filter((b) => !hasEffectiveLogo(b)) : rows;
     const q = query.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((b) => [b.name, ...b.aliases, ...(b.artistKeys ?? [])].some((n) => n.toLowerCase().includes(q)));
-  }, [brands, query, focusedBrandId]);
+    if (!q) return byLogo;
+    return byLogo.filter((b) => [b.name, ...b.aliases, ...(b.artistKeys ?? [])].some((n) => n.toLowerCase().includes(q)));
+  }, [brands, query, focusedBrandId, logoFilter]);
 
   const rowItems: BrandRow[] = visible.map((b) => ({ id: b.id, name: b.name, count: b.series.length, b }));
   const sorted = sortItems<BrandRow>(rowItems, sort);
@@ -726,6 +730,23 @@ const ArchiveBrands: React.FC<{ query: string; sort?: SortKey }> = ({ query, sor
 
   return (
     <section className="space-y-3">
+      {!focusedBrandId && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented
+            compact
+            label="Filter brands by logo"
+            value={logoFilter}
+            onChange={(v) => {
+              setLogoFilter(v as 'all' | 'missing');
+              setPage(1);
+            }}
+            options={[
+              { value: 'all', label: 'All' },
+              { value: 'missing', label: 'Missing logo' },
+            ]}
+          />
+        </div>
+      )}
       {focusedBrandId && (
         <a
           href={buildManageUrl({ scope: 'archive', section: 'brands' })}
@@ -751,6 +772,11 @@ const ArchiveBrands: React.FC<{ query: string; sort?: SortKey }> = ({ query, sor
         </p>
       )}
       {brands && brands.length === 0 && <p className="text-sm text-text-muted">No brands yet. A brand appears once a series has one.</p>}
+      {brands && brands.length > 0 && visible.length === 0 && (
+        <p className="text-sm text-text-muted">
+          {logoFilter === 'missing' ? 'Every brand has a logo.' : `No brand matches "${query}".`}
+        </p>
+      )}
       {visible.length > 0 && (
         <ManageList
           items={rows}
@@ -789,6 +815,26 @@ const ArchiveBrands: React.FC<{ query: string; sort?: SortKey }> = ({ query, sor
                   }
                 />
               )}
+              <LogoUploadPanel
+                scope="brand"
+                name={b.name}
+                ownLogo={{
+                  key: b.logoKey,
+                  width: b.logoWidth,
+                  height: b.logoHeight,
+                  treatment: b.logoTreatment,
+                }}
+                onUpload={async (payload) => {
+                  const res = await canonicalApi.uploadBrandLogo(b.id, payload);
+                  setNotice({ text: `Updated logo for ${b.name}.`, undoId: res.historyId });
+                  await load();
+                }}
+                onRemove={async () => {
+                  const res = await canonicalApi.removeBrandLogo(b.id);
+                  setNotice({ text: `Removed logo from ${b.name}.`, undoId: res.historyId });
+                  await load();
+                }}
+              />
               <div className="flex flex-wrap items-center gap-2">
                 <Button onClick={() => { setEditing({ id: b.id, mode: 'rename' }); setDraft(b.name); }} disabled={busy}>
                   Rename
@@ -1147,11 +1193,15 @@ const ArchiveSeries: React.FC<{ query: string; sort?: SortKey; onActions?: (a: {
   }
 
   const [kindFilter, setKindFilter] = useState<'all' | 'festival' | 'tour'>('all');
+  const [logoFilter, setLogoFilter] = useState<'all' | 'missing'>('all');
   const brands = [...new Set((seriesList ?? []).map((s) => s.brand).filter((b): b is string => Boolean(b)))].sort();
 
-  const filteredSeries = (seriesList ?? []).filter((s) =>
-    kindFilter === 'all' ? true : kindFilter === 'tour' ? s.kind === 'tour' : s.kind !== 'tour',
-  );
+  const filteredSeries = (seriesList ?? []).filter((s) => {
+    const kindOk = kindFilter === 'all' ? true : kindFilter === 'tour' ? s.kind === 'tour' : s.kind !== 'tour';
+    if (!kindOk) return false;
+    if (logoFilter === 'missing') return s.kind !== 'tour' && !hasEffectiveLogo(s);
+    return true;
+  });
   const rowItems: SeriesRow[] = filteredSeries.map((s) => ({ id: s.slug, name: s.name, count: s.editionCount, s }));
   const sorted = sortItems<SeriesRow>(rowItems, sort);
   const pageNow = clampPage(page, sorted.length);
@@ -1173,6 +1223,19 @@ const ArchiveSeries: React.FC<{ query: string; sort?: SortKey; onActions?: (a: {
             { value: 'all', label: 'All' },
             { value: 'festival', label: 'Festivals' },
             { value: 'tour', label: 'Tours' },
+          ]}
+        />
+        <Segmented
+          compact
+          label="Filter series by logo"
+          value={logoFilter}
+          onChange={(v) => {
+            setLogoFilter(v as 'all' | 'missing');
+            setPage(1);
+          }}
+          options={[
+            { value: 'all', label: 'All logos' },
+            { value: 'missing', label: 'Missing logo' },
           ]}
         />
         <input
@@ -1605,6 +1668,38 @@ const SeriesDetail: React.FC<{
       )}
       {notice && <Notice tone="success">{notice}</Notice>}
       {error && <p role="alert" className="text-sm text-bad">{error}</p>}
+
+      {series.kind !== 'tour' && (
+        <LogoUploadPanel
+          scope="series"
+          name={series.name}
+          ownLogo={{
+            key: series.logoKey,
+            width: series.logoWidth,
+            height: series.logoHeight,
+            treatment: series.logoTreatment,
+          }}
+          inheritedLogo={{
+            key: series.brandLogoKey,
+            width: series.brandLogoWidth,
+            height: series.brandLogoHeight,
+            treatment: series.brandLogoTreatment,
+            sourceName: series.brand,
+          }}
+          onUpload={async (payload) => {
+            const res = await canonicalApi.uploadSeriesLogo(series.slug, payload);
+            setSeries(res.series);
+            setNotice('Series logo updated.');
+            onUpdated();
+          }}
+          onRemove={async () => {
+            const res = await canonicalApi.removeSeriesLogo(series.slug);
+            setSeries(res.series);
+            setNotice(series.brandLogoKey ? 'Cleared series logo override; reverted to brand logo.' : 'Removed series logo.');
+            onUpdated();
+          }}
+        />
+      )}
 
       {merging && (
         <div className="space-y-2 rounded-card border border-line bg-warn-soft p-3 text-sm text-text">

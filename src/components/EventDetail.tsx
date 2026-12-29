@@ -2264,6 +2264,21 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
             onWhoSaw={() => showGap('seen')}
             photoUrl={headerPhoto}
             stubPhotoUrl={headerStubPhoto}
+            festivalLogo={
+              !isSampleMode() &&
+              event.logoKey &&
+              ((event.kind ?? worked.kind) === 'festival' ||
+                event.editionFormat === 'festival' ||
+                event.editionFormat === 'camping_festival')
+                ? {
+                    key: event.logoKey,
+                    width: event.logoWidth ?? null,
+                    height: event.logoHeight ?? null,
+                    treatment: event.logoTreatment ?? 'full_color',
+                    alt: `${event.seriesBrand || eventTitle(event)} logo`,
+                  }
+                : null
+            }
           />
           <HeroBar
             state={state}

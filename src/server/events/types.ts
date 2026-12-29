@@ -214,6 +214,11 @@ export interface LoggedEvent extends EventFacts, LoggedEventInheritance {
   seriesBrandArtistKeys?: string[];
   // Read-only canonical headlining artist keys from the linked edition (0102); never persisted.
   editionArtistKeys?: string[];
+  // Read-only resolved festival logo (series override ?? brand logo, 0103); never persisted.
+  logoKey?: string;
+  logoWidth?: number;
+  logoHeight?: number;
+  logoTreatment?: import('../lineup/types').LogoTreatment;
   // Read-only subtitle & derived tour stop ("Los Angeles Day 2", "Los Angeles Afterparty"), filled in by resolveEvent; never persisted.
   editionSubtitle?: string;
   tourStop?: string;

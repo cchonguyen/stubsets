@@ -157,6 +157,20 @@ export function resolveEvent(
   else delete out.seriesBrandArtistKeys;
   if (edition.artistKeys?.length) out.editionArtistKeys = [...edition.artistKeys];
   else delete out.editionArtistKeys;
+  if (edition.logoKey) {
+    out.logoKey = edition.logoKey;
+    if (edition.logoWidth != null) out.logoWidth = edition.logoWidth;
+    else delete out.logoWidth;
+    if (edition.logoHeight != null) out.logoHeight = edition.logoHeight;
+    else delete out.logoHeight;
+    if (edition.logoTreatment) out.logoTreatment = edition.logoTreatment;
+    else delete out.logoTreatment;
+  } else {
+    delete out.logoKey;
+    delete out.logoWidth;
+    delete out.logoHeight;
+    delete out.logoTreatment;
+  }
   if (edition.subtitle?.trim()) out.editionSubtitle = edition.subtitle.trim();
   else delete out.editionSubtitle;
   // The edition's weather record is shared, so a linked event shows it. The event's own copy stays as the fallback.

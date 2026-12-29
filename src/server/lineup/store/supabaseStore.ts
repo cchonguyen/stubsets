@@ -661,6 +661,9 @@ export class SupabaseLineupStore implements LineupStore {
 
   // Canonical -------------------------------------------------------------
 
+  private static readonly EDITION_HEADER_COLUMNS_WITH_LOGOS =
+    'id, key, series_slug, year, name, start_date, end_date, venue, city, region, country, weekends, status, venue_id, subject_key, has_lineup, confirmed_at, updated_at, fact_source_note, subtitle, format, format_reason, house_rules, cancelled, artist_keys, event_series(name, brand, brand_id, qualifier, aliases, kind, city, region, country, artist_keys, logo_key, logo_width, logo_height, logo_treatment, brands(name, artist_keys, logo_key, logo_width, logo_height, logo_treatment))';
+
   private static readonly EDITION_HEADER_COLUMNS =
     'id, key, series_slug, year, name, start_date, end_date, venue, city, region, country, weekends, status, venue_id, subject_key, has_lineup, confirmed_at, updated_at, fact_source_note, subtitle, format, format_reason, house_rules, cancelled, artist_keys, event_series(name, brand, brand_id, qualifier, aliases, kind, city, region, country, artist_keys, brands(name, artist_keys))';
 
@@ -670,6 +673,9 @@ export class SupabaseLineupStore implements LineupStore {
   private static readonly EDITION_HEADER_COLUMNS_LEGACY =
     'id, key, series_slug, year, name, start_date, end_date, venue, city, region, country, weekends, status, venue_id, subject_key, has_lineup, confirmed_at, updated_at, fact_source_note, subtitle, format, format_reason, house_rules, cancelled, event_series(name, brand, brand_id, qualifier, aliases, kind, city, region, country)';
 
+  private static readonly EDITION_SELECT_WITH_SERIES_LOGOS =
+    '*, event_series(name, brand, brand_id, qualifier, aliases, kind, city, region, country, artist_keys, logo_key, logo_width, logo_height, logo_treatment, brands(name, artist_keys, logo_key, logo_width, logo_height, logo_treatment))';
+
   private static readonly EDITION_SELECT_WITH_SERIES =
     '*, event_series(name, brand, brand_id, qualifier, aliases, kind, city, region, country, artist_keys, brands(name, artist_keys))';
 
@@ -678,9 +684,14 @@ export class SupabaseLineupStore implements LineupStore {
 
   private artistKeysSupported = true;
   private editionArtistKeysSupported = true;
+  private logoColsSupported = true;
 
   private isMissingArtistKeys(err: { message?: string } | null | undefined): boolean {
     return /artist_keys/i.test(err?.message ?? '') && /does not exist|schema cache/i.test(err?.message ?? '');
+  }
+
+  private isMissingLogoCols(err: { message?: string } | null | undefined): boolean {
+    return /logo_(?:key|width|height|treatment)/i.test(err?.message ?? '') && /does not exist|schema cache/i.test(err?.message ?? '');
   }
 
   private async runWithArtistKeysFallback<T extends { error: any }>(
@@ -689,6 +700,15 @@ export class SupabaseLineupStore implements LineupStore {
     legacy: string,
   ): Promise<T> {
     if (!this.artistKeysSupported) return withCols(legacy);
+    if (this.logoColsSupported && modern === SupabaseLineupStore.EDITION_SELECT_WITH_SERIES) {
+      const res = await withCols(SupabaseLineupStore.EDITION_SELECT_WITH_SERIES_LOGOS);
+      if (!this.isMissingLogoCols(res.error)) {
+        if (!this.isMissingArtistKeys(res.error)) return res;
+        this.artistKeysSupported = false;
+        return withCols(legacy);
+      }
+      this.logoColsSupported = false;
+    }
     const res = await withCols(modern);
     if (this.isMissingArtistKeys(res.error)) {
       this.artistKeysSupported = false;
@@ -700,6 +720,12 @@ export class SupabaseLineupStore implements LineupStore {
   private async runWithEditionHeaderFallback<T extends { error: any }>(
     withCols: (cols: string) => Promise<T>,
   ): Promise<T> {
+    if (this.artistKeysSupported && this.editionArtistKeysSupported && this.logoColsSupported) {
+      const res = await withCols(SupabaseLineupStore.EDITION_HEADER_COLUMNS_WITH_LOGOS);
+      if (!this.isMissingLogoCols(res.error) && !this.isMissingArtistKeys(res.error)) return res;
+      if (this.isMissingLogoCols(res.error)) this.logoColsSupported = false;
+      if (this.isMissingArtistKeys(res.error)) this.editionArtistKeysSupported = false;
+    }
     if (this.artistKeysSupported && this.editionArtistKeysSupported) {
       const res = await withCols(SupabaseLineupStore.EDITION_HEADER_COLUMNS);
       if (!this.isMissingArtistKeys(res.error)) return res;
@@ -713,11 +739,19 @@ export class SupabaseLineupStore implements LineupStore {
     return withCols(SupabaseLineupStore.EDITION_HEADER_COLUMNS_LEGACY);
   }
 
+  private validLogoTreatment(v: unknown): 'full_color' | 'mono_dark' | 'mono_light' | undefined {
+    return v === 'full_color' || v === 'mono_dark' || v === 'mono_light' ? v : undefined;
+  }
+
   private rowToSeries(r: any): SeriesRecord {
     const kind: SeriesKind | undefined = r.kind === 'tour' || r.kind === 'festival' ? r.kind : undefined;
     const joinedBrand = Array.isArray(r.brands) ? r.brands[0] : r.brands;
     const brandName = (typeof joinedBrand?.name === 'string' && joinedBrand.name.trim()) ? joinedBrand.name : r.brand;
     const artistKeys = Array.isArray(r.artist_keys) ? r.artist_keys.filter((k: unknown) => typeof k === 'string' && k) : [];
+    const logoKey = typeof r.logo_key === 'string' && r.logo_key ? r.logo_key : undefined;
+    const logoTreatment = this.validLogoTreatment(r.logo_treatment);
+    const brandLogoKey = typeof joinedBrand?.logo_key === 'string' && joinedBrand.logo_key ? joinedBrand.logo_key : undefined;
+    const brandLogoTreatment = this.validLogoTreatment(joinedBrand?.logo_treatment);
     return {
       slug: r.slug,
       name: r.name,
@@ -725,6 +759,22 @@ export class SupabaseLineupStore implements LineupStore {
       ...(brandName != null ? { brand: brandName } : {}),
       ...(r.brand_id != null ? { brandId: r.brand_id } : {}),
       ...(artistKeys.length ? { artistKeys } : {}),
+      ...(logoKey
+        ? {
+            logoKey,
+            ...(typeof r.logo_width === 'number' ? { logoWidth: r.logo_width } : {}),
+            ...(typeof r.logo_height === 'number' ? { logoHeight: r.logo_height } : {}),
+            logoTreatment: logoTreatment ?? 'full_color',
+          }
+        : {}),
+      ...(brandLogoKey
+        ? {
+            brandLogoKey,
+            ...(typeof joinedBrand.logo_width === 'number' ? { brandLogoWidth: joinedBrand.logo_width } : {}),
+            ...(typeof joinedBrand.logo_height === 'number' ? { brandLogoHeight: joinedBrand.logo_height } : {}),
+            brandLogoTreatment: brandLogoTreatment ?? 'full_color',
+          }
+        : {}),
       ...(r.qualifier ? { qualifier: r.qualifier } : {}),
       ...(kind !== 'tour' && r.city != null ? { city: r.city } : {}),
       ...(kind !== 'tour' && r.region != null ? { region: r.region } : {}),
@@ -737,11 +787,25 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async getSeries(slug: string) {
-    const res = await this.runWithArtistKeysFallback(
-      async (cols) => await this.db.from('event_series').select(cols).eq('slug', slug).maybeSingle(),
-      '*, brands(name)',
-      '*',
-    );
+    let res = this.logoColsSupported
+      ? await this.db
+          .from('event_series')
+          .select('*, brands(name, logo_key, logo_width, logo_height, logo_treatment)')
+          .eq('slug', slug)
+          .maybeSingle()
+      : await this.runWithArtistKeysFallback(
+          async (cols) => await this.db.from('event_series').select(cols).eq('slug', slug).maybeSingle(),
+          '*, brands(name)',
+          '*',
+        );
+    if (this.isMissingLogoCols(res.error)) {
+      this.logoColsSupported = false;
+      res = await this.runWithArtistKeysFallback(
+        async (cols) => await this.db.from('event_series').select(cols).eq('slug', slug).maybeSingle(),
+        '*, brands(name)',
+        '*',
+      );
+    }
     const r = this.check(res, 'getSeries');
     return r ? this.rowToSeries(r) : null;
   }
@@ -777,6 +841,14 @@ export class SupabaseLineupStore implements LineupStore {
       qualifier: s.qualifier?.trim() || null,
       ...brandPatch,
       ...(this.artistKeysSupported ? { artist_keys: artistKeys } : {}),
+      ...(this.logoColsSupported && s.logoKey !== undefined
+        ? {
+            logo_key: s.logoKey || null,
+            logo_width: s.logoKey ? (s.logoWidth ?? null) : null,
+            logo_height: s.logoKey ? (s.logoHeight ?? null) : null,
+            logo_treatment: s.logoKey ? (s.logoTreatment ?? 'full_color') : null,
+          }
+        : {}),
       city: isTour ? null : (s.city ?? null),
       region: isTour ? null : (s.region ?? null),
       country: isTour ? null : (s.country ?? null),
@@ -786,6 +858,14 @@ export class SupabaseLineupStore implements LineupStore {
       source_priority: s.sourcePriority ?? null,
     };
     let res = await this.db.from('event_series').upsert(payload);
+    if (this.isMissingLogoCols(res.error)) {
+      this.logoColsSupported = false;
+      delete payload.logo_key;
+      delete payload.logo_width;
+      delete payload.logo_height;
+      delete payload.logo_treatment;
+      res = await this.db.from('event_series').upsert(payload);
+    }
     if (this.isMissingArtistKeys(res.error)) {
       this.artistKeysSupported = false;
       delete payload.artist_keys;
@@ -802,12 +882,24 @@ export class SupabaseLineupStore implements LineupStore {
       p_limit: limit,
     });
     if (error) throw dbError(error, `listSeries (apply 0046_series_kind_and_place.sql): ${error.message}`);
-    // The summary function predates 0058/0087, so qualifier, brand_id, artist_keys, and live brand name are read beside it.
-    const extraRes = await this.runWithArtistKeysFallback(
-      async (cols) => await this.db.from('event_series').select(cols),
-      'slug, qualifier, brand_id, artist_keys, brands(name)',
-      'slug, qualifier, brand_id, brands(name)',
-    );
+    // The summary function predates 0058/0087/0103, so qualifier, brand_id, artist_keys, logos, and live brand name are read beside it.
+    let extraRes: { data: any; error: any } = this.logoColsSupported
+      ? await this.db
+          .from('event_series')
+          .select('slug, qualifier, brand_id, artist_keys, logo_key, logo_width, logo_height, logo_treatment, brands(name, logo_key, logo_width, logo_height, logo_treatment)')
+      : await this.runWithArtistKeysFallback(
+          async (cols) => await this.db.from('event_series').select(cols),
+          'slug, qualifier, brand_id, artist_keys, brands(name)',
+          'slug, qualifier, brand_id, brands(name)',
+        );
+    if (this.isMissingLogoCols(extraRes.error)) {
+      this.logoColsSupported = false;
+      extraRes = await this.runWithArtistKeysFallback(
+        async (cols) => await this.db.from('event_series').select(cols),
+        'slug, qualifier, brand_id, artist_keys, brands(name)',
+        'slug, qualifier, brand_id, brands(name)',
+      );
+    }
     const rows = this.check(extraRes, 'listSeries.qualifier (apply 0058_series_levels.sql)') as Array<any> | null;
     const extras = new Map((rows ?? []).map((q) => [q.slug as string, q]));
     return ((data ?? []) as any[]).map((r) => {
@@ -818,6 +910,10 @@ export class SupabaseLineupStore implements LineupStore {
           qualifier: ex?.qualifier,
           brand_id: ex?.brand_id ?? r.brand_id,
           artist_keys: ex?.artist_keys,
+          logo_key: ex?.logo_key,
+          logo_width: ex?.logo_width,
+          logo_height: ex?.logo_height,
+          logo_treatment: ex?.logo_treatment,
           brands: ex?.brands,
         }),
         editionCount: Number(r.edition_count ?? 0),
@@ -1032,6 +1128,10 @@ export class SupabaseLineupStore implements LineupStore {
     const seriesBrandArtistKeys = Array.isArray(brandObj?.artist_keys) ? brandObj.artist_keys.filter((k: unknown) => typeof k === 'string' && k) : [];
     const artistKeys = Array.isArray(row.artist_keys) ? row.artist_keys.filter((k: unknown) => typeof k === 'string' && k) : [];
     const seriesKind: SeriesKind | undefined = series?.kind === 'tour' || series?.kind === 'festival' ? series.kind : undefined;
+    // Read-time logo inheritance: series override ?? brand default (zero extra queries).
+    const logoSource = series?.logo_key ? series : brandObj?.logo_key ? brandObj : null;
+    const resolvedLogoKey = typeof logoSource?.logo_key === 'string' && logoSource.logo_key ? logoSource.logo_key : undefined;
+    const resolvedLogoTreatment = this.validLogoTreatment(logoSource?.logo_treatment);
     return {
       id: row.id,
       key: row.key,
@@ -1070,6 +1170,14 @@ export class SupabaseLineupStore implements LineupStore {
       ...(Array.isArray(row.house_rules) && row.house_rules.length ? { houseRules: row.house_rules } : {}),
       ...(row.cancelled === true ? { cancelled: true } : {}),
       ...(artistKeys.length ? { artistKeys } : {}),
+      ...(resolvedLogoKey
+        ? {
+            logoKey: resolvedLogoKey,
+            ...(typeof logoSource.logo_width === 'number' ? { logoWidth: logoSource.logo_width } : {}),
+            ...(typeof logoSource.logo_height === 'number' ? { logoHeight: logoSource.logo_height } : {}),
+            logoTreatment: resolvedLogoTreatment ?? 'full_color',
+          }
+        : {}),
     };
   }
 

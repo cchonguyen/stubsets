@@ -4,6 +4,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PosterHeader } from '../src/components/PosterHeader.tsx';
 import type { LoggedEvent } from '../src/server/events/types.ts';
+import { activateSample } from '../src/services/sampleMode.ts';
 
 function baseEvent(over: Partial<LoggedEvent> = {}): LoggedEvent {
   return {
@@ -149,4 +150,145 @@ test('PosterHeader renders Stage-1-only standalone concert headline and portrait
   assert.match(html, /Who did you see\?/);
   assert.match(html, /src="\/portraits\/artists\/zedd-640\.webp"/);
   assert.match(html, /src="\/portraits\/artists\/zedd-96\.webp"/);
+});
+
+test('PosterHeader renders full_color festival logo watermark and stub mark without inverting', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(PosterHeader, {
+      title: 'EDC Las Vegas 2025',
+      dateLine: 'May 16–18, 2025',
+      placeLine: 'Las Vegas Motor Speedway · Las Vegas, NV',
+      kind: 'festival',
+      event: baseEvent({
+        name: 'EDC Las Vegas 2025',
+        editionFormat: 'festival',
+        seriesBrand: 'EDC',
+        logoKey: 'logos/edc1234567890abc-512.webp',
+        logoWidth: 480,
+        logoHeight: 160,
+        logoTreatment: 'full_color',
+      }),
+      state: 'went',
+      seen: baseEvent().seen,
+      facts: null,
+      showNumber: 42,
+      tear: 'idle',
+      onWhoSaw: () => {},
+    }),
+  );
+
+  assert.match(html, /data-festival-watermark="true"/);
+  assert.match(html, /data-stub-logo="true"/);
+  assert.match(html, /data-logo-treatment="full_color"/);
+  assert.match(html, /src="\/logos\/edc1234567890abc-1024\.webp"/);
+  assert.match(html, /src="\/logos\/edc1234567890abc-512\.webp"/);
+  assert.doesNotMatch(html, /mask-image/);
+  assert.doesNotMatch(html, /data-stub-portrait/);
+});
+
+test('PosterHeader renders mono_dark and mono_light festival logos via CSS mask-image tinting', () => {
+  for (const treatment of ['mono_dark', 'mono_light'] as const) {
+    const html = renderToStaticMarkup(
+      React.createElement(PosterHeader, {
+        title: 'Coachella 2025',
+        dateLine: 'Apr 11–13, 2025',
+        placeLine: 'Empire Polo Club · Indio, CA',
+        kind: 'festival',
+        event: baseEvent({
+          name: 'Coachella 2025',
+          editionFormat: 'festival',
+          logoKey: 'logos/coachella1234567-512.webp',
+          logoWidth: 512,
+          logoHeight: 140,
+          logoTreatment: treatment,
+        }),
+        state: 'went',
+        seen: baseEvent().seen,
+        facts: null,
+        showNumber: null,
+        tear: 'idle',
+        onWhoSaw: () => {},
+      }),
+    );
+
+    assert.match(html, /data-festival-watermark="true"/);
+    assert.match(html, /data-stub-logo="true"/);
+    assert.match(html, new RegExp(`data-logo-treatment="${treatment}"`));
+    assert.match(html, /background-color:currentColor/);
+    assert.match(html, /mask-image:url\(&quot;\/logos\/coachella1234567-1024\.webp&quot;\)|mask-image:url\("\/logos\/coachella1234567-1024\.webp"\)/);
+    assert.match(html, /mask-image:url\(&quot;\/logos\/coachella1234567-512\.webp&quot;\)|mask-image:url\("\/logos\/coachella1234567-512\.webp"\)/);
+  }
+});
+
+test('PosterHeader never applies festival logos to solo/tour concerts and falls back cleanly when unset', () => {
+  const concertHtml = renderToStaticMarkup(
+    React.createElement(PosterHeader, {
+      title: 'Martin Garrix',
+      dateLine: 'Sat, Jun 28, 2025',
+      placeLine: 'LA State Historic Park · Los Angeles, CA',
+      kind: 'concert',
+      event: baseEvent({
+        logoKey: 'logos/shouldnotshow123-512.webp',
+        logoTreatment: 'full_color',
+      }),
+      state: 'went',
+      seen: baseEvent().seen,
+      facts: null,
+      showNumber: null,
+      tear: 'idle',
+      onWhoSaw: () => {},
+      photoUrl: '/portraits/artists/garrix-640.webp',
+      stubPhotoUrl: '/portraits/artists/garrix-96.webp',
+    }),
+  );
+  assert.doesNotMatch(concertHtml, /data-festival-watermark/);
+  assert.doesNotMatch(concertHtml, /data-stub-logo/);
+  assert.doesNotMatch(concertHtml, /shouldnotshow123/);
+  assert.match(concertHtml, /data-stub-portrait="true"/);
+
+  const festNoLogo = renderToStaticMarkup(
+    React.createElement(PosterHeader, {
+      title: 'Ultra Music Festival 2025',
+      dateLine: 'Mar 28–30, 2025',
+      placeLine: 'Bayfront Park · Miami, FL',
+      kind: 'festival',
+      event: baseEvent({ name: 'Ultra Music Festival 2025', editionFormat: 'festival' }),
+      state: 'went',
+      seen: baseEvent().seen,
+      facts: null,
+      showNumber: null,
+      tear: 'idle',
+      onWhoSaw: () => {},
+    }),
+  );
+  assert.doesNotMatch(festNoLogo, /data-festival-watermark/);
+  assert.doesNotMatch(festNoLogo, /data-stub-logo/);
+  assert.match(festNoLogo, /Ultra Music Festival 2025/);
+});
+
+test('PosterHeader suppresses festival logos in /demo sample mode', async () => {
+  await activateSample({ mode: 'demo', email: null });
+  const demoHtml = renderToStaticMarkup(
+    React.createElement(PosterHeader, {
+      title: 'EDC Las Vegas 2025',
+      dateLine: 'May 16–18, 2025',
+      placeLine: 'Las Vegas, NV',
+      kind: 'festival',
+      event: baseEvent({
+        name: 'EDC Las Vegas 2025',
+        editionFormat: 'festival',
+        logoKey: 'logos/edc1234567890abc-512.webp',
+        logoTreatment: 'full_color',
+      }),
+      state: 'went',
+      seen: baseEvent().seen,
+      facts: null,
+      showNumber: null,
+      tear: 'idle',
+      onWhoSaw: () => {},
+    }),
+  );
+  assert.doesNotMatch(demoHtml, /data-festival-watermark/);
+  assert.doesNotMatch(demoHtml, /data-stub-logo/);
+  assert.doesNotMatch(demoHtml, /edc1234567890abc/);
 });

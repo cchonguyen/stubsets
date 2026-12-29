@@ -1,6 +1,8 @@
 // Owner-only brand calls for the Brands tab in Global Editions. Shapes match
 // src/server/brands/routes.ts. Errors come back as thrown Error messages from the server's `error` field.
 
+import type { LogoTreatment } from '../server/lineup/types';
+
 export interface BrandRecord {
   id: string;
   name: string;
@@ -9,6 +11,10 @@ export interface BrandRecord {
   organizationIds: string[];
   // Optional curating/founding canonical artist keys, in order.
   artistKeys: string[];
+  logoKey?: string | null;
+  logoWidth?: number | null;
+  logoHeight?: number | null;
+  logoTreatment?: LogoTreatment | null;
   seriesCount: number;
   editionCount: number;
   // The brand's series by name, each with its shared editions newest first.
@@ -24,7 +30,7 @@ export interface BrandSeries {
 // One applied change. `undoneAt` is set once it has been undone.
 export interface BrandHistoryEntry {
   id: string;
-  operation: 'rename' | 'merge' | 'organization' | 'artists';
+  operation: 'rename' | 'merge' | 'organization' | 'artists' | 'logo';
   brandId: string;
   mergedFromId: string | null;
   undoneAt: string | null;
