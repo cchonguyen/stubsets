@@ -284,6 +284,23 @@ test('rung 4 parks on a quota error or a guard block: a note, no fallback, no re
   assert.equal(mem2.get().city, undefined);
 });
 
+test('rung 4 skips committing if the user filled venue and city while the fetch was in flight', async () => {
+  const calls = { n: 0 };
+  const { reader } = await readerFor(fakeGemini(() => place, calls));
+  const ev = dated(newEvent('Porter Robinson Oct 5 2024', NOW), [URL_A]);
+  const mem = memory(ev);
+  const racingFetcher = {
+    async get(url: string) {
+      // User fills venue & city while rung 4 is fetching the page.
+      await mem.putEvent({ ...mem.get(), venue: 'My Custom Venue', city: 'San Francisco', updatedAt: new Date(NOW.getTime() + 1000).toISOString() });
+      return { status: 200, body: PAGE, url };
+    },
+  };
+  assert.equal(await runReaderPage(mem, reader, ev.id, URL_A, racingFetcher as never, NOW), 'skipped');
+  assert.equal(mem.get().venue, 'My Custom Venue');
+  assert.equal(mem.get().city, 'San Francisco');
+});
+
 test('checkedCandidate verifies weekendQuotes verbatim, reads dates in code, and rejects hallucinated quotes', () => {
   const q = { name: 'Coachella', year: 2025 };
   const text = 'Coachella 2025 · Weekend 1: April 11-13, 2025 and Weekend 2: April 18-20, 2025 at Empire Polo Club, Indio, CA';

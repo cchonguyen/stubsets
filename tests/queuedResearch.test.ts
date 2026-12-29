@@ -68,6 +68,69 @@ test('queued research leaves an event alone that is no longer pending, or is gon
   });
 });
 
+test('queued research does not overwrite an event resolved or checked manually while finders were in flight', async () => {
+  await withStore(async (store) => {
+    const ev = newEvent('carly rae jepsen bill graham', NOW);
+    await store.putEvent(ev);
+    const racingFinder: DetailFinder = {
+      id: 'discovered',
+      enabled: () => true,
+      withoutYear: true,
+      find: async () => {
+        // Simulate a manual Check details finishing first with its own candidate UUID.
+        const manual = {
+          ...ev,
+          details: {
+            status: 'choose' as const,
+            checkedAt: new Date(NOW.getTime() + 1000).toISOString(),
+            candidates: [
+              {
+                id: 'manual-cand-id',
+                startDate: '2019-06-28',
+                sources: [{ sourceType: 'discovered' as const, sourceUrl: 'https://example.test/manual', fields: ['startDate' as const] }],
+              },
+            ],
+            notes: ['manual check'],
+          },
+          updatedAt: new Date(NOW.getTime() + 1000).toISOString(),
+        };
+        await store.putEvent(manual);
+        return [
+          {
+            id: 'queued-cand-id',
+            startDate: '2019-06-28',
+            sources: [{ sourceType: 'discovered', sourceUrl: 'https://example.test/queued', fields: ['startDate'] }],
+          },
+        ];
+      },
+    };
+    const out = await runQueuedResearch(store, ev.id, [racingFinder], fakeFetcher({}).fetcher, NOW);
+    assert.equal(out, null, 'superseded queued research must not commit');
+    const stored = await store.getEvent(ev.id);
+    assert.equal(stored?.details.status, 'choose');
+    assert.equal(stored?.details.candidates[0]?.id, 'manual-cand-id', 'manual candidate UUID must stay intact');
+  });
+});
+
+test('queued research preserves concurrent personal edits made while still pending', async () => {
+  await withStore(async (store) => {
+    const ev = newEvent('Porter Robinson at the Greek Oct 5 2024', NOW);
+    await store.putEvent(ev);
+    const racingFinder: DetailFinder = {
+      id: 'setlistfm',
+      enabled: () => true,
+      find: async () => {
+        await store.putEvent({ ...ev, notes: 'Front row!', updatedAt: new Date(NOW.getTime() + 500).toISOString() });
+        return found.find({ name: ev.name, year: 2024 }, fakeFetcher({}).fetcher);
+      },
+    };
+    const out = await runQueuedResearch(store, ev.id, [racingFinder], fakeFetcher({}).fetcher, NOW);
+    assert.equal(out?.details.status, 'matched');
+    assert.equal(out?.notes, 'Front row!', 'personal notes added while pending must survive');
+    assert.equal((await store.getEvent(ev.id))?.notes, 'Front row!');
+  });
+});
+
 test('POST /events with research: true saves, enqueues research and returns at once', async () => {
   await withStore(async (store, deps) => {
     const sent: string[] = [];

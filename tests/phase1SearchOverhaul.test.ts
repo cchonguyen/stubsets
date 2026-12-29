@@ -1380,3 +1380,33 @@ test('Slice 85.25: structured miss emits isColdLookup=true & missReason=needs_de
   assert.equal(diag2.missReason, 'discovery_empty');
   assert.equal(diag2.deepRetryAttempt, 1);
 });
+
+test('CheckDetails disables Apply while pickBusy and renders inline role=alert error', () => {
+  const html = renderToStaticMarkup(
+    createElement(CheckDetails, {
+      inline: true,
+      busy: false,
+      geminiBusy: false,
+      pickBusy: true,
+      error: 'That suggestion is no longer available. Refreshed with the latest results — try Apply again.',
+      checkedAt: NOW.toISOString(),
+      status: 'choose',
+      candidates: [
+        {
+          id: 'cand-1',
+          startDate: '2019-06-28',
+          sources: [{ sourceType: 'discovered', sourceUrl: 'https://example.test/1', fields: ['startDate'] }],
+        },
+      ],
+      notes: [],
+      lineupStatus: null,
+      suggestions: [],
+      onCheck: () => {},
+      onGemini: () => {},
+      onPick: () => {},
+      onNone: () => {},
+    }),
+  );
+  assert.match(html, /role="alert"[^>]*>That suggestion is no longer available\./);
+  assert.match(html, /disabled=""[^>]*>.*Apply/s);
+});
