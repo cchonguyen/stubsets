@@ -33,6 +33,8 @@ import { currentBudget, makeBudget, runReserved, runWithBudget } from '../src/se
 import { runAutoLink } from '../src/server/canon/autoLink';
 import { handlePortraitAssetRequest, PORTRAITS_ROUTE_PREFIX } from '../src/server/portraits/routes';
 import { createR2PortraitStorage } from '../src/server/portraits/storage';
+import { handleLogoAssetRequest, LOGOS_ROUTE_PREFIX } from '../src/server/logos/routes';
+import { createR2LogoStorage } from '../src/server/logos/storage';
 import { enqueuePortraitResolution } from '../src/server/portraits/job';
 import { parseDailyBudget } from '../src/server/portraits/spotify';
 import type { PortraitImagesBinding } from '../src/server/portraits/resize';
@@ -121,6 +123,7 @@ const serverOnce = settledOnce(async (env: Env): Promise<void> => {
     const app = createApiApp(deps, runner, gate, undefined, {
       portraitStorage: deps.portraitStorage,
       portraitImages: deps.portraitImages,
+      logoStorage: env.PORTRAITS_BUCKET ? createR2LogoStorage(env.PORTRAITS_BUCKET) : null,
       spotifyClientId: deps.spotifyClientId,
       spotifyClientSecret: deps.spotifyClientSecret,
       spotifyDailyBudget: deps.spotifyDailyBudget,
@@ -413,6 +416,10 @@ export default {
     if (path.startsWith(PORTRAITS_ROUTE_PREFIX)) {
       const storage = env.PORTRAITS_BUCKET ? createR2PortraitStorage(env.PORTRAITS_BUCKET) : null;
       return handlePortraitAssetRequest(request, storage);
+    }
+    if (path.startsWith(LOGOS_ROUTE_PREFIX)) {
+      const storage = env.PORTRAITS_BUCKET ? createR2LogoStorage(env.PORTRAITS_BUCKET) : null;
+      return handleLogoAssetRequest(request, storage);
     }
     if (path === '/demo') {
       // /demo is the app's page in sample mode (no server call on the page itself).

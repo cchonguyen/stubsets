@@ -16,6 +16,8 @@ import { portraitAdminRouter } from './portraits/adminRoutes';
 import { portraitMemberRouter } from './portraits/memberRoutes';
 import type { PortraitImagesBinding } from './portraits/resize';
 import type { PortraitStorage } from './portraits/storage';
+import { logoAdminRouter } from './logos/adminRoutes';
+import type { LogoStorage } from './logos/storage';
 import { shareRouter } from './share/routes';
 import type { AccessGate } from './auth/config';
 import { closedMiddleware, localOwnerMiddleware, ownerMiddleware } from './auth/gate';
@@ -38,6 +40,7 @@ export const healthStatus = () => ({ status: 'ok', timestamp: new Date().toISOSt
 export interface ApiAppPortraitOptions {
   portraitStorage?: PortraitStorage | null;
   portraitImages?: PortraitImagesBinding | null;
+  logoStorage?: LogoStorage | null;
   spotifyClientId?: string;
   spotifyClientSecret?: string;
   spotifyDailyBudget?: number;
@@ -203,6 +206,16 @@ export function createApiApp(
       spotifyClientSecret: portraitOpts?.spotifyClientSecret ?? baseDeps.spotifyClientSecret,
       spotifyDailyBudget: portraitOpts?.spotifyDailyBudget ?? baseDeps.spotifyDailyBudget,
       kickPortraits: portraitOpts?.kickPortraits ?? ((jobId) => runner.kick(jobId)),
+    }),
+  );
+  // Owner festival logo curation controls (docs/specs/festival-logos.md).
+  app.use(
+    '/api',
+    logoAdminRouter({
+      store: lineupDeps.store,
+      now: () => lineupDeps.now().toISOString(),
+      logoStorage: portraitOpts?.logoStorage ?? null,
+      images: portraitOpts?.portraitImages !== undefined ? portraitOpts.portraitImages : baseDeps.portraitImages,
     }),
   );
   // The owner's controls for the share page (src/server/share/).
