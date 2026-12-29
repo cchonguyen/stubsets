@@ -57,8 +57,13 @@ export function invalidatedPrefixesFor(url: string): string[] | null {
   if (pathname === '/api/manage/canonical/place-cleanup' || pathname === '/api/manage/canonical/place-merge') {
     return ['/api/manage/canonical/places-and-venues', '/api/manage/canonical/place-cleanup'];
   }
-  if (pathname === '/api/manage/canonical/venue-format' || pathname === '/api/manage/canonical/venue-ties') {
-    return ['/api/manage/canonical/places-and-venues', '/api/manage/canonical/venue-format'];
+  if (
+    pathname === '/api/manage/canonical/venue-format' ||
+    pathname === '/api/manage/canonical/venue-ties' ||
+    pathname === '/api/manage/canonical/venue-merges' ||
+    pathname === '/api/manage/canonical/venue-merges/sync'
+  ) {
+    return ['/api/manage/canonical/places-and-venues', '/api/manage/canonical/venue-format', '/api/manage/canonical/venue-merges'];
   }
   if (pathname === '/api/events' || pathname.startsWith('/api/events/')) {
     return ['/api/events', '/api/portraits', '/api/entities', '/api/manage/needs-you'];

@@ -1203,6 +1203,8 @@ export const canonicalApi = {
   venueMergePlan: () => request<{ groups: import('../server/canon/venueMerge').VenueGroup[] }>('/api/manage/canonical/venue-merges'),
   venueMergeApply: (body: { keepId: string; dropIds: string[] }) =>
     request<import('../server/canon/venueMerge').VenueMergeResult>('/api/manage/canonical/venue-merges', post(body)),
+  venueMergeSync: (body: { fromName: string; intoName: string; keepId?: string }) =>
+    request<import('../server/canon/venueMerge').VenueMergeSyncResult>('/api/manage/canonical/venue-merges/sync', post(body)),
   venueLocation: (name: string, signal?: AbortSignal) =>
     request<VenueLocationResult>(`/api/canon/venue-location?${new URLSearchParams({ name }).toString()}`, signal ? { signal } : undefined),
   artists: () => request<{ artists: CanonicalArtistSummary[]; portraitHealth?: PortraitHealthCounts }>('/api/manage/canonical/artists'),

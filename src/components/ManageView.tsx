@@ -335,6 +335,7 @@ export const ManageView: React.FC<ManageViewProps> = ({ events, target, onOpenEv
             ...(v.city ? { city: v.city } : {}),
             ...(v.region ? { region: v.region } : {}),
             ...(v.country ? { country: v.country } : {}),
+            canonicalVenueId: v.id,
             catalogOnly: true,
           },
           createdAt: '',
@@ -1085,6 +1086,8 @@ export const ManageView: React.FC<ManageViewProps> = ({ events, target, onOpenEv
                   onOpenTable={onOpenTable}
                   onChanged={changed}
                   onCatalogChanged={reloadCatalogPV}
+                  catalogVenues={catalogVenues}
+                  canonicalVenues={catalogPV?.venues}
                 />
               </ManagePanel>
             )}
