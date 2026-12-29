@@ -630,7 +630,12 @@ export const ManageView: React.FC<ManageViewProps> = ({ events, target, onOpenEv
       : archiveSection === 'series'
         ? [SORT_OPTIONS.az, SORT_OPTIONS.za, { ...SORT_OPTIONS.count, label: 'Most editions' }]
         : archiveSection === 'brands'
-          ? [SORT_OPTIONS.az, SORT_OPTIONS.za, { ...SORT_OPTIONS.count, label: 'Most series' }]
+          ? [
+              SORT_OPTIONS.az,
+              SORT_OPTIONS.za,
+              { value: 'secondaryCount', label: 'Most editions' },
+              { ...SORT_OPTIONS.count, label: 'Most series' },
+            ]
           : archiveSection === 'genres'
             ? [SORT_OPTIONS.az, SORT_OPTIONS.za, { ...SORT_OPTIONS.count, label: 'Most artists' }]
           : archiveSection === 'editions'

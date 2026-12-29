@@ -3,12 +3,13 @@
 
 export const PAGE_SIZE = 50;
 
-export type SortKey = 'az' | 'za' | 'count' | 'recent';
+export type SortKey = 'az' | 'za' | 'count' | 'secondaryCount' | 'recent';
 
 export interface ListItem {
   id: string;
   name: string;
   count?: number;
+  secondaryCount?: number;
   updatedAt?: string | null;
 }
 
@@ -58,6 +59,8 @@ export function sortItems<T extends ListItem>(items: T[], sort: SortKey): T[] {
       return copy.sort((a, b) => byName(b, a));
     case 'count':
       return copy.sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || byName(a, b));
+    case 'secondaryCount':
+      return copy.sort((a, b) => (b.secondaryCount ?? 0) - (a.secondaryCount ?? 0) || (b.count ?? 0) - (a.count ?? 0) || byName(a, b));
     case 'recent':
       return copy.sort((a, b) => {
         const ta = timeOf(a);

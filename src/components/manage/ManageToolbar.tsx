@@ -19,6 +19,7 @@ export const SORT_OPTIONS: Record<SortKey, MenuOption<SortKey>> = {
   az: { value: 'az', label: 'A to Z' },
   za: { value: 'za', label: 'Z to A' },
   count: { value: 'count', label: 'Most events' },
+  secondaryCount: { value: 'secondaryCount', label: 'Most editions' },
   recent: { value: 'recent', label: 'Newest change' },
 };
 

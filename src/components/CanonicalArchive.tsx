@@ -701,7 +701,13 @@ const ArchiveBrands: React.FC<{ query: string; sort?: SortKey }> = ({ query, sor
     return byLogo.filter((b) => [b.name, ...b.aliases, ...(b.artistKeys ?? [])].some((n) => n.toLowerCase().includes(q)));
   }, [brands, query, focusedBrandId, logoFilter]);
 
-  const rowItems: BrandRow[] = visible.map((b) => ({ id: b.id, name: b.name, count: b.series.length, b }));
+  const rowItems: BrandRow[] = visible.map((b) => ({
+    id: b.id,
+    name: b.name,
+    count: b.seriesCount,
+    secondaryCount: b.editionCount,
+    b,
+  }));
   const sorted = sortItems<BrandRow>(rowItems, sort);
   const pageNow = clampPage(page, sorted.length);
   const rows = pageSlice(sorted, pageNow);
