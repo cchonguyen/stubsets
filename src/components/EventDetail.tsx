@@ -311,6 +311,7 @@ const InferredNote: React.FC<{ inferred: InferredView; type: string; onAct?: (in
   const isOwner = useIsOwner();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [checkError, setCheckError] = useState<string | null>(null);
   const raw = String(inferred.value);
   const shown = type === 'date' ? (whenLabel({ startDate: raw }) ?? raw) : raw;
   const reason = inferred.reason.replace(/[.\s]+$/, '');
@@ -375,6 +376,7 @@ const InferredInfo: React.FC<{ items: InferredItem[]; onAct?: (inferenceId: stri
   const isOwner = useIsOwner();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [checkError, setCheckError] = useState<string | null>(null);
   const act = async (inferenceId: string) => {
     if (!onAct) return;
     setBusy(inferenceId);
@@ -1565,6 +1567,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
   const [suggestions, setSuggestions] = useState<ArtistSuggestion[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [checkError, setCheckError] = useState<string | null>(null);
   const [lineupUrl, setLineupUrl] = useState('');
   // Concerts get "+ Add" first; "Look it up" opens the full lineup lookup (docs/specs/who-i-saw-lineup.md).
   const [lookupOpen, setLookupOpen] = useState(false);
@@ -1713,6 +1716,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
   const run = async (label: string, fn: () => Promise<LoggedEvent | void>) => {
     setBusy(label);
     setError(null);
+    setCheckError(null);
     try {
       const updated = await fn();
       if (updated) {
@@ -1720,7 +1724,22 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
         onChange(updated);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const message = err instanceof Error ? err.message : String(err);
+      const isCheckAction =
+        label === "research" ||
+        label === "research-gemini" ||
+        label === "pick" ||
+        label === "dismiss-canon" ||
+        label === "paste-details";
+      if (label === "pick" && /no longer available/i.test(message)) {
+        const refreshed = `${message} Refreshed with the latest results — try Apply again.`;
+        setError(refreshed);
+        setCheckError(refreshed);
+        void load();
+      } else {
+        setError(message);
+        if (isCheckAction) setCheckError(message);
+      }
     } finally {
       setBusy(null);
     }
@@ -3067,6 +3086,8 @@ export const EventDetail: React.FC<EventDetailProps> = ({ event: propEvent, even
             onNone={() => void run("pick", () => eventsApi.pick(event.id))}
             onDismissCanon={() => void run("dismiss-canon", () => eventsApi.dismissCanon(event.id))}
             dismissBusy={busy === "dismiss-canon"}
+            pickBusy={busy === "pick"}
+            error={checkError}
             nearMatches={details.nearMatches}
             yours={{ startDate: event.startDate, venue: event.venue, city: event.city }}
             eventId={event.id}
