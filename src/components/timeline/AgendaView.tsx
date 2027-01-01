@@ -1,33 +1,41 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { kindLabel, placeLabel } from '../../services/format';
+import { kindLabel } from '../../services/format';
 import type { LineupFacts, LoggedEvent } from '../../services/lineupApi';
-import { groupEventsForSort, tableDate, type SortChoice } from '../../services/table';
+import type { EventKind } from '../../server/events/types';
+import { groupEventsForSort, type SortChoice } from '../../services/table';
 import { attendanceOf } from '../../server/events/attendance';
+import { badgesFor } from '../../services/badges';
 import {
   AGENDA_ORDER_KEY,
-  AgendaBlock,
-  AgendaOrder,
-  AgendaRow,
+  type AgendaBlock,
+  type AgendaOrder,
+  type AgendaRow,
   agendaBlocks,
   agendaCount,
   agendaOrderFrom,
-  dateChip,
-  daysBetween,
   gapLabel,
   MONTH_NAMES,
-  TimelineViewProps,
+  type TimelineViewProps,
 } from '../../services/timeline';
-import { EventTitle } from '../EventTitle';
-import { BackToTop } from '../ui/BackToTop';
-import { Ledger, type LedgerEdge } from '../ui/Ledger';
-import { KindPill, type EventKind } from '../ui/KindPill';
-import { HintPill } from '../ui/HintPill';
-import { ConfirmMark, DayDots, NoDateTray, Rating } from './parts';
+import {
+  agendaYears,
+  gapDurationLabel,
+  isFestivalCard,
+  yearBlockStats,
+  yearMonthDensity,
+} from '../../services/agendaRhythm';
+import { useMemberPortraits } from '../../services/portraits';
+import { isSampleMode } from '../../services/sampleMode';
 import { scrollBehavior } from '../../services/motion';
+import { BackToTop } from '../ui/BackToTop';
 import { Segmented } from '../ui/Segmented';
+import { ConcertStripCard, FestivalAnchorCard, RhythmScrubber } from './AgendaCards';
+import { NoDateTray } from './parts';
 
-// Agenda: one line per event under year separators (no month headers), newest first unless
-// you picked oldest first (remembered on this device), opening at the Today line.
+// Agenda: Graphic Rhythm Feed — 12-month interactive VU-meter density scrubber,
+// Anton year mastheads, double-height Festival Anchor cards with tilted PostIt
+// act counters, sleek Concert Rhythm strips with portraits/format pictographs/
+// headliners/weather/companions/badges, and diagonal .hatch quiet-stretch breaks.
 
 const readOrder = (): AgendaOrder => {
   try {
@@ -46,73 +54,7 @@ const writeOrder = (order: AgendaOrder) => {
 };
 
 const rowId = (id: string) => `timeline-${id}`;
-
-// Rows sit under year separators only, so each date carries its month.
-const monthShort = (m: number) => MONTH_NAMES[m - 1].slice(0, 3);
-
-const kindOfEvent = (kind?: string): EventKind =>
-  kind === 'festival' ? 'festival' : kind === 'concert' ? 'show' : 'unknown';
-
-const Row: React.FC<{ row: AgendaRow; selected: boolean; onOpen: (id: string) => void; todayRef: React.Ref<HTMLDivElement> }> = ({
-  row,
-  selected,
-  onOpen,
-  todayRef,
-}) => {
-  if (row.kind === 'today') {
-    return (
-      <div ref={todayRef} className="today-line px-3.5 py-1.5">
-        Today
-      </div>
-    );
-  }
-  const item = row.kind === 'span' ? row.span : row.partial;
-  const event = item.event;
-  const place = placeLabel(event);
-  const multi = row.kind === 'span' && row.span.last !== row.span.first;
-  const eventKind = kindOfEvent(item.kind);
-  const edge: LedgerEdge =
-    item.attendance === 'confirm' ? 'needs' : eventKind === 'festival' ? 'festival' : eventKind === 'show' ? 'show' : 'none';
-
-  return (
-    <div id={rowId(item.id)}>
-      <Ledger.Row edge={edge} selected={selected} onOpen={() => onOpen(item.id)} className="items-start px-3.5 py-2.5 sm:items-center">
-        <span className="w-20 shrink-0 font-mono text-xs tabular-nums text-text-muted sm:w-32">
-          {row.kind === 'span'
-            ? `${monthShort(Number(row.span.first.slice(5, 7)))} · ${dateChip(row.span)}`
-            : row.partial.month
-              ? `${monthShort(row.partial.month)} · day unknown`
-              : 'Month unknown'}
-          {multi && (
-            <span className="mt-1 block">
-              <DayDots all={daysBetween(row.span.first, row.span.last)} went={row.span.days} />
-            </span>
-          )}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-          <span className="min-w-0 flex-1 space-y-1">
-            <span className="block truncate text-sm font-medium text-text">
-              <EventTitle event={event} />
-            </span>
-            <span className="flex flex-wrap items-center gap-2">
-              <KindPill kind={eventKind} size="sm" />
-              {place && <span className="truncate text-xs text-text-muted">{place}</span>}
-            </span>
-          </span>
-          <span className="flex shrink-0 items-center gap-2">
-            {item.attendance === 'confirm' ? (
-              <ConfirmMark />
-            ) : item.attendance === 'upcoming' ? (
-              <HintPill tone="info">Upcoming</HintPill>
-            ) : (
-              <Rating rating={event.rating} />
-            )}
-          </span>
-        </span>
-      </Ledger.Row>
-    </div>
-  );
-};
+const yearAnchorId = (year: number) => `agenda-year-${year}`;
 
 interface YearGroup {
   year: number | null;
@@ -141,60 +83,55 @@ function groupByYear(blocks: AgendaBlock[]): YearGroup[] {
   return groups;
 }
 
+const kindFromLabel = (label: string): EventKind | undefined =>
+  label === 'Festival' ? 'festival' : label === 'Concert' ? 'concert' : undefined;
+
 export interface AgendaViewProps extends TimelineViewProps {
   /** Controlled chronological order (hides Agenda's internal Newest/Oldest toggle). */
   controlledOrder?: AgendaOrder;
-  /** Shared Table sort mode. When not 'date', renders Agenda rows grouped by sort key. */
+  /** Shared Table sort mode. When not 'date', renders Agenda cards grouped by sort key. */
   sort?: SortChoice;
   /** Filtered/sorted rows from TableView for non-date sort modes. */
   sortedRows?: LoggedEvent[];
+  /** Full unfiltered member log so earned personal badges (First time, Reunion, Regular, Back-to-back) stay accurate under filters. */
+  allEvents?: LoggedEvent[];
   editions?: Record<string, LineupFacts>;
   today?: string;
 }
 
-const SortedRow: React.FC<{
-  event: LoggedEvent;
-  facts?: LineupFacts;
-  today: string;
-  selected: boolean;
-  onOpen: (id: string) => void;
-}> = ({ event, facts, today, selected, onOpen }) => {
-  const place = placeLabel(event);
-  const kind = kindLabel(event, facts);
-  const eventKind: EventKind = kind === 'Festival' ? 'festival' : kind === 'Concert' ? 'show' : 'unknown';
-  const attendance = attendanceOf(event, today);
-  const edge: LedgerEdge =
-    attendance === 'confirm' ? 'needs' : eventKind === 'festival' ? 'festival' : eventKind === 'show' ? 'show' : 'none';
-  const d = tableDate(event);
-  const dateText = d ? [d.month, d.day, d.year].filter(Boolean).join(' ') : 'No date yet';
-
+const YearMasthead: React.FC<{ year: number; items: AgendaBlock[] }> = ({ year, items }) => {
+  const stats = useMemo(() => yearBlockStats(items), [items]);
   return (
-    <div id={rowId(event.id)}>
-      <Ledger.Row edge={edge} selected={selected} onOpen={() => onOpen(event.id)} className="items-start px-3.5 py-2.5 sm:items-center">
-        <span className="w-24 shrink-0 font-mono text-xs tabular-nums text-text-muted sm:w-32">
-          {dateText}
+    <div
+      id={yearAnchorId(year)}
+      role="heading"
+      aria-level={2}
+      className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b-2 border-line-strong pb-1.5 pt-2"
+    >
+      <div className="flex flex-wrap items-baseline gap-2.5">
+        <span className="poster-head text-3xl leading-none tracking-tight text-text sm:text-4xl">{year}</span>
+        <span className="font-mono text-xs tabular-nums text-text-muted">
+          <strong className="text-text">{stats.shows}</strong> {stats.shows === 1 ? 'show' : 'shows'}
+          {stats.acts > 0 && (
+            <>
+              {' · '}
+              <strong className="text-accent">{stats.acts}</strong> {stats.acts === 1 ? 'act' : 'acts'}
+            </>
+          )}
+          {stats.festivals > 0 && (
+            <>
+              {' · '}
+              <strong className="text-second">{stats.festivals}</strong>{' '}
+              {stats.festivals === 1 ? 'festival' : 'festivals'}
+            </>
+          )}
         </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-          <span className="min-w-0 flex-1 space-y-1">
-            <span className="block truncate text-sm font-medium text-text">
-              <EventTitle event={event} />
-            </span>
-            <span className="flex flex-wrap items-center gap-2">
-              <KindPill kind={eventKind} size="sm" />
-              {place && <span className="truncate text-xs text-text-muted">{place}</span>}
-            </span>
-          </span>
-          <span className="flex shrink-0 items-center gap-2">
-            {attendance === 'confirm' ? (
-              <ConfirmMark />
-            ) : attendance === 'upcoming' ? (
-              <HintPill tone="info">Upcoming</HintPill>
-            ) : (
-              <Rating rating={event.rating} />
-            )}
-          </span>
+      </div>
+      {stats.upcoming > 0 && (
+        <span className="rounded-control bg-accent-tint px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-accent">
+          {stats.upcoming} upcoming
         </span>
-      </Ledger.Row>
+      )}
     </div>
   );
 };
@@ -207,66 +144,150 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   controlledOrder,
   sort = 'date',
   sortedRows,
+  allEvents,
   editions = {},
   today = new Date().toISOString().slice(0, 10),
 }) => {
   const [localOrder, setLocalOrder] = useState<AgendaOrder>(readOrder);
   const order = controlledOrder ?? localOrder;
+  const sample = isSampleMode();
+
+  const portraitCount = sortedRows?.length ?? model.spans.length + model.partial.length;
+  const portraits = useMemberPortraits(sample ? 0 : portraitCount);
+
+  const badgeSource = useMemo(() => {
+    if (allEvents?.length) return allEvents;
+    if (sortedRows?.length) return sortedRows;
+    return [...model.spans.map((s) => s.event), ...model.partial.map((p) => p.event)];
+  }, [allEvents, sortedRows, model.spans, model.partial]);
+
+  const badgeMap = useMemo(() => badgesFor(badgeSource, { today }), [badgeSource, today]);
+
   const blocks = useMemo(() => agendaBlocks(model, range, true, order), [model, range, order]);
-  const groups = useMemo(() => groupByYear(blocks), [blocks]);
-  const count = useMemo(() => agendaCount(blocks), [blocks]);
-  const hasToday = useMemo(() => blocks.some((b) => b.kind === 'month' && b.rows.some((r) => r.kind === 'today')), [blocks]);
+  const years = useMemo(() => agendaYears(blocks), [blocks]);
+
+  const thisYear = Number(today.slice(0, 4));
+  const defaultScrubberYear = years.includes(thisYear) ? thisYear : years[0] ?? thisYear;
+  const [scrubberYearState, setScrubberYearState] = useState<number>(defaultScrubberYear);
+  const activeScrubberYear = years.includes(scrubberYearState) ? scrubberYearState : defaultScrubberYear;
+
+  const [filteredMonth, setFilteredMonth] = useState<{ year: number; month: number } | null>(null);
+  const effectiveFilteredMonth =
+    filteredMonth && years.includes(filteredMonth.year) ? filteredMonth : null;
+
+  const scrubberDensity = useMemo(
+    () => yearMonthDensity(model, activeScrubberYear),
+    [model, activeScrubberYear],
+  );
+
+  const visibleBlocks = useMemo(() => {
+    if (!effectiveFilteredMonth) return blocks;
+    return agendaBlocks(
+      model,
+      { kind: 'month', year: effectiveFilteredMonth.year, month: effectiveFilteredMonth.month },
+      true,
+      order,
+    );
+  }, [blocks, effectiveFilteredMonth, model, order]);
+
+  const groups = useMemo(() => groupByYear(visibleBlocks), [visibleBlocks]);
+  const count = useMemo(() => agendaCount(visibleBlocks), [visibleBlocks]);
+  const hasToday = useMemo(
+    () => visibleBlocks.some((b) => b.kind === 'month' && b.rows.some((r) => r.kind === 'today')),
+    [visibleBlocks],
+  );
   const todayRef = useRef<HTMLDivElement>(null);
+
   const choose = (next: AgendaOrder) => {
     setLocalOrder(next);
     writeOrder(next);
   };
 
-  // A selected event (from the "to confirm" chip, or another view later) is scrolled to.
+  const handleSelectYear = (year: number) => {
+    setScrubberYearState(year);
+    setFilteredMonth(null);
+    requestAnimationFrame(() => {
+      document.getElementById(yearAnchorId(year))?.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
+    });
+  };
+
+  const handleToggleMonth = (year: number, month: number) => {
+    setFilteredMonth((prev) => (prev && prev.year === year && prev.month === month ? null : { year, month }));
+  };
+
+  // A selected event (from the "to confirm" chip, or River) is scrolled to.
   useEffect(() => {
-    if (selectedEventId) document.getElementById(rowId(selectedEventId))?.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
+    if (selectedEventId) {
+      document.getElementById(rowId(selectedEventId))?.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
+    }
   }, [selectedEventId]);
 
+  const renderEventCard = (opts: {
+    event: LoggedEvent;
+    span?: Extract<AgendaRow, { kind: 'span' }>['span'];
+    partial?: { year: number; month?: number };
+    attendance: 'went' | 'upcoming' | 'confirm';
+    eventKind?: EventKind;
+    showYearInDate?: boolean;
+  }) => {
+    const festival = isFestivalCard(opts.event, opts.eventKind);
+    const props = {
+      event: opts.event,
+      span: opts.span,
+      partial: opts.partial,
+      showYearInDate: opts.showYearInDate,
+      attendance: opts.attendance,
+      eventKind: opts.eventKind,
+      badges: badgeMap.get(opts.event.id),
+      portraits,
+      sample,
+      selected: opts.event.id === selectedEventId,
+      onOpen,
+    };
+    return (
+      <div id={rowId(opts.event.id)} key={opts.event.id}>
+        {festival ? <FestivalAnchorCard {...props} /> : <ConcertStripCard {...props} />}
+      </div>
+    );
+  };
+
+  // Non-date sort mode (Name, Venue, City, Seen, Rating, Price, Order added)
   if (sort !== 'date' && sortedRows) {
     if (!sortedRows.length) {
       return <p className="py-10 text-center text-sm text-text-muted">No events match these filters.</p>;
     }
     const sortGroups = groupEventsForSort(sortedRows, sort);
+    const renderSorted = (event: LoggedEvent) => {
+      const att = attendanceOf(event, today);
+      const attendance = att === 'missed' ? 'went' : att;
+      const eventKind = kindFromLabel(kindLabel(event, editions[event.id]));
+      return renderEventCard({ event, attendance, eventKind, showYearInDate: true });
+    };
+
     return (
-      <div className="space-y-3">
+      <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-muted">
           <span className="font-mono tabular-nums">
-            {sortedRows.length} event{sortedRows.length === 1 ? '' : 's'}
+            {sortedRows.length} {sortedRows.length === 1 ? 'event' : 'events'}
           </span>
         </div>
-        <Ledger>
-          {sortGroups
-            ? sortGroups.map((group) => (
-                <React.Fragment key={`${group.key}-${group.events[0]?.id ?? ''}`}>
-                  <Ledger.Separator label={group.label} count={group.events.length} />
-                  {group.events.map((event) => (
-                    <SortedRow
-                      key={event.id}
-                      event={event}
-                      facts={editions[event.id]}
-                      today={today}
-                      selected={event.id === selectedEventId}
-                      onOpen={onOpen}
-                    />
-                  ))}
-                </React.Fragment>
-              ))
-            : sortedRows.map((event) => (
-                <SortedRow
-                  key={event.id}
-                  event={event}
-                  facts={editions[event.id]}
-                  today={today}
-                  selected={event.id === selectedEventId}
-                  onOpen={onOpen}
-                />
-              ))}
-        </Ledger>
+        {sortGroups ? (
+          <div className="space-y-5">
+            {sortGroups.map((group) => (
+              <section key={`${group.key}-${group.events[0]?.id ?? ''}`} className="space-y-2.5">
+                <div className="flex items-baseline justify-between gap-2 border-b-2 border-line-strong pb-1">
+                  <h2 className="poster-head text-2xl text-text">{group.label}</h2>
+                  <span className="font-mono text-xs tabular-nums text-text-muted">
+                    {group.events.length} {group.events.length === 1 ? 'event' : 'events'}
+                  </span>
+                </div>
+                <div className="space-y-2.5">{group.events.map(renderSorted)}</div>
+              </section>
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-2.5">{sortedRows.map(renderSorted)}</div>
+        )}
         <BackToTop />
       </div>
     );
@@ -275,11 +296,18 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   if (!blocks.length && !model.undated.length) {
     return <p className="py-10 text-center text-sm text-text-muted">No dated events match these filters.</p>;
   }
+
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
+      {/* Top Count + Controls */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-muted">
         <span className="font-mono tabular-nums">
-          {count} event{count === 1 ? '' : 's'}
+          {count} {count === 1 ? 'event' : 'events'}
+          {effectiveFilteredMonth && (
+            <span className="ml-1.5 text-accent">
+              in {MONTH_NAMES[effectiveFilteredMonth.month - 1].slice(0, 3)} {effectiveFilteredMonth.year}
+            </span>
+          )}
         </span>
         <div className="flex items-center gap-2">
           {hasToday && (
@@ -305,35 +333,72 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
           )}
         </div>
       </div>
-      <NoDateTray events={model.undated} onOpen={onOpen} />
-      {blocks.length > 0 && (
-        <Ledger>
-          {groups.map((g, gi) => (
-            <React.Fragment key={g.year ?? `group-${gi}`}>
-              {g.year !== null && <Ledger.Separator label={String(g.year)} count={g.eventCount} />}
-              {g.items.map((block, bi) => {
-                if (block.kind === 'gap') {
-                  return (
-                    <p key={`gap-${bi}`} className="border-b border-l-[3px] border-b-line border-l-transparent px-3.5 py-2 font-mono text-xs text-text-muted">
-                      No events, {gapLabel(block)}
-                    </p>
-                  );
-                }
-                if (block.kind !== 'month') return null;
-                return block.rows.map((row) => (
-                  <Row
-                    key={row.kind === 'today' ? 'today' : row.kind === 'span' ? row.span.id : row.partial.id}
-                    row={row}
-                    selected={row.kind !== 'today' && (row.kind === 'span' ? row.span.id : row.partial.id) === selectedEventId}
-                    onOpen={onOpen}
-                    todayRef={todayRef}
-                  />
-                ));
-              })}
-            </React.Fragment>
-          ))}
-        </Ledger>
+
+      {/* 12-Month VU-Meter Rhythm Scrubber */}
+      {years.length > 0 && (
+        <RhythmScrubber
+          years={years}
+          activeYear={activeScrubberYear}
+          density={scrubberDensity}
+          filteredMonth={effectiveFilteredMonth}
+          onSelectYear={handleSelectYear}
+          onToggleMonth={handleToggleMonth}
+          onClearMonth={() => setFilteredMonth(null)}
+        />
       )}
+
+      <NoDateTray events={model.undated} onOpen={onOpen} />
+
+      {/* Chronological Rhythm Feed */}
+      {visibleBlocks.length > 0 && (
+        <div className="space-y-6">
+          {groups.map((g, gi) => (
+            <section key={g.year ?? `group-${gi}`} className="space-y-2.5">
+              {g.year !== null && <YearMasthead year={g.year} items={g.items} />}
+              <div className="space-y-2.5">
+                {g.items.map((block, bi) => {
+                  if (block.kind === 'gap') {
+                    return (
+                      <div
+                        key={`gap-${bi}`}
+                        className="hatch flex flex-wrap items-center justify-between gap-2 rounded-card border border-line px-3 py-1.5 font-mono text-[11px] text-text-muted"
+                      >
+                        <span className="font-semibold uppercase tracking-wider">{gapDurationLabel(block)}</span>
+                        <span className="text-text-faint">{gapLabel(block)}</span>
+                      </div>
+                    );
+                  }
+                  if (block.kind !== 'month') return null;
+                  return block.rows.map((row) => {
+                    if (row.kind === 'today') {
+                      return (
+                        <div key="today" ref={todayRef} className="today-line py-1.5">
+                          Today
+                        </div>
+                      );
+                    }
+                    if (row.kind === 'span') {
+                      return renderEventCard({
+                        event: row.span.event,
+                        span: row.span,
+                        attendance: row.span.attendance,
+                        eventKind: row.span.kind,
+                      });
+                    }
+                    return renderEventCard({
+                      event: row.partial.event,
+                      partial: { year: row.partial.year, month: row.partial.month },
+                      attendance: row.partial.attendance,
+                      eventKind: row.partial.kind,
+                    });
+                  });
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+
       <BackToTop />
     </div>
   );

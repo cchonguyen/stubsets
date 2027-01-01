@@ -932,6 +932,7 @@ export const TableView: React.FC<TableViewProps> = ({
           controlledOrder={filters.desc ? 'newest' : 'oldest'}
           sort={filters.sort}
           sortedRows={rows}
+          allEvents={events}
           editions={editions}
           today={today}
         />
