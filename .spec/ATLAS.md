@@ -15,6 +15,7 @@ The single entry point and registry for this repo's `.spec/` artifacts. Definiti
 - `120` [.spec/archive/HISTORY.md](archive/HISTORY.md) — Completed slice archive (oldest)
 - `121` [.spec/archive/HISTORY-2026-11.md](archive/HISTORY-2026-11.md) — Completed slices, November 2026
 - `122` [.spec/archive/HISTORY-2026-12.md](archive/HISTORY-2026-12.md) — Completed slices, December 2026
+- `123` [.spec/archive/HISTORY-2027-01.md](archive/HISTORY-2027-01.md) — Completed slices, January 2027
 - `130` `.spec/BLACK_BOX.md` — flight-recorder dump on 2-strike failure (only after a failure)
 - `140` [.spec/SESSION_HANDOFF.md](SESSION_HANDOFF.md) — Session handoff state
 - `150` [.spec/SCOUT.md](SCOUT.md) — Latest triage scout notes (files touched, contract change)
@@ -48,7 +49,7 @@ The single entry point and registry for this repo's `.spec/` artifacts. Definiti
 ## Sector 600 Plans
 - `601` [.spec/plans/artist-data-hygiene.md](plans/artist-data-hygiene.md) — Artist data hygiene (built)
 - `602` [.spec/plans/artist-photo-showcase.md](plans/artist-photo-showcase.md) — Artist photo showcase (built)
-- `603` [.spec/plans/data-hygiene.md](plans/data-hygiene.md) — Data hygiene: venues, cancelled editions (73.8 open)
+- `603` [.spec/plans/data-hygiene.md](plans/data-hygiene.md) — Data hygiene: venues, cancelled editions (built)
 - `604` [.spec/plans/festival-import-v1.md](plans/festival-import-v1.md) — Festival upload through the tour import (built)
 - `605` [.spec/plans/festivals-import.md](plans/festivals-import.md) — Festivals CSV import (built)
 - `606` [.spec/plans/format-and-badges.md](plans/format-and-badges.md) — Format and badges (built)
@@ -57,4 +58,8 @@ The single entry point and registry for this repo's `.spec/` artifacts. Definiti
 - `609` [.spec/plans/manage-consolidation.md](plans/manage-consolidation.md) — Manage consolidation (built)
 - `610` [.spec/plans/special-set-types.md](plans/special-set-types.md) — Special set types (built)
 - `611` [.spec/plans/tour-ingestion-v1.md](plans/tour-ingestion-v1.md) — Tour ingestion v1 (built)
-- `612` [.spec/plans/tour-names.md](plans/tour-names.md) — Tour names (77.5 open)
+- `612` [.spec/plans/tour-names.md](plans/tour-names.md) — Tour names (built, Slices 77.1–77.6)
+- `613` [.spec/plans/format-groups-and-venue-cascade.md](plans/format-groups-and-venue-cascade.md) — Format category groups & venue default format/setting cascade (built, Slices 79.2–79.6)
+- `614` [.spec/plans/manage-place-autofill-and-owner-editions.md](plans/manage-place-autofill-and-owner-editions.md) — Place autofill & owner-only shared editions in Manage (built, Slice 79.9)
+- `615` [.spec/plans/owner-manage-catalog-places-venues.md](plans/owner-manage-catalog-places-venues.md) — Unified catalog Places & Venues in Manage (built, Slice 79.10)
+- `616` [.spec/plans/place-taxonomy-and-cleanup.md](plans/place-taxonomy-and-cleanup.md) — Global place normalization & owner place cleanup/merge tool (built, Slice 80.1)
