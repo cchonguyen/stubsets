@@ -15,7 +15,7 @@ Genres are shared: one set of genres per artist in `artist_genres`, the same for
 6. **Audit log (`artist_genre_changes`).** Every shared write (`owner`, `system:music-story`, `system:musicbrainz`, `system:catalog-rename`, `system:catalog-merge`, and `Undo`) goes through `writeArtistGenres` (`artist_genres_write` RPC in migration `0059_canonical_genres.sql`), recording `before`, `after`, `actor`, `reason`, and optional `batch_id` in an append-only table.
 7. **Genre vocabulary (`src/server/events/genreVocabulary.ts`, `genreVocabularyManage.ts`; spec [docs/archive/genre-vocabulary.md](../archive/genre-vocabulary.md)).** Every style is resolved when read, never rewritten in `artist_genres`:
    - **One genre per spelling key.** `genreKey` folds capitals, accents, spaces, hyphens and punctuation ("electro house" = "Electro-House" = "electrohouse"). It never stems, drops or reorders words, so "rnb" and "r&b" stay apart until the owner adds an alias. A style with no letter or digit is refused (`GENRE_NEEDS_LETTER`).
-   - **The owner's vocabulary** (migration 0060: `genres`, `genre_aliases`, `genre_umbrellas`, `genre_changes`, all server only) holds a genre's shown spelling, its group (the genre map's until a tree is uploaded, then the macro genre; see Genre taxonomy), other spellings (aliases), and umbrella genres. Umbrellas may nest, and loops are refused. Every change is one `genre_vocabulary_write` call through `writeGenreVocabulary`, with actor `owner`, logged with before and after and undoable from the newest change (refused when the genres changed since).
+   - **The owner's vocabulary** (migration 0060; unified in migrations 0098–0099: `genres`, `genre_aliases`, `genre_relations`, `genre_changes`, all server only) holds a genre's shown spelling, its macro/family hierarchy (`primary_parent_key`), other spellings (aliases), and umbrella relations (`genre_relations.type = 'umbrella'`; legacy `genre_umbrellas` and `genres.parent` were dropped in migration 0099). Umbrellas may nest, and loops are refused. Every change is one `genre_vocabulary_write` call through `writeGenreVocabulary`, with actor `owner`, logged with before and after and undoable from the newest change (refused when the genres changed since).
    - **Resolving** (`genreResolver`): vocabulary key or alias, then the genre map, then the style as typed under "Not grouped". Within one act, spellings of one genre become one with their weights added.
    - **Manage > Global archive > Genres** (`GenresPanel.tsx`, `GenreRecord.tsx`, owner only) lists every genre once with its group, umbrellas and artist count. It lists spellings to pick ("N genres have more than one spelling. Pick one.") and opens a record with rename (the old spelling becomes an alias), aliases ("Merge instead" when a spelling is already a genre), group, umbrellas, merge with a preview, and history with Undo. Routes: `POST /api/artist-genres/vocabulary/:operation` and `/vocabulary/undo/:id`. A member gets 403, and a member's `GET /api/artist-genres` has the vocabulary and map but no change log or collisions.
    - **Explore > Genres and Artists.** `genreMix` adds `umbrellas`: per set, an umbrella gets the weights of the act's genres at or under it, each genre once, never more than one set. Explore > Genres (`?view=genres`, `GenresView.tsx`, with legacy `?view=ranking&by=genres` mapped here) unifies three underline sub-tabs: **Breakdown** (`GenresRanking.tsx` + `src/services/genreInsights.ts`, with a period picker for `All time`, `Last 12 months`, current year, or any year, the Multi-Zoom Breakdown, `"Include related genres"`, tap-to-expand `"The artists behind it"` top 5 acts, and `"See all ... acts in Artists"` filtering `ArtistsView` at `?view=artists` by `g:`, `u:`, or `s:`), **Story & Timeline** (`GenreStory.tsx` + `GenreYearsChart.tsx`), and **Constellation** (`GenreConstellation.tsx`).
@@ -33,7 +33,7 @@ Phase A (approved 2026-11-27; see [docs/specs/genre-taxonomy-phase-a.md](../spec
 2. The genre's `primary_parent_key` gives its family. Only a row at family level counts.
 3. The family's `primary_parent_key` gives its macro.
 
-A genre with no family, or a family with no macro, is "Not grouped". Totals by family or macro never read the stored `parent` (music-story's group). Once a tree exists, every share carries its macro and family. An umbrella (`genre_umbrellas`) works as before and never adds a genre to an act.
+A genre with no family, or a family with no macro, is "Not grouped". Totals by family or macro never read the stored `parent` (music-story's group, dropped in migration `0099`). Once a tree exists, every share carries its macro and family. An umbrella (`genre_relations` with `type = 'umbrella'`, migrated from `genre_umbrellas` in `0098`–`0099`) works as before and never adds a genre to an act.
 
 **Ranked owner genres.** The owner's genres on an act are ranked by their order. The weights before scaling are 1.0, 0.70, 0.45 and 0.25 for ranks 1 to 4, and 0.25 for every rank after that; the weights are then scaled to sum to 1 (`rankedWeights` in `src/server/events/genres.ts`). Two spellings that merge keep the smaller rank. Music-story and MusicBrainz weights stay as they were sent.
 
@@ -63,16 +63,16 @@ Release 1 of the genre taxonomy is built in Slices 40.1 to 40.7 ([docs/archive/g
 **Multi-Zoom Breakdown** (Explore > Genres > Breakdown, `src/components/GenresRanking.tsx`, `genreZoom` in `src/services/genreInsights.ts`).
 
 - Three levels: Macro, Family and Genre. Family is the default.
-- Each level has one 100% bar and a ranked list. Each level adds up to 100% of the sets with a genre.
+- Each level has an interactive themed 100% Genre DNA Ribbon (`SEGMENT_COLOURS` leading with `var(--la-accent-fill)` and `var(--la-second)`, inline `%` labels, hover-synced to the list) and a ranked list with color-matched proportional row bars and Anton `%` readouts. Each level adds up to 100% of the sets with a genre.
 - A family opens to its genres. Each genre's share is of all sets with a genre, so the genres add up to the family's own figure.
-- Tapping a row's name lists the artists behind it, the top 5, with a link to See all in Artists.
+- Tapping a row's name lists the artists behind it (`ArtistAvatar` portraits, top 5), with a link to See all in Artists.
 - Sets with no genre are not spread over the others. A note under the list says how many there were: "N sets had no genre and are not counted."
 - The chart needs 10 sets with a genre. Below that, the screen says "Genres show once you have 10 sets with a genre. You have N sets." and shows no chart.
 - Without a tree in the vocabulary, the zoom falls back to the music-story groups as one level, shown as Macro.
 
 **Sound Drift** (Your genre story, `src/components/GenreYearsChart.tsx`, `soundDrift` and `driftDrivers` in `src/services/genreInsights.ts`).
 
-- A 100% stacked area chart by calendar year, with a Family or Macro switch.
+- A 100% stacked area chart by calendar year using semantic `--la-*` tokens (`--la-accent-fill`, `--la-second`, `--la-surface-1`, `--la-text`), with a Family or Macro switch and an Anton `"Sound Drift"` masthead/inspector.
 - Bands are the six largest families (or macros) across counted years, plus Other when a year has one.
 - A year counts when it has 10 or more sets with a genre. Other years are drawn faded and are left out of the lead sound.
 - The lead sound line names the leading band of each counted year, with repeats merged: "Your lead sound: Progressive House (2019 to 2021), then Melodic Bass (2022)."
@@ -88,10 +88,10 @@ Release 2 of the genre taxonomy is built in Slices 41.1 to 41.5 ([docs/archive/g
 **Lineup DNA** (`src/components/LineupDna.tsx`, `lineupDna` in `src/services/genreInsights.ts`).
 
 - Every act on the bill counts 1.0, split across its genres by weight. A B2B slot with a combo `alias` that has genres counts as 1.0 for the combo; otherwise each act counts 1.0.
-- There is one bar for the whole bill. When the lineup has stages, each stage gets its own bar as well. An act on two stages counts on both stage bars and once on the whole bill. Acts with no stage go on "No stage listed", which shows only when other stages exist.
-- Each bar shows its 8 largest families, in the same 8 colours as Ranking, and the rest is grouped as Other (grey). Tapping a segment lists its top genres and acts.
+- There is one inline-labelled `h-6` DNA ribbon for the whole bill (with clickable family legend chips). When the lineup has stages, each stage gets its own bar as well. An act on two stages counts on both stage bars and once on the whole bill. Acts with no stage go on "No stage listed", which shows only when other stages exist.
+- Each bar shows its 8 largest families, using the themed `SEGMENT_COLOURS` / Sound Drift palette (`--la-accent-fill`, `--la-second`, …), and the rest is grouped as Other. Tapping a segment or legend chip lists its top genres and acts.
 - When fewer than 60% of the acts have a genre, the bar notes "N of M acts have a genre." A bar needs 3 acts with a genre. Below that, the page says so and shows no bar.
-- Colours are the Sound Drift palette (`PALETTE`, exported from `GenreYearsChart.tsx`). A family keeps one colour across every bar of the event (the whole bill's order first). A B2B partner with no stage or day takes its slot partner's (`shareSlotPlaces`).
+- A family keeps one colour across every bar of the event (the whole bill's order first). A B2B partner with no stage or day takes its slot partner's (`shareSlotPlaces`).
 
 **Event Match** (`eventMatch` in `src/services/genreInsights.ts`).
 
