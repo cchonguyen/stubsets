@@ -82,7 +82,7 @@ body{margin:0;font:14px/1.4 'Plus Jakarta Sans',system-ui,-apple-system,sans-ser
 }
 `;
 
-function renderChips(chips: Array<{ k: 'GENRE' | 'SEARCH'; v: string }>, press: PosterPress, onSpot = false): string {
+function renderChips(chips: Array<{ k: 'SEARCH'; v: string }>, press: PosterPress, onSpot = false): string {
   if (!chips.length) return '';
   const bg = onSpot ? 'rgba(0,0,0,0.16)' : press.isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
   const fg = onSpot ? contrastInk(press.spot1) : press.ink;
@@ -129,7 +129,7 @@ function renderTile(
 export function renderShareArtistsPage(v: ShareArtistsPageView): string {
   const { press, theme } = v;
   const sortLabel = sortHeadingLabel(v.sort);
-  const chips = artistPosterHeaderChips({ genreLabel: v.genreLabel, q: v.searchQuery });
+  const chips = artistPosterHeaderChips({ q: v.searchQuery });
   const rule = press.isDark ? 'rgba(255,255,255,0.22)' : press.ink;
   const title = `${v.displayName}'s ${sortLabel} artists`;
 

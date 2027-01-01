@@ -249,7 +249,8 @@ test('/s/<code>/artists renders filtered poster HTML with plain ranks, no ORDER 
   assert.ok(body.includes('Recently seen'), 'sort title rendered');
   assert.ok(body.includes('Porter Robinson'), 'matching artist included');
   assert.ok(!body.includes('Fred again..'), 'non-matching artist filtered out');
-  assert.ok(body.includes('GENRE:'), 'genre chip shown');
+  assert.ok(body.includes('Electro House'), 'genre name shown in header');
+  assert.ok(!body.includes('GENRE:'), 'no redundant GENRE chip');
   assert.ok(body.includes('SEARCH:'), 'search chip shown');
   assert.ok(!body.includes('ORDER:'), 'no redundant ORDER chip');
   assert.ok(body.includes('>1<'), 'plain rank 1 rendered');

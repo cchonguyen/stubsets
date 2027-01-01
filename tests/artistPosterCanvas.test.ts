@@ -96,7 +96,8 @@ test('renderArtistPosterCanvas renders all 5 themes with plain rank numbers and 
     assert.ok(!texts.includes('#1'), `${theme.id}: unexpected #1`);
     assert.ok(!texts.includes('01'), `${theme.id}: unexpected leading zero 01`);
     assert.ok(!texts.some((t) => t.startsWith('ORDER:')), `${theme.id}: redundant ORDER chip drawn`);
-    assert.ok(texts.some((t) => t.includes('GENRE: ELECTRONIC')), `${theme.id}: GENRE chip missing`);
+    assert.ok(!texts.some((t) => t.startsWith('GENRE:')), `${theme.id}: redundant GENRE chip drawn`);
+    assert.ok(texts.some((t) => t.toUpperCase().includes('ELECTRONIC')), `${theme.id}: genre name missing from header`);
     assert.ok(texts.some((t) => t.includes('SEARCH:')), `${theme.id}: SEARCH chip missing`);
     assert.ok(calls.some((c) => c.op === 'drawImage'), `${theme.id}: should draw full-color portraits`);
   }
