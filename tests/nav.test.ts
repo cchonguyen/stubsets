@@ -46,7 +46,7 @@ const memoryStorage = (initial: Record<string, string> = {}): NavStorage & { dat
   };
 };
 
-const EXPLORE = ['stats', 'agenda', 'month', 'heatmap', 'river', 'map', 'artists', 'genres'] as const;
+const EXPLORE = ['stats', 'month', 'heatmap', 'river', 'map', 'artists', 'genres'] as const;
 const SHARE = ['poster', 'event-card', 'year-genres', 'most-seen', 'public-link'] as const;
 
 test('every page belongs to its section, and Home and Log to none', () => {
@@ -59,7 +59,7 @@ test('every page belongs to its section, and Home and Log to none', () => {
   for (const p of SHARE) assert.equal(sectionOf(p), 'share');
 });
 
-test('owners see 3 Library subtabs, 8 Explore subtabs, and 5 Share subtabs', () => {
+test('owners see 3 Library subtabs, 7 Explore subtabs, and 5 Share subtabs', () => {
   assert.deepEqual(subPagesFor('library', OWNER), ['summary', 'table', 'manage']);
   assert.deepEqual(subPagesFor('explore', OWNER), [...EXPLORE]);
   assert.deepEqual(subPagesFor('share', OWNER), [...SHARE]);
@@ -100,7 +100,7 @@ test('no view, and unknown or retired views, open Home', () => {
 test('each page is named in the address by its page name', () => {
   assert.equal(pageFromView('table', OWNER), 'table');
   assert.equal(pageFromView('map', OWNER), 'map');
-  assert.equal(pageFromView('agenda', OWNER), 'agenda');
+  assert.equal(pageFromView('agenda', OWNER), 'table');
   assert.equal(pageFromView('river', OWNER), 'river');
   assert.equal(pageFromView('summary', OWNER), 'summary');
   assert.equal(pageFromView('stats', OWNER), 'stats');
@@ -229,12 +229,13 @@ test('stripTabsFor returns 3 Library tabs, 4 Explore tabs (Stats first, Journey 
   assert.deepEqual(stripTabsFor('explore', MEMBER), ['stats', 'journey', 'artists', 'genres']);
   assert.deepEqual(stripTabsFor('share', OWNER), ['poster', 'event-card', 'year-genres', 'most-seen', 'public-link']);
   assert.equal(STRIP_LABELS.summary, 'Shows');
+  assert.equal(STRIP_LABELS.table, 'Archive');
   assert.equal(STRIP_LABELS.journey, 'Journey');
   assert.ok(STRIP_BLURB.journey.length > 0);
 });
 
-test('stripTabFor marks Journey active for all five Journey views (including map)', () => {
-  for (const p of ['agenda', 'month', 'heatmap', 'river', 'map'] as const) {
+test('stripTabFor marks Journey active for all four Journey views (including map)', () => {
+  for (const p of ['month', 'heatmap', 'river', 'map'] as const) {
     assert.equal(stripTabFor(p), 'journey');
   }
   assert.equal(stripTabFor('stats'), 'stats');
@@ -244,9 +245,9 @@ test('stripTabFor marks Journey active for all five Journey views (including map
   assert.equal(stripTabFor('summary'), 'summary');
 });
 
-test('openStripTab(journey) defaults to agenda, remembers the last Journey view (including map), and ignores corrupt storage', () => {
+test('openStripTab(journey) defaults to month, remembers the last Journey view (including map), and ignores corrupt storage', () => {
   const storage = memoryStorage();
-  assert.equal(openStripTab('journey', storage), 'agenda');
+  assert.equal(openStripTab('journey', storage), 'month');
   assert.equal(openStripTab('stats', storage), 'stats');
 
   rememberPage('map', storage);
@@ -255,7 +256,7 @@ test('openStripTab(journey) defaults to agenda, remembers the last Journey view 
   assert.equal(rememberedTimelinePage(storage), 'map');
   assert.equal(openStripTab('journey', storage), 'map');
 
-  assert.equal(openStripTab('journey', memoryStorage({ [REMEMBER_KEY]: '{not json' })), 'agenda');
+  assert.equal(openStripTab('journey', memoryStorage({ [REMEMBER_KEY]: '{not json' })), 'month');
   const blocked: NavStorage = {
     getItem: () => {
       throw new Error('denied');
@@ -264,7 +265,7 @@ test('openStripTab(journey) defaults to agenda, remembers the last Journey view 
       throw new Error('denied');
     },
   };
-  assert.equal(openStripTab('journey', blocked), 'agenda');
+  assert.equal(openStripTab('journey', blocked), 'month');
 });
 
 test('Stats and Genres sub-tab URL parsing and localStorage memory work safely', () => {

@@ -49,7 +49,7 @@ import { AccountPanel } from './components/AccountPanel';
 import { VaultProvider } from './components/VaultContext';
 import { PeopleProvider } from './components/PersonName';
 import { wentTo } from './server/events/attendance';
-import { hintSeen, isSharePage, markHintSeen, NavStorage, openStripTab, Page, PAGE_BLURB, SubPage, PAGE_LABELS, pageFromView, rememberedPage, rememberedTimelinePage, rememberPage, sectionOf, SECTIONS, STRIP_LABELS, stripTabFor, stripTabsFor, TIMELINE_PAGES, viewFor, buildManageSearch, rememberManageSearch, rememberedManageSearch } from './services/nav';
+import { hintSeen, isSharePage, markHintSeen, NavStorage, openStripTab, Page, PAGE_BLURB, SubPage, PAGE_LABELS, pageFromView, rememberedPage, rememberedTimelinePage, rememberPage, sectionOf, SECTIONS, STRIP_LABELS, stripTabFor, stripTabsFor, TIMELINE_PAGES, type TimelinePage, viewFor, buildManageSearch, rememberManageSearch, rememberedManageSearch } from './services/nav';
 import { PAGE_ICON, SECTION_ICON } from './components/pageIcons';
 import { HomePage } from './components/HomePage';
 import { BackToTop } from './components/ui/BackToTop';
@@ -72,8 +72,8 @@ import { AppBackdrop } from './components/ui/AppBackdrop';
 import { Logo, Wordmark } from './components/ui/Logo';
 import { Notice } from './components/ui/Notice';
 
-// The Table and the five Journey views (Agenda, Month, Heatmap, River, Map) keep their filters in the address.
-const FILTERED: Page[] = ['table', 'agenda', 'month', 'heatmap', 'river', 'map'];
+// Archive (Table/Cards/Agenda) and the four Journey views (Month, Heatmap, River, Map) keep their filters in the address.
+const FILTERED: Page[] = ['table', 'month', 'heatmap', 'river', 'map'];
 // Pages with a title line, and long pages that get Back to top (Agenda and Table have their own).
 const HEADED: Page[] = ['stats', 'artists', 'genres', 'log', 'poster', 'event-card', 'year-genres', 'most-seen', 'public-link'];
 const BACK_TO_TOP: Page[] = ['summary', 'month', 'heatmap', 'map', 'stats', 'artists', 'genres', 'manage'];
@@ -122,8 +122,9 @@ export default function App({ initialMe }: { initialMe?: Me }) {
   const [justAdded, setJustAdded] = useState<string[]>([]);
   // What another tab asked Manage to open.
   const [manageTarget, setManageTarget] = useState<ManageTarget | null>(null);
-  // An event the "to confirm" chip sent Agenda to, opened as Agenda mounts.
+  // An event the "to confirm" chip or River sent Archive > Agenda to.
   const [agendaFocus, setAgendaFocus] = useState<string | null>(null);
+  const [archiveLayoutRequest, setArchiveLayoutRequest] = useState<{ layout: 'table' | 'cards' | 'agenda'; seq: number } | null>(null);
   // Year passed from YearStory ("Open poster") into Share -> Gig Poster.
   const [posterYear, setPosterYear] = useState<number | null>(null);
   // Genre filter passed from Genres -> Breakdown into Explore -> Artists.
@@ -706,17 +707,18 @@ export default function App({ initialMe }: { initialMe?: Me }) {
             events={events}
             lineups={lineups}
             editions={editions}
+            focusEventId={agendaFocus}
+            requestedLayout={archiveLayoutRequest}
             onOpen={openEvent}
             onChanged={upsert}
             onImport={openImport}
             onRefresh={() => void refresh()}
           />
         )}
-        {TIMELINE_PAGES.includes(shown as (typeof TIMELINE_PAGES)[number]) && (
+        {TIMELINE_PAGES.includes(shown as TimelinePage) && (
           <TimelineTab
-            mode={shown as 'agenda' | 'month' | 'heatmap' | 'river' | 'map'}
+            mode={shown as TimelinePage}
             onModeChange={openTab}
-            focusEventId={agendaFocus}
             events={events}
             went={went}
             lineups={lineups}
@@ -724,8 +726,9 @@ export default function App({ initialMe }: { initialMe?: Me }) {
             onOpen={openEvent}
             onOpenTable={openTable}
             onShowInAgenda={(id) => {
-              openTab('agenda');
               setAgendaFocus(id);
+              setArchiveLayoutRequest((prev) => ({ layout: 'agenda', seq: (prev?.seq ?? 0) + 1 }));
+              openTab('table');
             }}
           />
         )}
@@ -901,7 +904,12 @@ export default function App({ initialMe }: { initialMe?: Me }) {
           actionLabel={milestone.kind === 'shows' ? 'See your year' : 'See your artists'}
           onAction={() => {
             setMilestone(null);
-            openTab(milestone.kind === 'shows' ? 'agenda' : 'artists');
+            if (milestone.kind === 'shows') {
+              setArchiveLayoutRequest((prev) => ({ layout: 'agenda', seq: (prev?.seq ?? 0) + 1 }));
+              openTab('table');
+            } else {
+              openTab('artists');
+            }
           }}
           onClose={() => setMilestone(null)}
         />
