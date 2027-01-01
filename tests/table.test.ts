@@ -5,14 +5,19 @@ import {
   actsInOrder,
   applyWherePatch,
   EMPTY_FILTERS,
+  eventLetterGroup,
   eventYearMonth,
   filterEvents,
   filterOptions,
   filtersFromQuery,
   filtersToQuery,
+  groupEventsByCreatedYearMonth,
   groupEventsByYearMonth,
+  groupEventsForSort,
   needsOf,
   nextSort,
+  priceCluster,
+  ratingGroupLabel,
   summarize,
   tableDate,
   TableFilters,
@@ -377,6 +382,124 @@ test('groupEventsByYearMonth groups by Year then Month preserving sort order and
       { label: '2024', months: ['Month not known'] },
       { label: '2026', months: ['August', 'October'] },
       { label: 'No date yet', months: ['No date yet'] },
+    ],
+  );
+});
+
+test('priceCluster, ratingGroupLabel, and eventLetterGroup bucket values cleanly', () => {
+  assert.deepEqual(priceCluster(undefined), { key: 'none', label: 'No price' });
+  assert.deepEqual(priceCluster(0), { key: 'free', label: 'Free' });
+  assert.deepEqual(priceCluster(49), { key: 'under-50', label: 'Under $50' });
+  assert.deepEqual(priceCluster(75), { key: '50-99', label: '$50–$99' });
+  assert.deepEqual(priceCluster(150), { key: '100-199', label: '$100–$199' });
+  assert.deepEqual(priceCluster(350), { key: '200-499', label: '$200–$499' });
+  assert.deepEqual(priceCluster(500), { key: '500-plus', label: '$500+' });
+
+  assert.deepEqual(ratingGroupLabel(undefined), { key: 'unrated', label: 'Not rated' });
+  assert.deepEqual(ratingGroupLabel(1), { key: '1', label: '1 star' });
+  assert.deepEqual(ratingGroupLabel(5), { key: '5', label: '5 stars' });
+
+  assert.deepEqual(eventLetterGroup(ev('x1', { name: 'Coachella' })), { key: 'C', label: 'C' });
+  assert.deepEqual(eventLetterGroup(ev('x2', { name: '100 gecs' })), { key: '#', label: '#' });
+  assert.deepEqual(eventLetterGroup(ev('x3', { name: 'école du rock' })), { key: 'E', label: 'E' });
+});
+
+test('groupEventsForSort groups every sort mode and returns null for seen', () => {
+  const sample = [
+    ev('a', { name: 'Alpha', venue: 'Greek Theatre', city: 'Berkeley, CA', rating: 5, ticketPrice: 120, createdAt: '2026-10-15T00:00:00Z' }),
+    ev('b', { name: 'Arcade', venue: 'greek theatre', city: 'Berkeley, CA', rating: 5, ticketPrice: 0, createdAt: '2026-10-02T00:00:00Z' }),
+    ev('c', { name: '100 gecs', rating: 1, ticketPrice: 45, createdAt: '2026-08-10T00:00:00Z' }),
+    ev('d', { name: 'Beta', city: 'Oakland, CA', createdAt: '2025-05-01T00:00:00Z' }),
+  ];
+
+  // Seen: no grouping
+  assert.equal(groupEventsForSort(sample, 'seen'), null);
+
+  // Event name: by first letter / #
+  const byName = groupEventsForSort(filterEvents(sample, f({ sort: 'name', desc: false })), 'name')!;
+  assert.deepEqual(
+    byName.map((g) => [g.label, ids(g.events)]),
+    [
+      ['#', ['c']],
+      ['A', ['a', 'b']],
+      ['B', ['d']],
+    ],
+  );
+
+  // Venue: case-insensitive, missing last
+  const byVenue = groupEventsForSort(filterEvents(sample, f({ sort: 'venue', desc: false })), 'venue')!;
+  assert.deepEqual(
+    byVenue.map((g) => [g.label, ids(g.events)]),
+    [
+      ['Greek Theatre', ['a', 'b']],
+      ['Venue not known', ['c', 'd']],
+    ],
+  );
+
+  // City: missing grouped as City not known
+  const byCity = groupEventsForSort(filterEvents(sample, f({ sort: 'city', desc: false })), 'city')!;
+  assert.deepEqual(
+    byCity.map((g) => [g.label, ids(g.events)]),
+    [
+      ['Berkeley, CA', ['a', 'b']],
+      ['Oakland, CA', ['d']],
+      ['City not known', ['c']],
+    ],
+  );
+
+  // Rating: by stars, unrated last
+  const byRating = groupEventsForSort(filterEvents(sample, f({ sort: 'rating', desc: true })), 'rating')!;
+  assert.deepEqual(
+    byRating.map((g) => [g.label, ids(g.events)]),
+    [
+      ['5 stars', ['a', 'b']],
+      ['1 star', ['c']],
+      ['Not rated', ['d']],
+    ],
+  );
+
+  // Price: by cluster, unpriced last
+  const byPrice = groupEventsForSort(filterEvents(sample, f({ sort: 'price', desc: true })), 'price')!;
+  assert.deepEqual(
+    byPrice.map((g) => [g.label, ids(g.events)]),
+    [
+      ['$100–$199', ['a']],
+      ['Under $50', ['c']],
+      ['Free', ['b']],
+      ['No price', ['d']],
+    ],
+  );
+
+  // Order added ('none'): by month/year added
+  const byAdded = groupEventsForSort(filterEvents(sample, f({ sort: 'none' })), 'none')!;
+  assert.deepEqual(
+    byAdded.map((g) => [g.label, ids(g.events)]),
+    [
+      ['October 2026', ['a', 'b']],
+      ['August 2026', ['c']],
+      ['May 2025', ['d']],
+    ],
+  );
+
+  // Order added Year -> Month for Card View
+  const addedYM = groupEventsByCreatedYearMonth(filterEvents(sample, f({ sort: 'none' })));
+  assert.deepEqual(
+    addedYM.map((y) => ({
+      label: y.label,
+      months: y.months.map((m) => ({ label: m.label, ids: ids(m.events) })),
+    })),
+    [
+      {
+        label: '2026',
+        months: [
+          { label: 'October', ids: ['a', 'b'] },
+          { label: 'August', ids: ['c'] },
+        ],
+      },
+      {
+        label: '2025',
+        months: [{ label: 'May', ids: ['d'] }],
+      },
     ],
   );
 });
