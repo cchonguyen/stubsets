@@ -76,6 +76,18 @@ test('promote applies the override through writeEdition and resolves; stale need
   assert.equal((await store.getEdition('e1'))?.venue, 'Third Park');
 });
 
+test('promote applies a region override through writeEdition and returns region', async () => {
+  const { store, post } = await setup();
+  await store.upsertEdition(ed('e-reg', { city: 'Denver' }));
+  const it = await store.addReviewItem({ kind: 'override', editionId: 'e-reg', eventId: 'ev-reg', payload: { field: 'region', old: null, new: 'CO' } });
+  const r = await post(`/canon/review/${it.id}/promote`);
+  assert.equal(r.status, 200);
+  const body = (await r.json()) as any;
+  assert.equal(body.edition.region, 'CO');
+  assert.equal((await store.getEdition('e-reg'))?.region, 'CO');
+  assert.equal((await store.listReviewItems({ status: 'promoted' })).length, 1);
+});
+
 test('promote closes an override the edition already holds, with no new change', async () => {
   const { store, post } = await setup();
   await store.upsertEdition({ ...ed('e1'), name: 'Comfort In Chaos Tour' });
