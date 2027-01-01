@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, ChevronDown, ChevronRight, Crown, FolderCog, Heart, Images, LayoutList, List, MapPin, Search, Table2, Tags } from 'lucide-react';
-import { genresApi, GenresList, LoggedEvent, orbitsApi } from '../services/lineupApi';
+import { CalendarDays, Check, ChevronDown, ChevronRight, Crown, Download, FolderCog, Heart, Images, LayoutList, Link2, List, MapPin, Search, Table2, Tags } from 'lucide-react';
+import { genresApi, GenresList, LoggedEvent, orbitsApi, shareApi } from '../services/lineupApi';
 import type { ArtistOrbit } from '../server/events/artistOrbits';
 import { OrbitSheet, orbitLabel } from './OrbitSheet';
 import { ArtistGenres, genresByArtist, hasGenreUnder, topStyles, umbrellaNames } from '../services/genres';
@@ -12,10 +12,28 @@ import { StubHeader } from './ui/StubHeader';
 import { Pill as UiPill } from './ui/Pill';
 import { MenuButton } from './ui/MenuButton';
 import { Segmented } from './ui/Segmented';
+import { Button } from './ui/Button';
+import { useToast } from './ui/Toast';
 import { shareGroup } from '../server/events/genreVocabulary';
-import { ARTIST_SORTS, artistSummaries, ArtistSort, ArtistSummary, groupArtists, jumpTargets, sortArtists } from '../services/artists';
+import { ARTIST_SORTS, artistSummaries, ArtistSort, ArtistSummary, groupArtists, jumpTargets } from '../services/artists';
 import { RankingTiles } from './RankingTiles';
-import { tileCount } from '../services/rankingTiles';
+import { POSTER_PRESSES, pressById, type PosterPressId } from '../services/gigPoster';
+import {
+  ARTIST_POSTER_THEMES,
+  artistGenreLabel,
+  artistPosterCount,
+  GENRE_FAMILY_PREFIX,
+  GENRE_GROUP_PREFIX,
+  GENRE_STYLE_PREFIX,
+  GENRE_UMBRELLA_PREFIX,
+  matchesArtistGenre,
+  parseArtistPosterPress,
+  parseArtistPosterTheme,
+  parseArtistPosterUrl,
+  serializeArtistPosterParams,
+  type ArtistPosterThemeId,
+} from '../services/artistPoster';
+import { downloadArtistPosterPng } from '../services/artistPosterCanvas';
 import { buildManageUrl, entityUrl, isModifiedClick } from '../services/manageNav';
 import { artistHash, artistKeyFromHash } from '../services/nav';
 import { ArtistPage } from './ArtistPage';
@@ -24,7 +42,7 @@ import { genreKey } from '../server/events/genreVocabulary';
 import { useIsOwner } from './MeContext';
 import { PostIt } from './ui/PostIt';
 import { ArtistAvatar } from './ui/ArtistAvatar';
-import { useMemberPortraits, type MemberPortraitsResponse } from '../services/portraits';
+import { resolveArtistPortraits, useMemberPortraits, type MemberPortraitsResponse } from '../services/portraits';
 
 // The count tiles are post-its (docs/specs/landing-look.md): one tilt and tone per tile.
 const NOTE_TILTS = [-1.25, 1, -0.75];
@@ -43,6 +61,9 @@ const SORT_KEY = 'livearchive.artistSort.v1';
 const SHOWN_EVENTS = 3;
 
 const VIEW_KEY = 'livearchive.artistView.v1';
+const POSTER_THEME_KEY = 'livearchive.artistPosterTheme.v1';
+const POSTER_PRESS_KEY = 'livearchive.artistPosterPress.v1';
+const SHARE_LINK_STORAGE_KEY = 'share-link';
 type Density = 'compact' | 'detailed' | 'photos';
 
 // Remembered choices are a convenience only; storage may be unavailable.
@@ -68,6 +89,32 @@ const readSort = (): ArtistSort => {
     return ARTIST_SORTS.some((s) => s.value === v) ? (v as ArtistSort) : 'most';
   } catch {
     return 'most';
+  }
+};
+
+const readPosterTheme = (): ArtistPosterThemeId => {
+  try {
+    return parseArtistPosterTheme(window.localStorage.getItem(POSTER_THEME_KEY));
+  } catch {
+    return 'editorial';
+  }
+};
+
+const readPosterPress = (): PosterPressId => {
+  try {
+    return parseArtistPosterPress(window.localStorage.getItem(POSTER_PRESS_KEY));
+  } catch {
+    return 'stubsets_native';
+  }
+};
+
+const readSavedPublicShareUrl = (activeId: string): string | null => {
+  try {
+    const raw = window.localStorage.getItem(SHARE_LINK_STORAGE_KEY);
+    const v = raw ? (JSON.parse(raw) as { id?: string; url?: string }) : null;
+    return v && v.id === activeId && typeof v.url === 'string' && v.url ? v.url.replace(/\/+$/, '') : null;
+  } catch {
+    return null;
   }
 };
 
@@ -147,25 +194,13 @@ const OrbitPill: React.FC<{ orbits: ArtistOrbit[]; nameOf: (key: string) => stri
   );
 };
 
-// The genre filter holds a group ("g:" and its name), an umbrella ("u:" and its key), or a style ("s:" and its key).
-const GROUP = 'g:';
-const FAMILY = 'f:';
-const UMBRELLA = 'u:';
-const STYLE = 's:';
-const matchesGenre = (g: ArtistGenres | undefined, picked: string, vocab: GenresList['vocabulary'] | undefined): boolean =>
-  picked.startsWith(UMBRELLA)
-    ? hasGenreUnder(g, picked.slice(UMBRELLA.length), vocab)
-    : picked.startsWith(STYLE)
-      ? (g?.genres ?? []).some((x) => genreKey(x.style) === picked.slice(STYLE.length))
-      : picked.startsWith(FAMILY)
-        ? (g?.genres ?? []).some((x) => x.family === picked.slice(FAMILY.length))
-        : (g?.genres ?? []).some((x) => shareGroup(x) === picked.slice(GROUP.length));
-const genreLabel = (picked: string, umbrellas: Array<[string, string]>, styles: Array<[string, string]>): string =>
-  picked.startsWith(UMBRELLA)
-    ? (umbrellas.find(([k]) => k === picked.slice(UMBRELLA.length))?.[1] ?? picked.slice(UMBRELLA.length))
-    : picked.startsWith(STYLE)
-      ? (styles.find(([k]) => k === picked.slice(STYLE.length))?.[1] ?? picked.slice(STYLE.length))
-      : picked.slice(GROUP.length);
+// The genre filter holds a group ("g:" and its name), a family ("f:"), an umbrella ("u:" and its key), or a style ("s:" and its key).
+const GROUP = GENRE_GROUP_PREFIX;
+const FAMILY = GENRE_FAMILY_PREFIX;
+const UMBRELLA = GENRE_UMBRELLA_PREFIX;
+const STYLE = GENRE_STYLE_PREFIX;
+const matchesGenre = matchesArtistGenre;
+const genreLabel = artistGenreLabel;
 
 // Where an act's genres came from, for the tooltip.
 const genreTitle = (g: ArtistGenres, isOwner: boolean) => {
@@ -390,17 +425,35 @@ export const ArtistsView: React.FC<ArtistsViewProps> = ({
   onOpenTable,
   onManage,
 }) => {
-  const [filter, setFilter] = useState('');
-  const [sort, setSortState] = useState<ArtistSort>(readSort);
+  const toast = useToast();
+  const initialUrl = useMemo(
+    () => (typeof window !== 'undefined' ? parseArtistPosterUrl(window.location.search) : {}),
+    [],
+  );
+  const [filter, setFilter] = useState(() => initialUrl.q ?? '');
+  const [sort, setSortState] = useState<ArtistSort>(() => initialUrl.sort ?? readSort());
   const setSort = (s: ArtistSort) => {
     setSortState(s);
     remember(SORT_KEY, s);
   };
-  const [density, setDensityState] = useState<Density>(readDensity);
+  const [density, setDensityState] = useState<Density>(() => initialUrl.mode ?? readDensity());
   const setDensity = (d: Density) => {
     setDensityState(d);
     remember(VIEW_KEY, d);
   };
+  const [posterTheme, setPosterThemeState] = useState<ArtistPosterThemeId>(() => initialUrl.theme ?? readPosterTheme());
+  const setPosterTheme = (t: ArtistPosterThemeId) => {
+    setPosterThemeState(t);
+    remember(POSTER_THEME_KEY, t);
+  };
+  const [posterPressId, setPosterPressState] = useState<PosterPressId>(() => initialUrl.press ?? readPosterPress());
+  const setPosterPress = (p: PosterPressId) => {
+    setPosterPressState(p);
+    remember(POSTER_PRESS_KEY, p);
+  };
+  const posterPress = useMemo(() => pressById(posterPressId), [posterPressId]);
+  const [exporting, setExporting] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const artists = useMemo(() => artistSummaries(events, { guests: true }), [events]);
   const portraits = useMemberPortraits(artists.length);
   // Genres are optional: without them (or before 0013 is applied) the view is unchanged.
@@ -499,12 +552,31 @@ export const ArtistsView: React.FC<ArtistsViewProps> = ({
     }
     return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [artists, genres]);
-  const [genre, setGenre] = useState(() => initialGenre ?? '');
+  const [genre, setGenre] = useState(() => initialGenre ?? initialUrl.genre ?? '');
   useEffect(() => {
     if (!initialGenre) return;
     setGenre(initialGenre);
     onInitialGenreConsumed?.();
   }, [initialGenre, onInitialGenreConsumed]);
+  // Keep URL query params synced on ?view=artists so every configuration is bookmarkable and shareable.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const current = new URLSearchParams(window.location.search);
+    if (current.get('view') !== 'artists') return;
+    const nextParams = new URLSearchParams();
+    nextParams.set('view', 'artists');
+    if (density !== 'detailed') nextParams.set('mode', density);
+    if (density === 'photos' && posterTheme !== 'editorial') nextParams.set('theme', posterTheme);
+    if (density === 'photos' && posterPressId !== 'stubsets_native') nextParams.set('press', posterPressId);
+    if (sort !== 'most') nextParams.set('sort', sort);
+    if (genre) nextParams.set('genre', genre);
+    const trimmed = filter.trim();
+    if (trimmed) nextParams.set('q', trimmed);
+    const nextSearch = `?${nextParams.toString()}`;
+    if (window.location.search !== nextSearch) {
+      window.history.replaceState(null, '', `${window.location.pathname}${nextSearch}${window.location.hash}`);
+    }
+  }, [density, posterTheme, posterPressId, sort, genre, filter]);
   const q = filter.trim().toLowerCase();
   const groups = useMemo(
     () =>
@@ -518,12 +590,95 @@ export const ArtistsView: React.FC<ArtistsViewProps> = ({
       ),
     [artists, q, sort, genre, genres, vocabulary],
   );
-  // The Photos view always ranks by Most seen (docs/specs/artist-photo-showcase.md §5), within the same search and genre.
-  const ranked = useMemo(
-    () => (density === 'photos' ? sortArtists(groups.flatMap((g) => g.artists), 'most') : []),
-    [density, groups],
-  );
+  // Photos view now respects the active sort, genre, and search query.
+  const ranked = useMemo(() => (density === 'photos' ? groups.flatMap((g) => g.artists) : []), [density, groups]);
+  const activeGenreLabel = useMemo(() => (genre ? genreLabel(genre, umbrellas, styles) : ''), [genre, umbrellas, styles]);
   const jumps = useMemo(() => (density === 'photos' ? [] : jumpTargets(groups, sort)), [density, groups, sort]);
+  const handleSharePoster = async () => {
+    const query = serializeArtistPosterParams(
+      { theme: posterTheme, press: posterPressId, sort, genre, q: filter },
+      { alwaysIncludeStyle: true },
+    );
+    let url = `${window.location.origin}${window.location.pathname}?view=artists&mode=photos&${query}`;
+    let isPublic = false;
+    try {
+      const active = await shareApi.status();
+      const base = active ? readSavedPublicShareUrl(active.id) : null;
+      if (base) {
+        url = `${base}/artists?${query}`;
+        isPublic = true;
+      }
+    } catch {
+      // Fall back to in-app URL when share status is unavailable (e.g., sample mode).
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2200);
+      toast({
+        message: isPublic
+          ? 'Public poster link copied'
+          : 'View link copied — turn on Share > Public Link to share outside your account',
+      });
+    } catch {
+      toast({ message: url });
+    }
+  };
+  const handleExportPoster = async () => {
+    if (!ranked.length || exporting) return;
+    setExporting(true);
+    try {
+      const count = artistPosterCount(posterTheme, ranked.length);
+      const shown = ranked.slice(0, count);
+      const first = Math.min(...ranked.flatMap((a) => (a.firstYear ? [a.firstYear] : [])));
+      const last = Math.max(...ranked.flatMap((a) => (a.lastYear ? [a.lastYear] : [])));
+      const yearSpan = Number.isFinite(first) && Number.isFinite(last) ? (first === last ? String(first) : `${first}–${last}`) : undefined;
+      const filename = await downloadArtistPosterPng({
+        theme: posterTheme,
+        press: posterPress,
+        sort,
+        genreLabel: activeGenreLabel || undefined,
+        searchQuery: filter.trim() || undefined,
+        totalMatching: ranked.length,
+        yearSpan,
+        tiles: shown.map((a, i) => {
+          const resolved = resolveArtistPortraits({ key: a.key, name: a.name }, portraits, { size: 256 });
+          const item = resolved.mode === 'single' ? resolved.items[0] : undefined;
+          const isBig =
+            (posterTheme === 'swiss' && i < 2) ||
+            (posterTheme === 'zine' && i < 2) ||
+            (posterTheme === 'riso' && i < 2) ||
+            ((posterTheme === 'editorial' || posterTheme === 'club') && i < 3);
+          const subtitle =
+            sort === 'recent' && a.lastYear
+              ? `LAST ${a.lastYear}`
+              : sort === 'first' && a.firstYear
+                ? `FIRST ${a.firstYear}`
+                : a.firstYear && a.lastYear
+                  ? a.firstYear === a.lastYear
+                    ? String(a.firstYear)
+                    : `${a.firstYear}–${a.lastYear}`
+                  : undefined;
+          const g = genres.get(a.key);
+          return {
+            rank: i + 1,
+            name: a.name,
+            times: a.events.length,
+            subtitle,
+            genre: g?.genres.length ? topStyles(g, 1)[0] : undefined,
+            imageUrl: item?.urlLg ?? (isBig ? undefined : item?.url),
+            initials: item?.initials ?? a.name.charAt(0).toUpperCase(),
+            hue: item?.hue ?? 260,
+          };
+        }),
+      });
+      toast({ message: `Saved ${filename}` });
+    } catch (e) {
+      toast({ message: e instanceof Error ? e.message : 'Could not export poster PNG' });
+    } finally {
+      setExporting(false);
+    }
+  };
   // The page header is sticky; the jump bar and group headings sit just under it.
   const [headerHeight, setHeaderHeight] = useState(56);
   useEffect(() => {
@@ -685,14 +840,89 @@ export const ArtistsView: React.FC<ArtistsViewProps> = ({
         </nav>
       )}
 
+      {density === 'photos' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-line bg-surface-1 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="relative inline-flex shrink-0 items-center">
+              <select
+                value={posterTheme}
+                onChange={(e) => setPosterTheme(parseArtistPosterTheme(e.target.value))}
+                aria-label="Poster theme"
+                className="min-h-11 appearance-none cursor-pointer rounded-control border border-line-strong bg-surface-2 py-1.5 pl-3 pr-7 text-xs font-medium text-text focus:border-accent focus:outline-none sm:min-h-8"
+              >
+                {ARTIST_POSTER_THEMES.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-text-muted" aria-hidden="true" />
+            </span>
+
+            <div role="radiogroup" aria-label="Poster press" className="flex flex-wrap items-center gap-1">
+              {POSTER_PRESSES.map((pr) => {
+                const active = pr.id === posterPressId;
+                return (
+                  <button
+                    key={pr.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    title={pr.label}
+                    onClick={() => setPosterPress(pr.id)}
+                    className={`inline-flex min-h-9 items-center gap-1.5 rounded-control border px-2 py-1 text-xs transition-colors sm:min-h-8 ${
+                      active
+                        ? 'border-accent bg-accent-tint font-medium text-text'
+                        : 'border-line bg-surface-2 text-text-muted hover:border-line-strong hover:text-text'
+                    }`}
+                  >
+                    <span className="inline-flex items-center -space-x-1" aria-hidden="true">
+                      <span className="h-2.5 w-2.5 rounded-full border border-black/30" style={{ background: pr.paper }} />
+                      <span className="h-2.5 w-2.5 rounded-full border border-black/30" style={{ background: pr.spot1 }} />
+                      <span className="h-2.5 w-2.5 rounded-full border border-black/30" style={{ background: pr.spot2 }} />
+                    </span>
+                    <span className="hidden md:inline">{pr.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <Button onClick={() => void handleSharePoster()} className="min-h-9 px-2.5 py-1.5 text-xs sm:min-h-8">
+              {copiedLink ? <Check className="h-3.5 w-3.5 text-good" /> : <Link2 className="h-3.5 w-3.5" />}
+              {copiedLink ? 'Copied' : 'Share link'}
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!ranked.length || exporting}
+              onClick={() => void handleExportPoster()}
+              className="min-h-9 px-2.5 py-1.5 text-xs sm:min-h-8"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {exporting ? 'Exporting…' : 'Export PNG'}
+            </Button>
+          </div>
+        </div>
+      )}
+
       {groups.length === 0 ? (
         <p className="rounded-card border border-dashed border-line-strong p-6 text-center text-sm text-text-muted">
-          No artist matches{filter ? ` “${filter}”` : ''}{genre ? ` in ${genreLabel(genre, umbrellas, styles)}` : ''}.
+          No artist matches{filter ? ` “${filter}”` : ''}{genre ? ` in ${activeGenreLabel}` : ''}.
         </p>
       ) : density === 'photos' ? (
-        <StubHeader title={<h2 className="m-0 inline font-normal">Most seen</h2>} segments={[{ k: 'TOP', v: tileCount(ranked.length) }]}>
-          <RankingTiles artists={ranked} portraits={portraits} onOpenArtist={openArtist} />
-        </StubHeader>
+        <RankingTiles
+          artists={ranked}
+          totalMatching={ranked.length}
+          sort={sort}
+          genreLabel={activeGenreLabel}
+          searchQuery={filter.trim()}
+          theme={posterTheme}
+          press={posterPress}
+          portraits={portraits}
+          genres={genres}
+          onOpenArtist={openArtist}
+        />
       ) : (
         groups.map((g) => (
           <section key={g.label} id={groupId(g.label)} style={{ scrollMarginTop: headerHeight + barHeight }}>

@@ -6,7 +6,22 @@ import type { ShareSettings, ShareView } from './types';
 import { normalizeName } from '../lineup/normalizeName';
 import type { PortraitStorage } from '../portraits/storage';
 import { loadVenueFormats } from '../events/inherit';
-import { buildShareView } from './view';
+import { buildShareView, isOver, todayIn } from './view';
+import { renderShareArtistsPage, type ShareArtistPosterTile } from './artistsPage';
+import { artistSummaries, sortArtists } from '../../services/artists';
+import { pressById } from '../../shared/posterPresses';
+import { genresByArtist, topStyles, umbrellaNames, type ArtistGenres } from '../../services/genres';
+import { genreKey } from '../events/genreVocabulary';
+import {
+  artistGenreLabel,
+  artistPosterCount,
+  matchesArtistGenre,
+  parseArtistPosterPress,
+  parseArtistPosterTheme,
+  parseArtistSort,
+  posterArtistHue,
+  posterArtistInitials,
+} from '../../services/artistPoster';
 import { isPublicPath, oldAppLink, robotsTxt, SITE_ORIGIN, sitemapXml } from '../site/publicPaths';
 import type { EmailPreferenceStore } from '../email/store';
 import { handleUnsubscribeRequest, unsubscribeSecretFromEnv } from '../email/unsubscribe';
@@ -95,6 +110,114 @@ const SHARE_PATH = /^\/s\/([A-Za-z0-9_-]{22})$/;
 const UNDER_SHARE = /^\/s(\/|$)/i;
 // The link preview image: /s/<code>/card.png, while the owner has the option on.
 const CARD_PATH = /^\/s\/([A-Za-z0-9_-]{22})\/card\.png$/;
+// The read-only shareable Artists poster view: /s/<code>/artists?...
+const ARTISTS_PATH = /^\/s\/([A-Za-z0-9_-]{22})\/artists$/;
+
+async function shareArtistsHtml(store: LineupStore, settings: ShareSettings, now: Date, code: string, searchParams: URLSearchParams): Promise<string> {
+  const today = todayIn(settings.timeZone, now);
+  const events = (await store.listShareEvents()).filter((e) => isOver(e, today));
+  const theme = parseArtistPosterTheme(searchParams.get('theme'));
+  const press = pressById(parseArtistPosterPress(searchParams.get('press')));
+  const sort = parseArtistSort(searchParams.get('sort'));
+  const genreParam = searchParams.get('genre')?.trim() ?? '';
+  const searchQuery = searchParams.get('q')?.trim() ?? '';
+  const q = searchQuery.toLowerCase();
+
+  // Seen-only artists (no surprise guests, matching buildShareView).
+  const allArtists = artistSummaries(events);
+  let filtered = allArtists.filter((a) => !q || a.name.toLowerCase().includes(q));
+  let genreMap = new Map<string, ArtistGenres>();
+  let genreLabelText = '';
+
+  if (genreParam && filtered.length) {
+    const keys = filtered.map((a) => a.key);
+    const [rawGenres, vocab] = await Promise.all([
+      store.listArtistGenresByKeys ? store.listArtistGenresByKeys(keys) : Promise.resolve([]),
+      store.getGenreVocabulary(),
+    ]);
+    genreMap = genresByArtist(rawGenres, vocab);
+    const umbrellas = [...umbrellaNames(vocab)];
+    const styleMap = new Map<string, string>();
+    for (const a of allArtists) {
+      for (const x of genreMap.get(a.key)?.genres ?? []) {
+        const k = genreKey(x.style);
+        if (k && !styleMap.has(k)) styleMap.set(k, x.style);
+      }
+    }
+    genreLabelText = artistGenreLabel(genreParam, umbrellas, [...styleMap.entries()]);
+    filtered = filtered.filter((a) => matchesArtistGenre(genreMap.get(a.key), genreParam, vocab));
+  }
+
+  const ordered = sortArtists(filtered, sort);
+  const shown = ordered.slice(0, artistPosterCount(theme, ordered.length));
+  const shownKeys = shown.map((a) => a.key);
+  let portraitByKey = new Map<string, { url?: string; urlLg?: string }>();
+  if (shownKeys.length) {
+    try {
+      const rows = await store.getArtistPortraits(shownKeys);
+      portraitByKey = new Map(
+        rows
+          .filter((r) => r.portraitStatus === 'ready')
+          .map((r) => [
+            r.artistKey,
+            {
+              url: r.portraitKey ? `/portraits/${r.portraitKey}` : undefined,
+              urlLg: r.portraitKeyLg && !r.portraitKeepSmall ? `/portraits/${r.portraitKeyLg}` : undefined,
+            },
+          ]),
+      );
+    } catch {
+      // Portrait lookup failure falls back cleanly to monograms.
+    }
+  }
+
+  const first = Math.min(...ordered.flatMap((a) => (a.firstYear ? [a.firstYear] : [])));
+  const last = Math.max(...ordered.flatMap((a) => (a.lastYear ? [a.lastYear] : [])));
+  const yearSpan = Number.isFinite(first) && Number.isFinite(last) ? (first === last ? String(first) : `${first}–${last}`) : undefined;
+
+  const tiles: ShareArtistPosterTile[] = shown.map((a, i) => {
+    const p = portraitByKey.get(a.key);
+    const isBig =
+      (theme === 'swiss' && i < 2) ||
+      (theme === 'zine' && i < 2) ||
+      (theme === 'riso' && i < 2) ||
+      ((theme === 'editorial' || theme === 'club') && i < 3);
+    const subtitle =
+      sort === 'recent' && a.lastYear
+        ? `LAST ${a.lastYear}`
+        : sort === 'first' && a.firstYear
+          ? `FIRST ${a.firstYear}`
+          : a.firstYear && a.lastYear
+            ? a.firstYear === a.lastYear
+              ? String(a.firstYear)
+              : `${a.firstYear}–${a.lastYear}`
+            : undefined;
+    const g = genreMap.get(a.key);
+    return {
+      rank: i + 1,
+      name: a.name,
+      times: a.events.length,
+      subtitle,
+      genre: g?.genres.length ? topStyles(g, 1)[0] : undefined,
+      photo: p?.urlLg ?? (isBig ? undefined : p?.url),
+      initials: posterArtistInitials(a.name),
+      hue: posterArtistHue(a.key),
+    };
+  });
+
+  return renderShareArtistsPage({
+    displayName: settings.displayName,
+    backHref: `/s/${code}`,
+    theme,
+    press,
+    sort,
+    genreLabel: genreLabelText || undefined,
+    searchQuery: searchQuery || undefined,
+    totalMatching: ordered.length,
+    yearSpan,
+    tiles,
+  });
+}
 
 export interface DoorDeps {
   store: () => Promise<LineupStore>;
@@ -133,7 +256,23 @@ export async function frontDoor(request: Request, deps: DoorDeps): Promise<Respo
   if (cardCode) return shareCardResponse(cardCode, request.method === 'HEAD', deps);
   if (UNDER_SHARE.test(path)) {
     const method = request.method === 'HEAD' ? 'HEAD' : 'GET';
-    const code = request.method === 'GET' || request.method === 'HEAD' ? SHARE_PATH.exec(path)?.[1] : undefined;
+    const isRead = request.method === 'GET' || request.method === 'HEAD';
+    const artistsCode = isRead ? ARTISTS_PATH.exec(path)?.[1] : undefined;
+    if (artistsCode) {
+      try {
+        const store = await deps.store();
+        const link = await findShareLink(store, artistsCode);
+        if (!link) return html(NOT_ACTIVE_HTML, 404, method);
+        const owner = link.userId && store.forUser ? store.forUser({ userId: link.userId, role: 'member' }) : store;
+        const page = await shareArtistsHtml(owner, link.settings, deps.now?.() ?? new Date(), artistsCode, url.searchParams);
+        console.log(`Share artists poster served for link ${link.id}`);
+        return html(page, 200, method);
+      } catch (err) {
+        console.error('Share artists poster failed:', err instanceof Error ? err.message : String(err));
+        return html(UNAVAILABLE_HTML, 503, method);
+      }
+    }
+    const code = isRead ? SHARE_PATH.exec(path)?.[1] : undefined;
     if (!code) return html(NOT_ACTIVE_HTML, 404, method);
     try {
       const store = await deps.store();

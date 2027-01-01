@@ -230,3 +230,38 @@ test('the share page collage uses large portraits for the six most seen, and onl
   const broken = { getArtistPortraits: async () => { throw new Error('down'); } } as never;
   assert.deepEqual(await withCollagePhotos(broken, view), view);
 });
+
+test('/s/<code>/artists renders filtered poster HTML with plain ranks, no ORDER chip, escaping, and strict privacy', async () => {
+  const { store, code, door } = await setup();
+  await store.putEvents([
+    ev('e1', { name: 'Show 1', startDate: '2024-01-10', seen: [act('Porter Robinson')], companions: ['HIDE_ME'], notes: 'PRIVATE_NOTE' }),
+    ev('e2', { name: 'Show 2', startDate: '2025-06-10', seen: [act('Fred again..')] }),
+    ev('e3', { name: 'Show 3', startDate: '2026-02-10', seen: [act('Porter Robinson')] }),
+  ]);
+  await store.putArtistGenres([
+    { key: 'porter robinson', name: 'Porter Robinson', source: 'owner', genres: [{ style: 'Electro House', parent: 'Electronic', family: 'Electronic', weight: 1 }], checkedAt: '2026-01-01T00:00:00Z' },
+  ]);
+
+  const res = (await door(`/s/${code}/artists?theme=swiss&press=acid_club&sort=recent&genre=s:electrohouse&q=porter`))!;
+  assert.equal(res.status, 200);
+  for (const [k, v] of Object.entries(SHARE_HEADERS)) assert.equal(res.headers.get(k), v, k);
+  const body = await res.text();
+  assert.ok(body.includes('Recently seen'), 'sort title rendered');
+  assert.ok(body.includes('Porter Robinson'), 'matching artist included');
+  assert.ok(!body.includes('Fred again..'), 'non-matching artist filtered out');
+  assert.ok(body.includes('GENRE:'), 'genre chip shown');
+  assert.ok(body.includes('SEARCH:'), 'search chip shown');
+  assert.ok(!body.includes('ORDER:'), 'no redundant ORDER chip');
+  assert.ok(body.includes('>1<'), 'plain rank 1 rendered');
+  assert.ok(!body.includes('>#1<'), 'no # prefix');
+  assert.ok(!body.includes('>01<'), 'no leading zero');
+  assert.ok(!body.includes('<script'), 'no script tags');
+  for (const secret of ['SECRET_FRIEND', 'SECRET_NOTE', 'HIDE_ME', 'PRIVATE_NOTE', 'TONIGHT_SHOW']) {
+    assert.ok(!body.includes(secret), `${secret} leaked`);
+  }
+
+  // Revoked link and non-GET/HEAD return 404.
+  assert.equal((await door(`/s/${code}/artists`, { method: 'POST' }))!.status, 404);
+  await revokeShareLinks(store, NOW);
+  assert.equal((await door(`/s/${code}/artists`))!.status, 404);
+});

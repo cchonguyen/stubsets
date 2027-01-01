@@ -1453,6 +1453,12 @@ export class FileLineupStore implements LineupStore {
     return clone(Object.values((await this.load()).artistGenres ?? {}));
   }
 
+  async listArtistGenresByKeys(keys: string[]) {
+    const want = new Set(keys);
+    if (!want.size) return [];
+    return clone(Object.values((await this.load()).artistGenres ?? {}).filter((r) => want.has(r.key)));
+  }
+
   async putArtistGenres(rows: ArtistGenres[]) {
     const state = await this.load();
     state.artistGenres ??= {};
@@ -3669,6 +3675,15 @@ function scopedFileStore(base: FileLineupStore, scope: UserScope): LineupStore {
           async listArtistGenres() {
             const own = Object.values(await base.memberGenres(scope.userId)).map((r): ArtistGenres => ({ ...clone(r), source: 'added' }));
             return [...(await base.listArtistGenres()), ...own];
+          },
+          async listArtistGenresByKeys(keys: string[]) {
+            const want = new Set(keys);
+            if (!want.size) return [];
+            const own = Object.values(await base.memberGenres(scope.userId))
+              .filter((r) => want.has(r.key))
+              .map((r): ArtistGenres => ({ ...clone(r), source: 'added' }));
+            const shared = await base.listArtistGenresByKeys(keys);
+            return [...shared, ...own];
           },
           async putArtistGenres(rows: ArtistGenres[]) {
             // 'you' is still accepted from callers that have not moved to 'added'.

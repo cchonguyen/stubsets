@@ -69,10 +69,7 @@ export function placeTiles(available: number, columns: TileColumns): TileLayout 
   return { count, rows, tiles };
 }
 
-// The 4A Torn paper look: fixed tilts between -1.4 and 1.3 degrees (never random, so a tile keeps its angle),
-// tape on every third tile, label strips alternating paper and pink.
-const TILTS = [-1.4, 0.9, -0.6, 1.3, -1.1, 0.4, -0.3, 1.1, -0.8, 0.6, -1.2, 0.2];
-
+// Zero tape, zero resting tilt: every tile sits flush in its poster grid with corner tabs and editorial scrim.
 export interface TileLook {
   tilt: number;
   tape: boolean;
@@ -80,5 +77,5 @@ export interface TileLook {
 }
 
 export function tileLook(index: number): TileLook {
-  return { tilt: TILTS[index % TILTS.length], tape: index % 3 === 0, label: index % 2 === 0 ? 'paper' : 'second' };
+  return { tilt: 0, tape: false, label: index % 2 === 0 ? 'paper' : 'second' };
 }
