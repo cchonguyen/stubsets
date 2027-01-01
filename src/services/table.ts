@@ -658,3 +658,130 @@ export function groupEventsByYearMonth(rows: LoggedEvent[]): YearEventGroup[] {
 
   return years;
 }
+
+export interface SortGroup {
+  key: string;
+  label: string;
+  events: LoggedEvent[];
+}
+
+export function priceCluster(price: number | null | undefined): { key: string; label: string } {
+  if (price == null) return { key: 'none', label: 'No price' };
+  if (price === 0) return { key: 'free', label: 'Free' };
+  if (price < 50) return { key: 'under-50', label: 'Under $50' };
+  if (price < 100) return { key: '50-99', label: '$50–$99' };
+  if (price < 200) return { key: '100-199', label: '$100–$199' };
+  if (price < 500) return { key: '200-499', label: '$200–$499' };
+  return { key: '500-plus', label: '$500+' };
+}
+
+export function ratingGroupLabel(rating: number | null | undefined): { key: string; label: string } {
+  if (rating == null) return { key: 'unrated', label: 'Not rated' };
+  if (rating === 1) return { key: '1', label: '1 star' };
+  return { key: String(rating), label: `${rating} stars` };
+}
+
+export function eventLetterGroup(e: LoggedEvent): { key: string; label: string } {
+  const first = fold(eventTitle(e)).toUpperCase().charAt(0);
+  if (/^[A-Z]$/.test(first)) return { key: first, label: first };
+  return { key: '#', label: '#' };
+}
+
+function createdYearMonth(createdAt?: string): { year: number | null; month: number | null } {
+  const m = createdAt ? START_YM_RE.exec(createdAt) : null;
+  if (!m) return { year: null, month: null };
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  return { year, month: month >= 1 && month <= 12 ? month : null };
+}
+
+// Groups rows by Year -> Month using createdAt (for "Order added" sort), preserving input order.
+export function groupEventsByCreatedYearMonth(rows: LoggedEvent[]): YearEventGroup[] {
+  const years: YearEventGroup[] = [];
+  const yearMap = new Map<string, YearEventGroup>();
+
+  for (const e of rows) {
+    const { year, month } = createdYearMonth(e.createdAt);
+    const yKey = year !== null ? String(year) : 'unknown';
+    let yGroup = yearMap.get(yKey);
+    if (!yGroup) {
+      yGroup = {
+        key: yKey,
+        year,
+        label: year !== null ? String(year) : 'Date added not known',
+        count: 0,
+        months: [],
+      };
+      yearMap.set(yKey, yGroup);
+      years.push(yGroup);
+    }
+    yGroup.count += 1;
+
+    const mKey =
+      year === null
+        ? 'unknown'
+        : `${year}-${String(month ?? 0).padStart(2, '0')}`;
+    let mGroup = yGroup.months.find((g) => g.key === mKey);
+    if (!mGroup) {
+      const mLabel =
+        year === null
+          ? 'Date added not known'
+          : month !== null
+            ? MONTH_NAMES[month - 1]
+            : 'Month not known';
+      mGroup = { key: mKey, month, label: mLabel, events: [] };
+      yGroup.months.push(mGroup);
+    }
+    mGroup.events.push(e);
+  }
+
+  return years;
+}
+
+function sortGroupMeta(e: LoggedEvent, sort: SortChoice): { key: string; label: string } {
+  switch (sort) {
+    case 'date': {
+      const y = eventYear(e);
+      return y !== null ? { key: String(y), label: String(y) } : { key: 'undated', label: 'No date yet' };
+    }
+    case 'name':
+      return eventLetterGroup(e);
+    case 'venue': {
+      const v = e.venue?.trim();
+      return v ? { key: fold(v), label: v } : { key: 'none', label: 'Venue not known' };
+    }
+    case 'city': {
+      const c = cityOf(e);
+      return c ? { key: fold(c), label: c } : { key: 'none', label: 'City not known' };
+    }
+    case 'rating':
+      return ratingGroupLabel(e.rating);
+    case 'price':
+      return priceCluster(e.ticketPrice);
+    case 'none': {
+      const { year, month } = createdYearMonth(e.createdAt);
+      if (year === null) return { key: 'unknown', label: 'Date added not known' };
+      if (month === null) return { key: `${year}-00`, label: String(year) };
+      return { key: `${year}-${String(month).padStart(2, '0')}`, label: `${MONTH_NAMES[month - 1]} ${year}` };
+    }
+    case 'seen':
+      return { key: 'all', label: '' };
+  }
+}
+
+// Groups contiguous runs of sorted rows for section headers without altering row order.
+// Returns null for 'seen' (no grouping).
+export function groupEventsForSort(rows: LoggedEvent[], sort: SortChoice): SortGroup[] | null {
+  if (sort === 'seen') return null;
+  const groups: SortGroup[] = [];
+  for (const e of rows) {
+    const meta = sortGroupMeta(e, sort);
+    const last = groups[groups.length - 1];
+    if (last && last.key === meta.key) {
+      last.events.push(e);
+    } else {
+      groups.push({ key: meta.key, label: meta.label, events: [e] });
+    }
+  }
+  return groups;
+}
