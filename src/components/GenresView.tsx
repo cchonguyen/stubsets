@@ -127,14 +127,13 @@ export const GenresView: React.FC<GenresViewProps> = ({
       )}
 
       {activeTab === 'constellation' && (
-        <div className="rounded-card border border-line bg-surface-1 p-4 sm:p-5">
-          <GenreConstellation
-            events={events}
-            byArtist={byArtist}
-            vocabulary={genreData.vocabulary}
-            onClose={() => setActiveTab('breakdown')}
-          />
-        </div>
+        <GenreConstellation
+          events={events}
+          byArtist={byArtist}
+          vocabulary={genreData.vocabulary}
+          onOpenEvent={onOpenEvent}
+          onOpenArtistsWithGenre={onOpenArtistsWithGenre}
+        />
       )}
     </div>
   );

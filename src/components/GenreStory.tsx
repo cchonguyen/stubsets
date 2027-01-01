@@ -286,14 +286,13 @@ export const GenreStory: React.FC<GenreStoryProps> = ({
       )}
 
       {constellationOpen && (
-        <div className="rounded-card border border-line bg-surface-1 p-4 sm:p-5">
-          <GenreConstellation
-            events={events}
-            byArtist={byArtist}
-            vocabulary={vocabulary}
-            onClose={() => setConstellationOpen(false)}
-          />
-        </div>
+        <GenreConstellation
+          events={events}
+          byArtist={byArtist}
+          vocabulary={vocabulary}
+          onOpenEvent={onOpenEvent}
+          onClose={() => setConstellationOpen(false)}
+        />
       )}
 
       {byKind.bars.length > 0 && (
