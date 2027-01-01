@@ -80,8 +80,8 @@ export const PAGES: Page[] = [
 
 export const PAGE_LABELS: Record<Page, string> = {
   home: 'Home',
-  summary: 'Shows',
-  table: 'Archive',
+  summary: 'Summary',
+  table: 'Shows',
   manage: 'Manage',
   log: 'Activity & Trash',
   stats: 'Stats',
@@ -100,7 +100,7 @@ export const PAGE_LABELS: Record<Page, string> = {
 
 // One line under each page's title, shown on Home cards and under the title of pages that have a header.
 export const PAGE_BLURB: Record<Exclude<Page, 'home'>, string> = {
-  summary: 'Every show, newest first.',
+  summary: 'Upcoming shows, recent additions and what needs attention.',
   table: 'Browse, filter and sort your shows as a table, cards or agenda.',
   manage: 'Rename and merge artists, venues and series.',
   log: 'Every change you have made, and what you deleted.',
@@ -149,7 +149,7 @@ export const STRIP_BLURB: Record<StripTab, string> = {
 };
 
 export interface Access {
-  canManage: boolean; // members who cannot see Manage get Shows and Table only in Library
+  canManage: boolean; // members who cannot see Manage get Summary and Shows only in Library
 }
 
 // The section a page belongs to, or null for Home and standalone utility pages (Log).

@@ -13,7 +13,7 @@ import { MapView } from '../MapView';
 import { NoDateTray } from './parts';
 
 // One Explore page ("Journey") for calendar & geographic views (Month, Heatmap,
-// River, Map). The shared timeline filters, "to confirm" chip, "Open in Archive"
+// River, Map). The shared timeline filters, "to confirm" chip, "Open in Shows"
 // and NoDateTray stay put across the three time views; Map brings its own
 // city/genre filters and travel playback.
 
@@ -97,7 +97,7 @@ export const TimelineTab: React.FC<TimelineTabProps> = ({
                 </button>
               )}
               <button onClick={() => onOpenTable(tableQuery)} className="inline-flex min-h-11 items-center gap-1 text-text-muted hover:text-text sm:min-h-9">
-                <Table2 className="h-3.5 w-3.5" /> Open in Archive
+                <Table2 className="h-3.5 w-3.5" /> Open in Shows
               </button>
             </div>
           ) : undefined
