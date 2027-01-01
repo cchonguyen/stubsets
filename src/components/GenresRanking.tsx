@@ -20,6 +20,9 @@ import { useIsOwner } from './MeContext';
 import { MenuButton } from './ui/MenuButton';
 import { Segmented } from './ui/Segmented';
 import { Switch } from './ui/Switch';
+import { ArtistAvatar } from './ui/ArtistAvatar';
+import { useMemberPortraits, type MemberPortraitsResponse } from '../services/portraits';
+import { isSampleMode } from '../services/sampleMode';
 
 interface GenresRankingProps {
   events: LoggedEvent[];
@@ -33,16 +36,17 @@ type ZoomLevel = 'macro' | 'family' | 'genre';
 // Which artist target each level's rows map to (macro is the music-story group when there is no taxonomy).
 const LEVEL_KIND: Record<ZoomLevel, GenreTarget['kind']> = { macro: 'group', family: 'family', genre: 'style' };
 
-// Segment colours for the 100% bar; the first is the accent token.
+// Segment colours for the 100% Genre DNA bar (shared with LineupDna);
+// leads with the active StubSets dual-accent tokens.
 export const SEGMENT_COLOURS = [
-  'var(--accent, #e11d48)',
+  'var(--la-accent-fill)',
+  'var(--la-second)',
+  'var(--la-good)',
+  'var(--la-warn)',
   '#38bdf8',
-  '#34d399',
-  '#f59e0b',
   '#a78bfa',
   '#f472b6',
   '#2dd4bf',
-  '#fb923c',
 ];
 const BAR_SEGMENTS = 8;
 
@@ -88,30 +92,34 @@ const ArtistsBehind: React.FC<{
   filtered: LoggedEvent[];
   byArtist: Map<string, ArtistGenres>;
   vocabulary?: GenreVocabulary;
+  portraits?: Partial<MemberPortraitsResponse> | null;
   onOpenArtistsWithGenre: (filterValue: string) => void;
-}> = ({ target, sets, filtered, byArtist, vocabulary, onOpenArtistsWithGenre }) => {
+}> = ({ target, sets, filtered, byArtist, vocabulary, portraits, onOpenArtistsWithGenre }) => {
   const behind = artistsBehind(filtered, byArtist, vocabulary, target);
   const top5 = behind.slice(0, 5);
   return (
-    <div className="mt-1 space-y-2 rounded-control border border-line bg-surface-2 p-3">
-      <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-muted">The artists behind it</p>
+    <div className="mt-1 space-y-2.5 rounded-card border border-line-strong bg-surface-2 p-3">
+      <p className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-text-muted">The artists behind it</p>
       {behind.length === 0 ? (
         <p className="text-xs text-text-muted">No acts listed.</p>
       ) : (
         <>
-          <ol className="space-y-1.5">
+          <ol className="space-y-2">
             {top5.map((a) => (
-              <li key={a.key} className="space-y-0.5 text-xs">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="truncate font-medium text-text">{a.name}</span>
-                  <span className="shrink-0 font-mono tabular-nums text-text-muted">
+              <li key={a.key} className="space-y-1 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <ArtistAvatar name={a.name} artistKey={a.key} portraits={portraits} size="xs" />
+                    <span className="truncate font-display text-sm font-semibold text-text">{a.name}</span>
+                  </span>
+                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-text-muted">
                     {plural(a.sets, 'set')}
                     {a.lastSeen ? ` · ${formatShortDate(a.lastSeen)}` : ''}
                   </span>
                 </div>
-                <span className="block h-1 rounded-full bg-surface-3">
+                <span className="block h-1.5 bg-surface-3">
                   <span
-                    className="block h-1 rounded-full bg-accent-fill"
+                    className="block h-1.5 bg-accent-fill"
                     style={{ width: `${Math.min(100, (a.weightedSets / Math.max(0.01, sets)) * 100)}%` }}
                   />
                 </span>
@@ -121,9 +129,9 @@ const ArtistsBehind: React.FC<{
           <button
             type="button"
             onClick={() => onOpenArtistsWithGenre(filterValueFor(target.kind, target.name))}
-            className="inline-flex min-h-11 items-center text-xs font-medium text-accent hover:underline sm:min-h-9"
+            className="inline-flex min-h-11 items-center font-mono text-[11px] font-semibold uppercase tracking-wider text-accent hover:underline sm:min-h-9"
           >
-            See all {behind.length} {target.name.toLowerCase()} {behind.length === 1 ? 'act' : 'acts'} in Artists
+            See all {behind.length} {target.name.toLowerCase()} {behind.length === 1 ? 'act' : 'acts'} in Artists →
           </button>
         </>
       )}
@@ -137,16 +145,17 @@ const UmbrellaColumn: React.FC<{
   filtered: LoggedEvent[];
   byArtist: Map<string, ArtistGenres>;
   vocabulary?: GenreVocabulary;
+  portraits?: Partial<MemberPortraitsResponse> | null;
   expandedKey: string | null;
   onToggle: (key: string) => void;
   onOpenArtistsWithGenre: (filterValue: string) => void;
   note?: string;
-}> = ({ rows, filtered, byArtist, vocabulary, expandedKey, onToggle, onOpenArtistsWithGenre, note }) => {
+}> = ({ rows, filtered, byArtist, vocabulary, portraits, expandedKey, onToggle, onOpenArtistsWithGenre, note }) => {
   const max = Math.max(1, ...rows.map((r) => r.sets));
   return (
     <div className="space-y-2.5">
-      <div className="space-y-1">
-        <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-text-muted">Related genres</h3>
+      <div className="space-y-1 border-b border-line pb-1.5">
+        <h3 className="poster-head text-lg leading-none text-text">Related genres</h3>
         {note && <p className="text-xs text-text-muted">{note}</p>}
       </div>
       {rows.length === 0 ? (
@@ -165,17 +174,18 @@ const UmbrellaColumn: React.FC<{
                   className="group block min-h-11 w-full space-y-1 rounded-control px-1.5 py-1 text-left hover:bg-surface-2 sm:min-h-9"
                 >
                   <span className="flex items-baseline justify-between gap-2 text-sm">
-                    <span className="flex min-w-0 items-center gap-1.5 font-medium text-text group-hover:text-accent">
+                    <span className="flex min-w-0 items-center gap-1.5 font-display text-[15px] font-semibold text-text group-hover:text-accent">
                       {open ? <ChevronDown className="h-3.5 w-3.5 shrink-0 text-text-muted" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0 text-text-muted" />}
                       <span className="truncate">{r.name}</span>
                     </span>
-                    <span className="shrink-0 font-mono text-xs tabular-nums text-text-muted">
-                      {Math.round(r.share * 100)}% · {plural(Math.round(r.sets), 'set')}
+                    <span className="flex shrink-0 items-baseline gap-1.5 font-mono text-xs tabular-nums text-text-muted">
+                      <span className="poster-head text-base leading-none text-text">{Math.round(r.share * 100)}%</span>
+                      <span>· {plural(Math.round(r.sets), 'set')}</span>
                     </span>
                   </span>
-                  <span className="block h-1.5 rounded-full bg-surface-3">
+                  <span className="block h-1.5 bg-surface-3">
                     <span
-                      className="block h-1.5 rounded-full bg-accent-fill transition-all motion-reduce:transition-none"
+                      className="block h-1.5 bg-accent-fill transition-all motion-reduce:transition-none"
                       style={{ width: `${Math.min(100, (r.sets / max) * 100)}%` }}
                     />
                   </span>
@@ -187,6 +197,7 @@ const UmbrellaColumn: React.FC<{
                     filtered={filtered}
                     byArtist={byArtist}
                     vocabulary={vocabulary}
+                    portraits={portraits}
                     onOpenArtistsWithGenre={onOpenArtistsWithGenre}
                   />
                 )}
@@ -206,6 +217,8 @@ export const GenresRanking: React.FC<GenresRankingProps> = ({
   onOpenArtistsWithGenre,
 }) => {
   const isOwner = useIsOwner();
+  const sample = isSampleMode();
+  const portraits = useMemberPortraits(sample ? 0 : events.length);
   const today = new Date().toISOString().slice(0, 10);
   const currentYear = Number(today.slice(0, 4));
   const years = useMemo(() => eventYears(events), [events]);
@@ -215,6 +228,7 @@ export const GenresRanking: React.FC<GenresRankingProps> = ({
   const [includeRelated, setIncludeRelated] = useState(false);
   const [level, setLevel] = useState<ZoomLevel>('family');
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [openParents, setOpenParents] = useState<Set<string>>(() => new Set());
 
   const allTimeMix = useMemo(() => genreMix(events, byArtist, vocabulary), [events, byArtist, vocabulary]);
@@ -269,25 +283,42 @@ export const GenresRanking: React.FC<GenresRankingProps> = ({
   // Rows open to the next level down; genres have nothing below them.
   const childKind: GenreTarget['kind'] | null = activeLevel === 'macro' ? 'family' : activeLevel === 'family' ? 'style' : null;
 
+  const maxRowShare = Math.max(0.01, ...rows.map((r) => r.share));
   const barTotal = rows.reduce((sum, r) => sum + r.share, 0);
-  const barSegments = rows.slice(0, BAR_SEGMENTS).map((r, i) => ({ key: r.key, name: r.name, share: r.share, colour: SEGMENT_COLOURS[i] }));
+  const barSegments = rows.slice(0, BAR_SEGMENTS).map((r, i) => ({
+    key: r.key,
+    rowId: `${rowKind}:${r.name}`,
+    name: r.name,
+    share: r.share,
+    colour: SEGMENT_COLOURS[i],
+  }));
   if (rows.length > BAR_SEGMENTS) {
     barSegments.push({
       key: 'other',
+      rowId: '',
       name: 'Other',
       share: rows.slice(BAR_SEGMENTS).reduce((sum, r) => sum + r.share, 0),
       colour: '',
     });
   }
 
-  // A top-level row's dot uses its bar colour; rows past the bar's segments share the Other grey.
+  // A top-level row's swatch and bar use its DNA colour; rows past the bar's segments share the Other grey.
   const renderRow = (row: ZoomRow, kind: GenreTarget['kind'], below: GenreTarget['kind'] | null, index?: number) => {
     const rowId = `${kind}:${row.name}`;
     const artistsOpen = expandedKey === rowId;
+    const isHighlighted = hoveredKey === rowId;
     const hasChildren = below !== null && (row.children?.length ?? 0) > 0;
     const parentOpen = hasChildren && openParents.has(rowId);
+    const segColour = index !== undefined && index < BAR_SEGMENTS ? SEGMENT_COLOURS[index] : undefined;
+    const relWidth = index !== undefined ? Math.max(3, (row.share / maxRowShare) * 100) : 0;
+
     return (
-      <li key={rowId} className="space-y-1">
+      <li
+        key={rowId}
+        className="space-y-1"
+        onMouseEnter={() => index !== undefined && setHoveredKey(rowId)}
+        onMouseLeave={() => index !== undefined && setHoveredKey((k) => (k === rowId ? null : k))}
+      >
         <div className="flex items-stretch gap-1">
           {hasChildren && (
             <button
@@ -304,21 +335,36 @@ export const GenresRanking: React.FC<GenresRankingProps> = ({
             type="button"
             aria-expanded={artistsOpen}
             onClick={() => toggle(rowId)}
-            className="group flex min-h-11 min-w-0 flex-1 items-baseline justify-between gap-2 rounded-control px-1.5 py-1 text-left text-sm hover:bg-surface-2 sm:min-h-9"
+            className={`group flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-1 rounded-control px-2 py-1.5 text-left text-sm transition-colors motion-reduce:transition-none sm:min-h-9 ${
+              isHighlighted || artistsOpen ? 'bg-surface-2' : 'hover:bg-surface-2'
+            }`}
           >
-            <span className="flex min-w-0 items-center gap-2">
-              {index !== undefined && (
+            <span className="flex w-full items-baseline justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-2">
+                {index !== undefined && (
+                  <span
+                    aria-hidden="true"
+                    className={`inline-block h-2.5 w-2.5 shrink-0 self-center rounded-control ${segColour ? '' : 'bg-line-strong'}`}
+                    style={segColour ? { backgroundColor: segColour } : undefined}
+                  />
+                )}
+                <span className="truncate font-display text-[15px] font-semibold text-text group-hover:text-accent">
+                  {row.name}
+                </span>
+              </span>
+              <span className="flex shrink-0 items-baseline gap-1.5 font-mono text-xs tabular-nums text-text-muted">
+                <span className="poster-head text-lg leading-none text-text">{wholePercent(row.share)}%</span>
+                <span>· {setsLabel(row.sets)}</span>
+              </span>
+            </span>
+            {index !== undefined && (
+              <span className="block h-1.5 w-full bg-surface-3">
                 <span
-                  aria-hidden="true"
-                  className={`inline-block h-2.5 w-2.5 shrink-0 self-center rounded-full ${index < BAR_SEGMENTS ? '' : 'bg-line-strong'}`}
-                  style={index < BAR_SEGMENTS ? { backgroundColor: SEGMENT_COLOURS[index] } : undefined}
+                  className={`block h-full transition-all motion-reduce:transition-none ${segColour ? '' : 'bg-line-strong'}`}
+                  style={{ width: `${relWidth}%`, backgroundColor: segColour }}
                 />
-              )}
-              <span className="truncate font-medium text-text group-hover:text-accent">{row.name}</span>
-            </span>
-            <span className="shrink-0 font-mono text-xs tabular-nums text-text-muted">
-              {wholePercent(row.share)}% · {setsLabel(row.sets)}
-            </span>
+              </span>
+            )}
           </button>
         </div>
         {artistsOpen && (
@@ -328,6 +374,7 @@ export const GenresRanking: React.FC<GenresRankingProps> = ({
             filtered={filtered}
             byArtist={byArtist}
             vocabulary={vocabulary}
+            portraits={portraits}
             onOpenArtistsWithGenre={onOpenArtistsWithGenre}
           />
         )}
@@ -446,20 +493,60 @@ export const GenresRanking: React.FC<GenresRankingProps> = ({
             </div>
 
             {barTotal > 0 && (
-              <div className="flex h-3 w-full overflow-hidden rounded-full bg-surface-3">
-                {barSegments.map((seg) => (
-                  <span
-                    key={seg.key}
-                    role="img"
-                    aria-label={`${seg.name}, ${wholePercent(seg.share)}%`}
-                    title={`${seg.name}, ${wholePercent(seg.share)}%`}
-                    className={`block h-full ${seg.colour ? '' : 'bg-line-strong'} transition-all motion-reduce:transition-none`}
-                    style={{
-                      width: `${(seg.share / barTotal) * 100}%`,
-                      backgroundColor: seg.colour || undefined,
-                    }}
-                  />
-                ))}
+              <div className="space-y-1">
+                <div className="flex h-7 w-full gap-[2px] overflow-hidden bg-surface-3 p-[2px]">
+                  {barSegments.map((seg) => {
+                    const pct = wholePercent(seg.share);
+                    const pctWidth = (seg.share / barTotal) * 100;
+                    const active = seg.rowId && (hoveredKey === seg.rowId || expandedKey === seg.rowId);
+                    const dimmed = hoveredKey && seg.rowId !== hoveredKey;
+                    const inner = (
+                      <>
+                        {pct >= 11 && (
+                          <span className="truncate px-1 font-mono text-[10px] font-bold tabular-nums text-on-accent drop-shadow-sm">
+                            {pct}%
+                          </span>
+                        )}
+                      </>
+                    );
+                    if (seg.rowId) {
+                      return (
+                        <button
+                          key={seg.key}
+                          type="button"
+                          onClick={() => toggle(seg.rowId)}
+                          onMouseEnter={() => setHoveredKey(seg.rowId)}
+                          onMouseLeave={() => setHoveredKey((k) => (k === seg.rowId ? null : k))}
+                          aria-label={`${seg.name}, ${pct}%`}
+                          title={`${seg.name}, ${pct}%`}
+                          className={`flex h-full items-center justify-center overflow-hidden transition-opacity motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${
+                            seg.colour ? '' : 'bg-line-strong'
+                          } ${active ? 'brightness-110' : ''} ${dimmed ? 'opacity-45' : ''}`}
+                          style={{
+                            width: `${pctWidth}%`,
+                            backgroundColor: seg.colour || undefined,
+                          }}
+                        >
+                          {inner}
+                        </button>
+                      );
+                    }
+                    return (
+                      <span
+                        key={seg.key}
+                        role="img"
+                        aria-label={`${seg.name}, ${pct}%`}
+                        title={`${seg.name}, ${pct}%`}
+                        className={`flex h-full items-center justify-center overflow-hidden bg-line-strong transition-opacity motion-reduce:transition-none ${
+                          dimmed ? 'opacity-45' : ''
+                        }`}
+                        style={{ width: `${pctWidth}%` }}
+                      >
+                        {inner}
+                      </span>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
@@ -483,6 +570,7 @@ export const GenresRanking: React.FC<GenresRankingProps> = ({
               filtered={filtered}
               byArtist={byArtist}
               vocabulary={vocabulary}
+              portraits={portraits}
               expandedKey={expandedKey}
               onToggle={toggle}
               onOpenArtistsWithGenre={onOpenArtistsWithGenre}
