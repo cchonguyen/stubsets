@@ -3,6 +3,7 @@ import { Minus, Plus } from 'lucide-react';
 import { genresApi, type GenresList } from '../../services/lineupApi';
 import { genresByArtist } from '../../services/genres';
 import { shareGroup } from '../../server/events/genreVocabulary';
+import { isFestivalCard } from '../../services/agendaRhythm';
 import { placeLabel } from '../../services/format';
 import { dateChip, RIVER_ZOOMS, riverLayout, RiverItem, riverStretch, TimelineSpan, TimelineViewProps } from '../../services/timeline';
 import { Popover } from '../ui/Popover';
@@ -46,13 +47,13 @@ interface PlacedItem {
 const MARK_CLASS = (item: RiverItem) => {
   if (item.span.attendance === 'confirm') return 'fill-transparent stroke-warn';
   if (item.span.attendance === 'upcoming') return 'fill-transparent stroke-accent';
-  return item.span.kind === 'festival' ? 'fill-accent' : 'fill-accent-fill';
+  return isFestivalCard(item.span.event, item.span.kind) ? 'fill-second' : 'fill-accent-fill';
 };
 
 const RING_STROKE_CLASS = (item: RiverItem) => {
   if (item.span.attendance === 'confirm') return 'stroke-warn';
   if (item.span.attendance === 'upcoming') return 'stroke-accent';
-  return item.span.kind === 'festival' ? 'stroke-accent' : 'stroke-accent-fill';
+  return isFestivalCard(item.span.event, item.span.kind) ? 'stroke-second' : 'stroke-accent-fill';
 };
 
 const RIVER_GENRE_KEY = 'liveArchive.riverColorByGenre';
@@ -239,7 +240,7 @@ export const RiverView: React.FC<RiverProps> = ({ model, onOpen, onShowInAgenda 
           </span>
         </span>
       </div>
-      {showGenreColors && (
+      {showGenreColors ? (
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-text-muted">
           {legendGroups.map((g) => (
             <span key={g} className="inline-flex items-center gap-1.5">
@@ -251,6 +252,26 @@ export const RiverView: React.FC<RiverProps> = ({ model, onOpen, onShowInAgenda 
               <span>{g}</span>
             </span>
           ))}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-text-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-second" aria-hidden="true" />
+            Festival
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-accent-fill" aria-hidden="true" />
+            Concert
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full border border-dashed border-accent" aria-hidden="true" />
+            Upcoming
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full border border-dashed border-warn" aria-hidden="true" />
+            Did you go?
+          </span>
+          <span className="text-text-faint">· Rings = acts logged</span>
         </div>
       )}
       <div
@@ -304,9 +325,9 @@ export const RiverView: React.FC<RiverProps> = ({ model, onOpen, onShowInAgenda 
                   />
                   <text
                     x={AXIS_X - 10}
-                    y={t.major ? ty + 7 : ty + 3}
+                    y={t.major ? ty + 8 : ty + 3}
                     textAnchor="end"
-                    className={t.major ? 'fill-text-muted font-mono text-[22px] font-bold' : 'fill-text-faint font-mono text-[9px]'}
+                    className={t.major ? 'fill-text font-poster text-[24px] tracking-wide' : 'fill-text-faint font-mono text-[9px] uppercase'}
                   >
                     {t.label}
                   </text>
