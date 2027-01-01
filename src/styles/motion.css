@@ -41,7 +41,7 @@
     transition-duration: 160ms;
     transition-timing-function: ease-out;
   }
-  :where(button, [role='button']):not(:disabled):not(.row-hover):active {
+  :where(button, [role='button']):not(:disabled):not(.row-hover):not(svg *):active {
     scale: 0.94;
     transition-duration: 60ms;
   }
