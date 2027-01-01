@@ -31,7 +31,7 @@ import type { LineupFacts, LineupSummary, LoggedEvent } from '../services/lineup
 import { DateStack } from './ui/DateStack';
 import { priceLabel } from '../services/money';
 import { useFx } from './useFx';
-import { artistsOf, eventYear, formatOf, isGuessedFormat, kindLabel, whenLabel } from '../services/format';
+import { artistsOf, formatOf, isGuessedFormat, kindLabel, whenLabel } from '../services/format';
 import { exportCsv } from './DataActions';
 import { useToast } from './ui/Toast';
 import { BackToTop } from './ui/BackToTop';
@@ -56,6 +56,7 @@ import {
   filtersFromQuery,
   filtersToQuery,
   fromEmail,
+  groupEventsForSort,
   Has,
   HasField,
   HAS_FIELDS,
@@ -811,7 +812,7 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
           rows={rows}
           lineups={lineups}
           editions={editions}
-          groupedByDate={filters.sort === 'date'}
+          sort={filters.sort}
           todayLine={todayLine}
           today={today}
           mobileCols={mobileCols}
@@ -897,29 +898,17 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
             </div>
             <Ledger bare>
               {(() => {
-                const showYears = filters.sort === 'date';
-                const yearCounts = new Map<string, number>();
-                if (showYears) {
-                  for (const ev of rows) {
-                    const yl = eventYear(ev) ? String(eventYear(ev)) : 'No date yet';
-                    yearCounts.set(yl, (yearCounts.get(yl) ?? 0) + 1);
-                  }
-                }
-                let prevYear: string | null = null;
-                return rows.map((e, i) => {
+                const groups = groupEventsForSort(rows, filters.sort);
+                const renderRow = (e: LoggedEvent, i: number) => {
                   const needs = needsOf(e, lineups[e.id]);
                   const state = attendanceOf(e, today);
                   const artists = artistsOf(e.seen);
                   const kind = kindLabel(e, editions[e.id]);
                   const eventKind = toEventKind(kind);
                   const edge: LedgerEdge = needs || state === 'confirm' ? 'needs' : eventKind === 'festival' ? 'festival' : eventKind === 'show' ? 'show' : 'none';
-                  const yearLabel = eventYear(e) ? String(eventYear(e)) : 'No date yet';
-                  const showSep = showYears && yearLabel !== prevYear;
-                  prevYear = yearLabel;
                   return (
                     <React.Fragment key={e.id}>
                       {i === todayLine && <TodayIndicator />}
-                      {showSep && <Ledger.Separator label={yearLabel} count={yearCounts.get(yearLabel)} />}
                       <Ledger.Row
                         edge={edge}
                         onOpen={() => onOpen(e.id)}
@@ -974,7 +963,18 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
                       </Ledger.Row>
                     </React.Fragment>
                   );
-                });
+                };
+                if (!groups) return rows.map((e, i) => renderRow(e, i));
+                let idx = 0;
+                return groups.map((group) => (
+                  <React.Fragment key={`${group.key}-${group.events[0]?.id ?? ''}`}>
+                    <Ledger.Separator label={group.label} count={group.events.length} />
+                    {group.events.map((e) => {
+                      const rowIdx = idx++;
+                      return renderRow(e, rowIdx);
+                    })}
+                  </React.Fragment>
+                ));
               })()}
               {todayLine === rows.length && todayLine > 0 && <TodayIndicator />}
             </Ledger>
@@ -983,28 +983,16 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
           <div className="md:hidden">
             <Ledger>
               {(() => {
-                const showYears = filters.sort === 'date';
-                const yearCounts = new Map<string, number>();
-                if (showYears) {
-                  for (const ev of rows) {
-                    const yl = eventYear(ev) ? String(eventYear(ev)) : 'No date yet';
-                    yearCounts.set(yl, (yearCounts.get(yl) ?? 0) + 1);
-                  }
-                }
-                let prevYear: string | null = null;
-                return rows.map((e, i) => {
+                const groups = groupEventsForSort(rows, filters.sort);
+                const renderRow = (e: LoggedEvent, i: number) => {
                   const needs = needsOf(e, lineups[e.id]);
                   const state = attendanceOf(e, today);
                   const kind = kindLabel(e, editions[e.id]);
                   const eventKind = toEventKind(kind);
                   const edge: LedgerEdge = needs || state === 'confirm' ? 'needs' : eventKind === 'festival' ? 'festival' : eventKind === 'show' ? 'show' : 'none';
-                  const yearLabel = eventYear(e) ? String(eventYear(e)) : 'No date yet';
-                  const showSep = showYears && yearLabel !== prevYear;
-                  prevYear = yearLabel;
                   return (
                     <React.Fragment key={e.id}>
                       {i === todayLine && <TodayIndicator />}
-                      {showSep && <Ledger.Separator label={yearLabel} count={yearCounts.get(yearLabel)} />}
                       <Ledger.Row edge={edge} onOpen={() => onOpen(e.id)} className="items-start px-3 py-3">
                         <div className="w-12 shrink-0">
                           <DateStack e={e} />
@@ -1037,7 +1025,18 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
                       </Ledger.Row>
                     </React.Fragment>
                   );
-                });
+                };
+                if (!groups) return rows.map((e, i) => renderRow(e, i));
+                let idx = 0;
+                return groups.map((group) => (
+                  <React.Fragment key={`${group.key}-${group.events[0]?.id ?? ''}`}>
+                    <Ledger.Separator label={group.label} count={group.events.length} />
+                    {group.events.map((e) => {
+                      const rowIdx = idx++;
+                      return renderRow(e, rowIdx);
+                    })}
+                  </React.Fragment>
+                ));
               })()}
               {todayLine === rows.length && todayLine > 0 && <TodayIndicator />}
             </Ledger>
