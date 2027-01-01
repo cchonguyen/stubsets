@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 // Code comments explain the code as it is. Slice numbers point at old work that a reader cannot look up,
 // and a doc path in a comment must still lead somewhere (docs cleanup, 2026-11-23).
-const root = path.resolve(import.meta.dirname, '..');
+const root = path.resolve(import.meta.dirname, '../..');
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
