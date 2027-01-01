@@ -1,6 +1,6 @@
 # Gig Poster Studio
 
-Status: built 2026-12-29 (slices 87.1 to 87.3).
+Status: built 2026-12-29 (slices 87.1 to 87.3). Updated in Slice 88.1 ([nav-tabs-refactor.md](nav-tabs-refactor.md)): promoted to the single canonical home at `Share > Gig Poster` (`?view=poster`, default first Share tab), removing the duplicate section in `StatsView` (`YearStory` routes directly to `Share > Gig Poster` via `onOpenPoster`, and artist clicks navigate to `?view=artists#artist=<key>`).
 
 ## 1. Goal & Scope
 

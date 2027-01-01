@@ -4,11 +4,16 @@ Part of [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
 ## Sections and Routing
 
-The header has three places: **Home**, **Library**, and **Explore**.
-- **Library** holds Summary (your events list, Library's first page), Table, Manage, Log (Recently deleted shows with Restore and your change history in `src/components/LogView.tsx`, scoped per member), and Share. Manage is hidden for members without `canManage` (opening its URL falls back to Summary).
-- **Explore** holds four strip tabs: **Timeline** (grouping Agenda, Month, Heatmap, and River under a `Segmented` switch inside `TimelineTab.tsx`), **Map**, **Stats**, and **Ranking** (`Artists`, `Genres`, and `People`).
+The header has four top-level folder tabs: **Home**, **Library**, **Explore**, and **Share**.
+- **Library** holds three strip tabs: **Shows** (`?view=summary`, your events list and Library's first page), **Table** (`?view=table`), and **Manage** (`?view=manage`). Manage is hidden for members without `canManage` (opening its URL falls back to Shows). **Activity & Trash** (`src/components/LogView.tsx`, `?view=log`, scoped per member) lives in the top-right global menu (`AppHeaderMenu`) and event history links so all members retain access without cluttering the Library strip.
+- **Explore** holds four strip tabs, with **Stats** first by default:
+  - **Stats** (`?view=stats`, `&tab=overview|year|rankings|patterns`, `src/components/StatsView.tsx`): four underline sub-tabs (`Overview`, `Year in review`, `Top Lists & People`, `Patterns`).
+  - **Journey** (`?view=agenda|month|heatmap|river|map`, `src/components/timeline/TimelineTab.tsx`): five underline modes (`Agenda`, `Month`, `Heatmap`, `River`, `Map`).
+  - **Artists** (`?view=artists`, `src/components/ArtistsView.tsx`): dedicated artist photo/card showcase, orbits, and artist profile pages.
+  - **Genres** (`?view=genres`, `&tab=breakdown|story|constellation`, `src/components/GenresView.tsx`): three underline sub-tabs (`Breakdown`, `Story & Timeline`, `Constellation`).
+- **Share** holds five flat strip tabs with zero Level-3 nesting (`src/components/SharePage.tsx`): **Gig Poster** (`?view=poster`, default first tab, canonical `GigPosterStudio`), **Event Card** (`?view=event-card`), **Year in Genres** (`?view=year-genres`), **Most Seen** (`?view=most-seen`), and **Public Link** (`?view=public-link`).
 
-`src/services/nav.ts` holds the route model (`stripTabsFor`, `stripTabFor`, `openStripTab`) and `?view=` names (`table`, `agenda`, `month`, `heatmap`, `river`, `map`, `stats`, `ranking`, `share`). Old names (`?view=timeline`, `?view=artists`, `?view=events`) and unknown values open Home. The remembered subtab per section and last timeline view live in `liveArchive.subtabs` (`localStorage`, errors ignored). Each page shares its icon via `src/components/pageIcons.ts`.
+`src/services/nav.ts` holds the route model (`stripTabsFor`, `stripTabFor`, `openStripTab`, `statsTabFromParam`, `genreTabFromParam`) and `?view=` names. Legacy URLs map cleanly: `?view=share` → `poster`, `?view=ranking` → `artists` (`?by=genres` → `genres`, `?by=people` → `stats` on `rankings`). Retired (`?view=timeline`, `?view=events`) and unknown values open Home. The remembered subtab per section, last Journey view, and last Stats/Genres sub-tabs live in `liveArchive.subtabs` (`localStorage`, errors ignored). Each page shares its icon via `src/components/pageIcons.ts`.
 
 ## Layout, Widths, and Mobile Strip
 
@@ -20,11 +25,11 @@ The header has three places: **Home**, **Library**, and **Explore**.
 
 - **Hero & Capture:** Opens with a `PosterHeading` headline (second half in `--la-second`) and one-line prompt (`"Every show you've ever been to, in one place."`, or `"Start with the last show you remember"` when empty), followed by `CaptureBar` (stage 1) and Import a list.
 - **Email Check:** When configured, `EmailCard` (`src/services/copy.ts`) explains what the browser ticket scan reads and saves (matching `BrowserScan.tsx` and `packages/ticket-scanner`).
-- **Feature Tiles & Page Tips:** Seven `PostIt` tiles (`FeatureTiles`, including `"Show friends your year"` → Share) follow the page-tip rules (`src/services/tips.ts`, `TipsProvider` in `src/components/ui/TipsContext.tsx`, stored on `user_settings` / `app_settings` key `tips`). Page tips (`Callout`) show on the first 3 visits to a page, then fold into the header `?` (`TipsButton`), unless `"Show all tips"` is on. Folded tips animate back in unless reduced motion is set.
+- **Feature Tiles & Page Tips:** Seven `PostIt` tiles (`FeatureTiles`, including `"Show friends your year"` → Share and `"See your years"` → Explore) follow the page-tip rules (`src/services/tips.ts`, `TipsProvider` in `src/components/ui/TipsContext.tsx`, stored on `user_settings` / `app_settings` key `tips`). Page tips (`Callout`) show on the first 3 visits to a page, then fold into the header `?` (`TipsButton`), unless `"Show all tips"` is on. Folded tips animate back in unless reduced motion is set.
 - **Milestones:** `MilestoneCard` (`src/services/milestones.ts`) celebrates crossing 1, 10, 50, 100, 250, 500, or 1,000 `wentTo` shows or 100 `distinctActs` with inline canvas confetti (skipped under reduced motion), persisted on the account (`milestone` key).
-- **Needs You & Section Tiles:** Lists shows awaiting `"Did you go?"`, ticket emails to review, and researching lineups, followed by `PostIt` link tiles for Library and Explore pages with live counts.
+- **Needs You & Section Tiles:** Lists shows awaiting `"Did you go?"`, ticket emails to review, and researching lineups, followed by `PostIt` link tiles for Library, Explore, and Share pages with live counts.
 
 ## Quick Add & Global Menu
 
 - **Quick add (`src/components/QuickAdd.tsx`):** Opens capture, email check, and import from any page (header button on desktop, floating `+` on phones, `N` shortcut when not typing). Saving shows `"Saved · Open"` for six seconds.
-- **Menu (`src/components/ui/MenuButton.tsx`):** Holds Your account and Members (multi-user only), Your data (Import, Export, Sheets via `DataActions.ts`), and Theme (`ThemeControls` in `ThemePicker.tsx`: Dark/Light/System `Segmented` mode, 5 accent colors, and the 5-swatch `TicketStylePicker`).
+- **Menu (`src/components/AppHeaderMenu.tsx`):** Holds Your account and Members (multi-user only), Your data (Import, Export, Sheets via `DataActions.ts`, plus **Activity & Trash** opening `LogView`), and Theme (`ThemeControls` in `ThemePicker.tsx`: Dark/Light/System `Segmented` mode, 5 accent colors, and the 5-swatch `TicketStylePicker`).

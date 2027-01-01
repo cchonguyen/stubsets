@@ -23,3 +23,6 @@ Streamline top-level navigation, eliminate duplicate features (`GigPosterStudio`
 - `?view=ranking` → `artists` (`?view=ranking&by=genres` → `genres`, `?view=ranking&by=people` → `stats&tab=rankings`)
 - `?view=map` → `map` (opens `Journey → Map`)
 - `?view=log` → `log` (standalone utility page)
+
+## Follow-up: Slice 88.2 (Documentation Hygiene)
+Sync live architecture and spec docs (`docs/architecture/14-navigation-and-home.md`, `17-share-page.md`, `07-artist-genres.md`, `20-activity-log-and-recently-deleted.md`, `ARCHITECTURE.md`, `docs/specs/gig-poster-studio.md`) to match the shipped 4-section navigation and tab hierarchy.
