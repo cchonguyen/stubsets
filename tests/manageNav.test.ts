@@ -14,6 +14,7 @@ import {
   rememberedManageSearch,
   MANAGE_QUERY_STORAGE_KEY,
   MANAGE_TABS,
+  TOOL_AREA_LABEL,
   tabOfRoute,
   chipsFor,
   routeOfChip,
@@ -301,4 +302,11 @@ test('Tools menu: on Genres the Genres group is first and has no genre-files too
   assert.equal(groups[0].here, true);
   assert.equal(groups[0].tools.some((t) => t.id === 'genre-files'), false);
   assert.equal(groups.flatMap((g) => g.tools).some((t) => t.id === 'genre-files'), false);
+});
+
+test('Manage tab and tool area labels show Events and Places', () => {
+  assert.equal(MANAGE_TABS.find((t) => t.id === 'festivals')?.label, 'Events');
+  assert.equal(MANAGE_TABS.find((t) => t.id === 'venues')?.label, 'Places');
+  assert.equal(TOOL_AREA_LABEL.festivals, 'Events');
+  assert.equal(TOOL_AREA_LABEL.venues, 'Places');
 });

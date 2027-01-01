@@ -203,13 +203,13 @@ export const MANAGE_TABS: ManageTab[] = [
     { id: 'groups', label: 'Group projects', route: { scope: 'mine', kind: 'groups' } },
     { id: 'photos', label: 'Needs a photo', route: { scope: 'archive', section: 'photos' }, ownerOnly: true },
     { id: 'lookalikes', label: 'Look-alikes', route: { scope: 'archive', section: 'lookalikes' }, ownerOnly: true } ] },
-  { id: 'festivals', label: 'Festivals', chips: [
+  { id: 'festivals', label: 'Events', chips: [
     { id: 'series', label: 'Series', route: { scope: 'archive', section: 'series' }, ownerOnly: true },
     { id: 'brands', label: 'Brands', route: { scope: 'archive', section: 'brands' }, ownerOnly: true },
     { id: 'editions', label: 'Editions', route: { scope: 'archive', section: 'editions' }, ownerOnly: true },
     { id: 'organizers', label: 'Organizers', route: { scope: 'mine', kind: 'organization' } },
     { id: 'mine', label: 'Mine', route: { scope: 'mine', kind: 'series' } } ] },
-  { id: 'venues', label: 'Venues', chips: [
+  { id: 'venues', label: 'Places', chips: [
     { id: 'venues', label: 'Venues', route: { scope: 'mine', kind: 'venue' } },
     { id: 'places', label: 'Places', route: { scope: 'mine', kind: 'place' } } ] },
   { id: 'genres', label: 'Genres', chips: [ { id: 'genres', label: 'Genres', route: { scope: 'archive', section: 'genres' }, ownerOnly: true } ] },
@@ -307,8 +307,8 @@ export const MANAGE_TOOLS: ManageTool[] = [
 
 export const TOOL_AREA_LABEL: Record<ToolArea, string> = {
   artists: 'Artists',
-  festivals: 'Festivals',
-  venues: 'Venues',
+  festivals: 'Events',
+  venues: 'Places',
   genres: 'Genres',
 };
 
