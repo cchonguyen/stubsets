@@ -15,6 +15,7 @@ import {
   Heart,
   Layers,
   LayoutGrid,
+  ListOrdered,
   Mail,
   MapPin,
   Mic,
@@ -42,8 +43,11 @@ import { IconBadge } from './ui/IconBadge';
 import { Tooltip } from './ui/Tooltip';
 import { HintPill } from './ui/HintPill';
 import { Segmented } from './ui/Segmented';
+import { Tabs, type TabItem } from './ui/Tabs';
 import { Stars } from './ui/Stars';
 import { TableCardGrid } from './TableCardGrid';
+import { AgendaView } from './timeline/AgendaView';
+import { buildTimelineModel } from '../services/timeline';
 import { FilterButton, FilterGroup, FilterPanel, FilterRange, FilterSelect, FilterToggle, WhereFilter } from './ui/FilterControls';
 import {
   activeFilterCount,
@@ -82,6 +86,8 @@ interface TableViewProps {
   events: LoggedEvent[];
   lineups: Record<string, LineupSummary>;
   editions: Record<string, LineupFacts>;
+  focusEventId?: string | null;
+  requestedLayout?: { layout: 'table' | 'cards' | 'agenda'; seq: number } | null;
   onOpen: (id: string) => void;
   onChanged: (event: LoggedEvent) => void;
   // Series live in the Manage tab; without it, the Series panel opens here.
@@ -141,23 +147,59 @@ const sortLabel = (label: string, f: { sort: SortChoice; desc: boolean }, key: S
 
 const readQuery = () => filtersFromQuery(typeof window === 'undefined' ? '' : window.location.search);
 
-type TableLayout = 'table' | 'cards';
+type TableLayout = 'table' | 'cards' | 'agenda';
+
+const ARCHIVE_TABS: Array<TabItem<TableLayout>> = [
+  { value: 'table', label: 'Table', icon: Table2 },
+  { value: 'cards', label: 'Cards', icon: LayoutGrid },
+  { value: 'agenda', label: 'Agenda', icon: ListOrdered },
+];
 
 const LAYOUT_KEY = 'table.layout.v1';
+const CARD_GROUPED_KEY = 'table.cardGrouping.v1';
+const CARD_MINIMAL_KEY = 'table.cardDetails.v1';
 const MOBILE_COLS_KEY = 'table.cardCols.mobile.v1';
 const DESKTOP_COLS_KEY = 'table.cardCols.desktop.v1';
 
 const readInitialLayout = (): TableLayout => {
   if (typeof window === 'undefined') return 'table';
-  const param = new URLSearchParams(window.location.search).get('layout');
-  if (param === 'cards' || param === 'table') return param;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('view') === 'agenda') return 'agenda';
+  const param = params.get('layout');
+  if (param === 'cards' || param === 'table' || param === 'agenda') return param;
   try {
     const saved = localStorage.getItem(LAYOUT_KEY);
-    if (saved === 'cards' || saved === 'table') return saved;
+    if (saved === 'cards' || saved === 'table' || saved === 'agenda') return saved;
   } catch {
     // ignore storage errors
   }
   return 'table';
+};
+
+const readCardGrouped = (): boolean => {
+  if (typeof window !== 'undefined') {
+    const param = new URLSearchParams(window.location.search).get('grouped');
+    if (param === '0') return false;
+    if (param === '1') return true;
+  }
+  try {
+    return localStorage.getItem(CARD_GROUPED_KEY) !== '0';
+  } catch {
+    return true;
+  }
+};
+
+const readCardMinimal = (): boolean => {
+  if (typeof window !== 'undefined') {
+    const param = new URLSearchParams(window.location.search).get('details');
+    if (param === 'minimal') return true;
+    if (param === 'full') return false;
+  }
+  try {
+    return localStorage.getItem(CARD_MINIMAL_KEY) === 'minimal';
+  } catch {
+    return false;
+  }
 };
 
 const readMobileCols = (): 1 | 2 => {
@@ -347,11 +389,24 @@ const TodayIndicator: React.FC = () => (
 
 // Every event as a row you can filter, sort and export. A row opens the usual
 // event panel for editing; "Import a list" adds events from a CSV you kept.
-export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions, onOpen, onChanged, onImport, onRefresh, today: todayProp }) => {
+export const TableView: React.FC<TableViewProps> = ({
+  events,
+  lineups,
+  editions,
+  focusEventId = null,
+  requestedLayout = null,
+  onOpen,
+  onChanged,
+  onImport,
+  onRefresh,
+  today: todayProp,
+}) => {
   const [filling, setFilling] = useState(false);
   const toast = useToast();
   const [filters, setFilters] = useState<TableFilters>(readQuery);
   const [layout, setLayoutState] = useState<TableLayout>(readInitialLayout);
+  const [cardGrouped, setCardGroupedState] = useState<boolean>(readCardGrouped);
+  const [cardMinimal, setCardMinimalState] = useState<boolean>(readCardMinimal);
   const [mobileCols, setMobileColsState] = useState<1 | 2>(readMobileCols);
   const [desktopCols, setDesktopColsState] = useState<4 | 8>(readDesktopCols);
   const [showFilters, setShowFilters] = useState(() => activeFilterCount(readQuery()) > 0);
@@ -359,6 +414,25 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
     setLayoutState(next);
     try {
       localStorage.setItem(LAYOUT_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  };
+  useEffect(() => {
+    if (requestedLayout) setLayout(requestedLayout.layout);
+  }, [requestedLayout]);
+  const setCardGrouped = (next: boolean) => {
+    setCardGroupedState(next);
+    try {
+      localStorage.setItem(CARD_GROUPED_KEY, next ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  };
+  const setCardMinimal = (next: boolean) => {
+    setCardMinimalState(next);
+    try {
+      localStorage.setItem(CARD_MINIMAL_KEY, next ? 'minimal' : 'full');
     } catch {
       // ignore storage errors
     }
@@ -400,10 +474,14 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
 
   useEffect(() => {
     const q = filtersToQuery(filters);
-    const layoutParam = layout === 'cards' ? '&layout=cards' : '';
-    const url = `${window.location.pathname}?view=table${layoutParam}${q ? `&${q}` : ''}`;
+    const layoutParam = layout === 'table' ? '' : `&layout=${layout}`;
+    const cardParams =
+      layout === 'cards'
+        ? `${cardGrouped ? '' : '&grouped=0'}${cardMinimal ? '&details=minimal' : ''}`
+        : '';
+    const url = `${window.location.pathname}?view=table${layoutParam}${cardParams}${q ? `&${q}` : ''}`;
     window.history.replaceState(null, '', url);
-  }, [filters, layout]);
+  }, [filters, layout, cardGrouped, cardMinimal]);
 
   const options = useMemo(() => filterOptions(events), [events]);
   const whereOpts = useMemo(
@@ -426,6 +504,10 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
   );
   const today = todayProp ?? new Date().toISOString().slice(0, 10);
   const todayLine = useMemo(() => todayLineIndex(rows, filters, today), [rows, filters, today]);
+  const timelineModel = useMemo(
+    () => (layout === 'agenda' ? buildTimelineModel(rows, today, editions) : null),
+    [layout, rows, today, editions],
+  );
   const active = activeFilterCount(filters);
   // The Table's filter shortcuts (upcoming, to confirm, hidden): small chips, shown only when above zero.
   const shortcut = 'inline-flex min-h-8 items-center gap-1.5 rounded-control bg-neutral-soft px-2.5 py-1 text-xs font-semibold text-text-muted transition-colors hover:text-text hover:bg-row-hover motion-reduce:transition-none';
@@ -551,6 +633,14 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
           onClose={() => setFilling(false)}
         />
       )}
+      <Tabs
+        label="Archive views"
+        variant="underline"
+        wrap
+        items={ARCHIVE_TABS}
+        value={layout}
+        onChange={setLayout}
+      />
       <div className="flex flex-wrap items-center gap-2">
         <input
           aria-label="Search events, venues, acts, people, notes"
@@ -559,44 +649,6 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
           placeholder="Search events, venues, acts, people, notes"
           className={`${control} sm:w-auto sm:min-w-0 sm:flex-1`}
         />
-        <Segmented
-          label="View layout"
-          value={layout}
-          onChange={setLayout}
-          compact
-          options={[
-            { value: 'table', label: 'Table', icon: Table2 },
-            { value: 'cards', label: 'Cards', icon: LayoutGrid },
-          ]}
-        />
-        {layout === 'cards' && (
-          <>
-            <div className="lg:hidden">
-              <Segmented
-                label="Mobile grid density"
-                value={String(mobileCols) as '1' | '2'}
-                onChange={(v) => setMobileCols(v === '1' ? 1 : 2)}
-                compact
-                options={[
-                  { value: '1', label: '1' },
-                  { value: '2', label: '2' },
-                ]}
-              />
-            </div>
-            <div className="hidden lg:inline-flex">
-              <Segmented
-                label="Desktop grid density"
-                value={String(desktopCols) as '4' | '8'}
-                onChange={(v) => setDesktopCols(v === '8' ? 8 : 4)}
-                compact
-                options={[
-                  { value: '4', label: '4' },
-                  { value: '8', label: '8' },
-                ]}
-              />
-            </div>
-          </>
-        )}
         <MenuButton
           label="Sort rows"
           value={filters.sort}
@@ -630,6 +682,55 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
         )}
         {fillButton}
       </div>
+
+      {layout === 'cards' && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented
+            label="Card grouping"
+            value={cardGrouped ? 'grouped' : 'cascade'}
+            onChange={(v) => setCardGrouped(v === 'grouped')}
+            compact
+            options={[
+              { value: 'grouped', label: 'Grouped' },
+              { value: 'cascade', label: 'Cascade' },
+            ]}
+          />
+          <Segmented
+            label="Card details"
+            value={cardMinimal ? 'minimal' : 'full'}
+            onChange={(v) => setCardMinimal(v === 'minimal')}
+            compact
+            options={[
+              { value: 'full', label: 'Full' },
+              { value: 'minimal', label: 'Title only' },
+            ]}
+          />
+          <div className="lg:hidden">
+            <Segmented
+              label="Mobile grid density"
+              value={String(mobileCols) as '1' | '2'}
+              onChange={(v) => setMobileCols(v === '1' ? 1 : 2)}
+              compact
+              options={[
+                { value: '1', label: '1' },
+                { value: '2', label: '2' },
+              ]}
+            />
+          </div>
+          <div className="hidden lg:inline-flex">
+            <Segmented
+              label="Desktop grid density"
+              value={String(desktopCols) as '4' | '8'}
+              onChange={(v) => setDesktopCols(v === '8' ? 8 : 4)}
+              compact
+              options={[
+                { value: '4', label: '4' },
+                { value: '8', label: '8' },
+              ]}
+            />
+          </div>
+        </div>
+      )}
 
       {/* On desktop the count lives in the Event column header; phones have no header, so the count stays here there. */}
       {(activeChips.length > 0 || rows.length < events.length) && (
@@ -813,11 +914,26 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
           lineups={lineups}
           editions={editions}
           sort={filters.sort}
+          grouped={cardGrouped}
+          minimal={cardMinimal}
           todayLine={todayLine}
           today={today}
           mobileCols={mobileCols}
           desktopCols={desktopCols}
           onOpen={onOpen}
+        />
+      ) : layout === 'agenda' && timelineModel ? (
+        <AgendaView
+          model={timelineModel}
+          size="large"
+          range={{ kind: 'all' }}
+          selectedEventId={focusEventId}
+          onOpen={onOpen}
+          controlledOrder={filters.desc ? 'newest' : 'oldest'}
+          sort={filters.sort}
+          sortedRows={rows}
+          editions={editions}
+          today={today}
         />
       ) : (
         <>
