@@ -15,6 +15,7 @@ import {
 import type { GenreVocabulary } from '../server/events/genreTypes';
 import { GenreConstellation } from './GenreConstellation';
 import { GenreYearsChart } from './GenreYearsChart';
+import { SEGMENT_COLOURS } from './GenresRanking';
 import { Pill } from './ui/Pill';
 import { Popover } from './ui/Popover';
 import { PostIt } from './ui/PostIt';
@@ -100,30 +101,40 @@ export const GenreStory: React.FC<GenreStoryProps> = ({
     <section className="space-y-4">
       <h2 className="poster-head text-2xl text-text">Your genre story</h2>
 
-      <div className="space-y-3 rounded-card border border-line bg-surface-1 p-4 sm:p-5">
-        <div>
-          <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-text-muted">
-            How each genre found you
-          </h3>
-          <p className="text-xs text-text-muted">
+      <div className="space-y-4 rounded-card border border-line-strong bg-surface-1 p-4 sm:p-5">
+        <div className="border-b border-line pb-2">
+          <h3 className="poster-head text-xl leading-none text-text">How each genre found you</h3>
+          <p className="mt-1 text-xs text-text-muted">
             Counts any set where the act has the genre. Dates are the first you logged.
           </p>
         </div>
 
-        <ol className="space-y-1.5">
-          {firsts.items.map((item) => {
+        <ol className="relative ml-2 space-y-2.5 border-l-2 border-line-strong pl-4">
+          {firsts.items.map((item, idx) => {
             const actsLine =
               item.moreCount > 0 ? `${item.acts.join(', ')} and ${item.moreCount} more` : item.acts.join(' & ');
             const text = `${actsLine} at ${item.eventName}`;
+            const first = idx === 0;
             return (
-              <li key={item.group} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm">
-                <span className="w-11 shrink-0 font-mono text-xs tabular-nums text-text-muted">{item.year}</span>
-                <span className="min-w-0 truncate font-medium text-text sm:w-56 sm:shrink-0" title={item.group}>{item.group}</span>
+              <li key={item.group} className="relative flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm">
+                <span
+                  aria-hidden="true"
+                  className={`absolute -left-[22px] top-1.5 h-2.5 w-2.5 ${first ? 'bg-second' : 'bg-accent-fill'}`}
+                />
+                <span className="poster-head w-12 shrink-0 text-xl leading-none tabular-nums text-text">
+                  {item.year}
+                </span>
+                <span
+                  className="min-w-0 truncate font-display text-[15px] font-semibold text-text sm:w-52 sm:shrink-0"
+                  title={item.group}
+                >
+                  {item.group}
+                </span>
                 {onOpenEvent ? (
                   <button
                     type="button"
                     onClick={() => onOpenEvent(item.eventId)}
-                    className="min-h-11 text-left text-xs text-text-muted hover:text-accent sm:min-h-9"
+                    className="min-h-11 text-left text-xs text-text-muted hover:text-accent sm:min-h-8"
                   >
                     {text}
                   </button>
@@ -136,13 +147,13 @@ export const GenreStory: React.FC<GenreStoryProps> = ({
         </ol>
 
         {newStyles.length > 0 && (
-          <div className="space-y-2 border-t border-line pt-3">
+          <div className="space-y-2 border-t border-dashed border-perf pt-3">
             <h4 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-muted">
               New to you in {year}
             </h4>
             <div className="flex flex-wrap gap-1.5">
               {newStyles.map((s) => (
-                <Pill key={s.key} tone="neutral">
+                <Pill key={s.key} tone="accent">
                   {s.name}
                 </Pill>
               ))}
@@ -152,10 +163,10 @@ export const GenreStory: React.FC<GenreStoryProps> = ({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-3 rounded-card border border-line bg-surface-1 p-4 sm:p-5">
-          <div>
-            <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-text-muted">Milestones</h3>
-            <p className="text-xs text-text-muted">Counts any set where the act has the genre.</p>
+        <div className="space-y-3 rounded-card border border-line-strong bg-surface-1 p-4 sm:p-5">
+          <div className="border-b border-line pb-2">
+            <h3 className="poster-head text-xl leading-none text-text">Milestones</h3>
+            <p className="mt-1 text-xs text-text-muted">Counts any set where the act has the genre.</p>
           </div>
 
           {milestones.reached.length > 0 && (
@@ -163,21 +174,27 @@ export const GenreStory: React.FC<GenreStoryProps> = ({
               {milestones.reached.map((m) => {
                 const detail = `${m.actName} at ${m.eventName}${m.date ? `, ${formatDate(m.date)}` : ''}`;
                 return (
-                  <li key={`${m.group}-${m.mark}`} className="rounded-control border border-line bg-surface-2 px-3 py-2 text-xs">
-                    <p className="font-semibold text-text">
-                      {ordinal(m.mark)} {m.group.toLowerCase()} set
-                    </p>
-                    {onOpenEvent ? (
-                      <button
-                        type="button"
-                        onClick={() => onOpenEvent(m.eventId)}
-                        className="mt-0.5 inline-flex min-h-11 items-center text-left text-text-muted hover:text-accent sm:min-h-9"
-                      >
-                        {detail}
-                      </button>
-                    ) : (
-                      <p className="mt-0.5 text-text-muted">{detail}</p>
-                    )}
+                  <li
+                    key={`${m.group}-${m.mark}`}
+                    className="flex items-start gap-3 rounded-card border border-line border-l-[3px] border-l-second bg-surface-2 px-3 py-2 text-xs"
+                  >
+                    <span className="poster-head shrink-0 text-2xl leading-none tabular-nums text-second">
+                      {ordinal(m.mark)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-display text-sm font-semibold text-text">{m.group} set</p>
+                      {onOpenEvent ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenEvent(m.eventId)}
+                          className="mt-0.5 inline-flex min-h-9 items-center text-left text-text-muted hover:text-accent"
+                        >
+                          {detail}
+                        </button>
+                      ) : (
+                        <p className="mt-0.5 text-text-muted">{detail}</p>
+                      )}
+                    </div>
                   </li>
                 );
               })}
@@ -195,10 +212,15 @@ export const GenreStory: React.FC<GenreStoryProps> = ({
           )}
 
           {milestones.nextUp && (
-            <p className="text-xs text-text-muted">
-              Next up: your {ordinal(milestones.nextUp.mark)} {milestones.nextUp.group.toLowerCase()} set is{' '}
-              {milestones.nextUp.remaining} {milestones.nextUp.remaining === 1 ? 'set' : 'sets'} away
-            </p>
+            <div className="hatch rounded-card border border-line px-3 py-2 text-xs text-text-muted">
+              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-accent">Next up · </span>
+              Your <strong className="text-text">{ordinal(milestones.nextUp.mark)}</strong>{' '}
+              {milestones.nextUp.group.toLowerCase()} set is{' '}
+              <strong className="text-text">
+                {milestones.nextUp.remaining} {milestones.nextUp.remaining === 1 ? 'set' : 'sets'}
+              </strong>{' '}
+              away.
+            </div>
           )}
 
           {milestones.reached.length === 0 && milestones.anniversaries.length === 0 && !milestones.nextUp && (
@@ -206,9 +228,9 @@ export const GenreStory: React.FC<GenreStoryProps> = ({
           )}
         </div>
 
-        <div className="space-y-3 rounded-card border border-line bg-surface-1 p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-text-muted">Your range</h3>
+        <div className="space-y-3 rounded-card border border-line-strong bg-surface-1 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
+            <h3 className="poster-head text-xl leading-none text-text">Your range</h3>
             {label && (
               <Popover label={label.label} align="end" content={<span className="text-xs">{label.rule}</span>}>
                 <Pill tone="accent">{label.label}</Pill>
@@ -216,10 +238,14 @@ export const GenreStory: React.FC<GenreStoryProps> = ({
             )}
           </div>
 
-          <p className="text-sm font-medium text-text">
-            {range.styleCount} {range.styleCount === 1 ? 'genre' : 'genres'} across {range.seenGroupCount} of{' '}
-            {range.totalGroupCount} groups
-          </p>
+          <div className="flex items-baseline gap-2.5">
+            <span className="poster-head text-3xl leading-none tabular-nums text-accent">
+              {range.seenGroupCount}/{range.totalGroupCount}
+            </span>
+            <p className="text-sm font-medium text-text">
+              groups ({range.styleCount} {range.styleCount === 1 ? 'genre' : 'genres'})
+            </p>
+          </div>
 
           {range.squares.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
@@ -228,7 +254,9 @@ export const GenreStory: React.FC<GenreStoryProps> = ({
                   key={s.group}
                   title={s.group}
                   aria-label={`${s.group}: ${s.seen ? 'seen' : 'not yet'}`}
-                  className={`h-4 w-4 rounded-sm ${s.seen ? 'bg-accent-fill' : 'border border-line bg-surface-3'}`}
+                  className={`h-4 w-4 rounded-control ${
+                    s.seen ? 'bg-accent-fill' : 'border border-dashed border-line-strong bg-surface-3'
+                  }`}
                 />
               ))}
             </div>
@@ -254,15 +282,16 @@ export const GenreStory: React.FC<GenreStoryProps> = ({
       <GenreYearsChart events={events} byArtist={byArtist} vocabulary={vocabulary} today={today} />
 
       {outside.enough && outside.items.length > 0 && (
-        <div className="space-y-3 rounded-card border border-line bg-surface-1 p-4 sm:p-5">
-          <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-text-muted">
-            One step outside your lane
-          </h3>
+        <div className="space-y-3 rounded-card border border-line-strong bg-surface-1 p-4 sm:p-5">
+          <h3 className="poster-head text-xl leading-none text-text">One step outside your lane</h3>
           <ul className="space-y-2">
             {outside.items.map((item) => (
-              <li key={item.key} className="rounded-control border border-line bg-surface-2 px-3 py-2 text-xs">
-                <p className="font-semibold text-text">
-                  {item.name}, next to your {item.via.name}
+              <li
+                key={item.key}
+                className="rounded-card border border-line border-l-[3px] border-l-second bg-surface-2 px-3 py-2 text-xs"
+              >
+                <p className="font-display text-sm font-semibold text-text">
+                  {item.name} <span className="font-sans text-xs font-normal text-text-muted">next to your {item.via.name}</span>
                 </p>
                 {item.acts.length > 0 && (
                   <p className="mt-0.5 text-text-muted">On your list: {item.acts.map((a) => a.name).join(', ')}</p>
@@ -296,40 +325,48 @@ export const GenreStory: React.FC<GenreStoryProps> = ({
       )}
 
       {byKind.bars.length > 0 && (
-        <div className="space-y-3 rounded-card border border-line bg-surface-1 p-4 sm:p-5">
-          <div>
-            <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-text-muted">
-              By kind of night
-            </h3>
-            {byKind.headline && <p className="mt-1 text-sm font-medium text-text">{byKind.headline}</p>}
+        <div className="space-y-3.5 rounded-card border border-line-strong bg-surface-1 p-4 sm:p-5">
+          <div className="border-b border-line pb-2">
+            <h3 className="poster-head text-xl leading-none text-text">By kind of night</h3>
+            {byKind.headline && <p className="mt-1 font-display text-base font-medium text-text">{byKind.headline}</p>}
           </div>
-          <ul className="space-y-2.5">
+          <ul className="space-y-3">
             {byKind.bars.map((bar) => {
-              const palette = ['var(--accent, #e11d48)', '#38bdf8', '#34d399', '#f59e0b', '#94a3b8'];
               const top4 = bar.segments.slice(0, 4);
               const otherShare = bar.segments.slice(4).reduce((sum, s) => sum + s.share, 0);
               const segs = otherShare > 0 ? [...top4, { group: 'Other', sets: 0, share: otherShare }] : top4;
               return (
-                <li key={bar.label} className="space-y-1">
+                <li key={bar.label} className="space-y-1.5">
                   <div className="flex items-baseline justify-between gap-2 text-xs">
-                    <span className="font-medium text-text">
-                      {bar.label} <span className="font-normal text-text-muted">({bar.knownSets} sets)</span>
+                    <span className="font-display text-[15px] font-semibold text-text">
+                      {bar.label} <span className="font-mono text-[11px] font-normal text-text-muted">({bar.knownSets} sets)</span>
                     </span>
                     <span className="font-mono tabular-nums text-text-muted">
-                      {bar.topGroup} {Math.round((bar.segments[0]?.share ?? 0) * 100)}%
+                      <strong className="text-text">{bar.topGroup}</strong> {Math.round((bar.segments[0]?.share ?? 0) * 100)}%
                     </span>
                   </div>
-                  <div className="flex h-2.5 overflow-hidden rounded-full bg-surface-3">
-                    {segs.map((seg, i) => (
-                      <div
-                        key={seg.group}
-                        title={`${seg.group}: ${Math.round(seg.share * 100)}%`}
-                        style={{
-                          width: `${seg.share * 100}%`,
-                          backgroundColor: palette[i % palette.length],
-                        }}
-                      />
-                    ))}
+                  <div className="flex h-5 gap-[2px] overflow-hidden bg-surface-3 p-[2px]">
+                    {segs.map((seg, i) => {
+                      const pctVal = Math.round(seg.share * 100);
+                      const colour = seg.group === 'Other' ? 'var(--la-text-faint)' : SEGMENT_COLOURS[i % SEGMENT_COLOURS.length];
+                      return (
+                        <div
+                          key={seg.group}
+                          title={`${seg.group}: ${pctVal}%`}
+                          className="flex h-full items-center justify-center overflow-hidden"
+                          style={{
+                            width: `${seg.share * 100}%`,
+                            backgroundColor: colour,
+                          }}
+                        >
+                          {pctVal >= 12 && (
+                            <span className="truncate px-1 font-mono text-[9.5px] font-bold tabular-nums text-on-accent">
+                              {pctVal}%
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </li>
               );
@@ -339,10 +376,10 @@ export const GenreStory: React.FC<GenreStoryProps> = ({
       )}
 
       {bySeason.tiles.some((t) => t.knownSets > 0) && (
-        <div className="space-y-3 rounded-card border border-line bg-surface-1 p-4 sm:p-5">
-          <div>
-            <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-text-muted">By season</h3>
-            {bySeason.headline && <p className="mt-1 text-sm font-medium text-text">{bySeason.headline}</p>}
+        <div className="space-y-3 rounded-card border border-line-strong bg-surface-1 p-4 sm:p-5">
+          <div className="border-b border-line pb-2">
+            <h3 className="poster-head text-xl leading-none text-text">By season</h3>
+            {bySeason.headline && <p className="mt-1 font-display text-base font-medium text-text">{bySeason.headline}</p>}
           </div>
           <div className="grid grid-cols-2 gap-4 pt-2 sm:grid-cols-4">
             {bySeason.tiles.map((tile, i) => (

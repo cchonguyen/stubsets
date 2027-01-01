@@ -60,35 +60,84 @@ export const PeopleRanking: React.FC<PeopleRankingProps> = ({
     );
   }
 
+  const maxShows = Math.max(1, ...res.people.map((p) => p.shows));
+
   return (
-    <section className="space-y-4 rounded-card border border-line bg-surface-1 p-4 sm:p-5">
-      <div className="space-y-1">
-        <h2 className="poster-head text-2xl text-text">People &amp; genres</h2>
-        {res.headline && <p className="text-sm font-medium text-text">{res.headline}</p>}
+    <section className="space-y-4 rounded-card border border-line-strong bg-surface-1 p-4 sm:p-5">
+      <div className="space-y-1 border-b border-line pb-2.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="poster-head text-2xl leading-none text-text">People &amp; genres</h2>
+          <span className="font-mono text-[10.5px] uppercase tracking-wider text-text-muted">
+            {plural(res.people.length, 'companion')}
+          </span>
+        </div>
+        {res.headline && <p className="font-display text-base font-medium text-text">{res.headline}</p>}
       </div>
 
-      <ol className="divide-y divide-line">
-        {res.people.map((p) => (
-          <li key={p.id}>
-            <button
-              type="button"
-              onClick={() => onOpenTable(`with=${encodeURIComponent(p.name)}`)}
-              className="group flex min-h-11 w-full flex-wrap items-baseline justify-between gap-2 py-2.5 text-left hover:text-accent sm:min-h-9"
-            >
-              <span className="min-w-0">
-                <span className="font-medium text-text group-hover:text-accent">{p.name}</span>
+      <ol className="space-y-2.5">
+        {res.people.map((p, idx) => {
+          const first = idx === 0;
+          const pct = Math.max(8, Math.round((p.shows / maxShows) * 100));
+          return (
+            <li key={p.id}>
+              <button
+                type="button"
+                onClick={() => onOpenTable(`with=${encodeURIComponent(p.name)}`)}
+                className="group block min-h-11 w-full space-y-1.5 rounded-control px-2 py-2 text-left transition-colors row-hover motion-reduce:transition-none sm:min-h-9"
+              >
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="flex min-w-0 items-baseline gap-2">
+                    <span
+                      className={`shrink-0 font-mono text-xs font-bold tabular-nums ${
+                        first ? 'text-second' : 'text-accent'
+                      }`}
+                    >
+                      {String(idx + 1).padStart(2, '0')}
+                    </span>
+                    <span className="truncate font-display text-base font-semibold text-text group-hover:text-accent">
+                      {p.name}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-baseline gap-1 font-mono tabular-nums">
+                    <span
+                      className={
+                        first
+                          ? 'poster-head text-2xl leading-none text-second'
+                          : 'text-sm font-bold text-text'
+                      }
+                    >
+                      {p.shows}
+                    </span>
+                    <span className="text-[11px] text-text-muted">{p.shows === 1 ? 'show' : 'shows'}</span>
+                  </span>
+                </span>
+
+                <span className="block h-2 w-full bg-surface-3">
+                  <span
+                    className={`block h-full ${first ? 'bg-second' : 'bg-accent-fill'}`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </span>
+
                 {p.topGroups.length > 0 && (
-                  <span className="block text-xs text-text-muted">
-                    {p.topGroups.map((g) => `${g.group} ${g.count} of ${g.totalWithAnyone}`).join(' · ')}
+                  <span className="flex flex-wrap items-center gap-1 pt-0.5">
+                    {p.topGroups.map((g) => (
+                      <span
+                        key={g.group}
+                        className="inline-flex items-center gap-1 rounded-control bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-text-muted"
+                      >
+                        <span className="font-semibold text-text">{g.group}</span>
+                        <span className="tabular-nums text-text-faint">
+                          {g.count}/{g.totalWithAnyone}
+                        </span>
+                      </span>
+                    ))}
                   </span>
                 )}
-              </span>
-              <span className="shrink-0 font-mono text-xs tabular-nums text-text-muted">
-                {plural(p.shows, 'show')} together
-              </span>
-            </button>
-          </li>
-        ))}
+              </button>
+            </li>
+          );
+        })}
       </ol>
 
       <p className="text-[11px] text-text-faint">

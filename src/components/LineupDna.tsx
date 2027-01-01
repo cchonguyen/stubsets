@@ -137,8 +137,8 @@ export const LineupDna: FC<Props> = ({ eventId, refreshKey, events }) => {
       .join(', ');
 
   return (
-    <section aria-labelledby="lineup-dna-heading" className="space-y-3">
-      <h4 id="lineup-dna-heading" className="font-mono text-xs uppercase tracking-wide text-text-muted">
+    <section aria-labelledby="lineup-dna-heading" className="space-y-3.5">
+      <h4 id="lineup-dna-heading" className="poster-head text-lg leading-none text-text">
         Lineup DNA
       </h4>
       {dna.bars.map((bar: DnaBar) => {
@@ -146,8 +146,15 @@ export const LineupDna: FC<Props> = ({ eventId, refreshKey, events }) => {
         const shown = bar.segments.map((seg) => ({ seg, colour: colourFor(seg) }));
         const current = bar.segments.find((s) => open === panelFor(s));
         return (
-          <div key={bar.id} className="space-y-1.5">
-            <p className="text-sm text-text">{bar.name}</p>
+          <div key={bar.id} className="space-y-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="font-display text-sm font-semibold text-text">{bar.name}</p>
+              {bar.enough && (
+                <span className="font-mono text-[10px] tabular-nums text-text-faint">
+                  {bar.tagged}/{bar.total} tagged
+                </span>
+              )}
+            </div>
             {!bar.enough && (
               <p className="text-xs text-text-muted">
                 Lineup DNA shows once {LINEUP_DNA_MIN_ACTS} acts on the bill have a genre. {bar.tagged} do.
@@ -155,25 +162,54 @@ export const LineupDna: FC<Props> = ({ eventId, refreshKey, events }) => {
             )}
             {bar.enough && (
               <>
-                <div className="flex w-full">
-                  {shown.map(({ seg, colour }) => (
-                    <button
-                      key={seg.key}
-                      type="button"
-                      aria-label={`${seg.name}, ${pct(seg.share)} of ${bar.name}`}
-                      aria-expanded={open === panelFor(seg)}
-                      onClick={() => setOpen(open === panelFor(seg) ? null : panelFor(seg))}
-                      style={{ width: pct(seg.share) }}
-                      className="flex h-11 min-w-0 items-center rounded-control focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:h-6"
-                    >
-                      <span className="h-3 w-full rounded-control" style={{ backgroundColor: colour }} aria-hidden="true" />
-                    </button>
-                  ))}
+                <div className="flex h-6 w-full gap-[2px] bg-surface-3 p-[2px]">
+                  {shown.map(({ seg, colour }) => {
+                    const sharePct = Math.round(seg.share * 100);
+                    const isOpen = open === panelFor(seg);
+                    return (
+                      <button
+                        key={seg.key}
+                        type="button"
+                        aria-label={`${seg.name}, ${pct(seg.share)} of ${bar.name}`}
+                        aria-expanded={isOpen}
+                        onClick={() => setOpen(isOpen ? null : panelFor(seg))}
+                        style={{ width: pct(seg.share), backgroundColor: colour }}
+                        className={`flex h-full min-w-0 items-center justify-center overflow-hidden transition-opacity motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                          open && !isOpen ? 'opacity-50' : 'hover:brightness-110'
+                        }`}
+                      >
+                        {sharePct >= 12 && (
+                          <span className="truncate px-1 font-mono text-[10px] font-bold tabular-nums text-on-accent drop-shadow-sm">
+                            {sharePct}%
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {shown.map(({ seg, colour }) => {
+                    const isOpen = open === panelFor(seg);
+                    return (
+                      <button
+                        key={seg.key}
+                        type="button"
+                        onClick={() => setOpen(isOpen ? null : panelFor(seg))}
+                        className={`inline-flex items-center gap-1.5 rounded-control px-1.5 py-0.5 font-mono text-[10.5px] transition-colors motion-reduce:transition-none ${
+                          isOpen ? 'bg-surface-3 font-semibold text-text' : 'bg-surface-2 text-text-muted hover:text-text'
+                        }`}
+                      >
+                        <span className="h-2 w-2 shrink-0" style={{ backgroundColor: colour }} aria-hidden="true" />
+                        <span>{seg.name}</span>
+                        <span className="tabular-nums text-text-faint">{pct(seg.share)}</span>
+                      </button>
+                    );
+                  })}
                 </div>
                 {current && (
                   <div role="dialog" aria-label={`${current.name} in ${bar.name}`} className={`${POPOVER_PANEL} space-y-2`}>
-                    <p className="font-medium">
-                      {current.name} <span className="font-normal text-text-muted">· {pct(current.share)}</span>
+                    <p className="font-display text-sm font-semibold">
+                      {current.name} <span className="font-mono text-xs font-normal text-text-muted">· {pct(current.share)}</span>
                     </p>
                     {current.genres.length > 0 && (
                       <ul className="space-y-0.5 text-xs text-text-muted">
@@ -200,16 +236,24 @@ export const LineupDna: FC<Props> = ({ eventId, refreshKey, events }) => {
         );
       })}
       {match && (
-        <div className="space-y-1">
-          <p className="text-xs text-text">{match.enough ? matchLine(match) : floorLine}</p>
+        <div
+          className={`space-y-1 rounded-card border border-line border-l-[3px] bg-surface-2/50 px-3 py-2 ${
+            match.enough && match.band === 'strong'
+              ? 'border-l-second'
+              : match.enough && match.band === 'some'
+                ? 'border-l-accent-fill'
+                : 'border-l-line-strong'
+          }`}
+        >
+          <p className="text-xs font-medium text-text">{match.enough ? matchLine(match) : floorLine}</p>
           {match.enough && match.inLane.length > 0 && (
             <p className="text-xs text-text-muted">
-              <span className="font-medium text-text">Your lane:</span> {actNames(match.inLane)}
+              <span className="font-semibold text-text">Your lane:</span> {actNames(match.inLane)}
             </p>
           )}
           {match.enough && match.nearbyUnseen.length > 0 && (
             <p className="text-xs text-text-muted">
-              <span className="font-medium text-text">Nearby:</span> {actNames(match.nearbyUnseen)}
+              <span className="font-semibold text-text">Nearby:</span> {actNames(match.nearbyUnseen)}
             </p>
           )}
         </div>

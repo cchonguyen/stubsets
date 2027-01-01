@@ -31,14 +31,14 @@ interface Selection {
 }
 
 export const PALETTE = [
-  'var(--accent, #e11d48)',
+  'var(--la-accent-fill)',
+  'var(--la-second)',
+  'var(--la-good)',
+  'var(--la-warn)',
   '#38bdf8',
-  '#34d399',
-  '#f59e0b',
   '#a78bfa',
-  '#94a3b8',
 ];
-const OTHER_COLOR = '#64748b';
+const OTHER_COLOR = 'var(--la-text-faint)';
 
 const W = 600;
 const H = 180;
@@ -114,8 +114,8 @@ export const GenreYearsChart: React.FC<GenreYearsChartProps> = ({ events, byArti
 
   if (!drift.enough) {
     return (
-      <div className="space-y-3 rounded-card border border-line bg-surface-1 p-4 sm:p-5">
-        <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-text-muted">Sound Drift</h3>
+      <div className="space-y-3 rounded-card border border-line-strong bg-surface-1 p-4 sm:p-5">
+        <h3 className="poster-head text-xl leading-none text-text">Sound Drift</h3>
         <p className="text-sm text-text-muted">
           Sound Drift needs {DRIFT_MIN_YEARS} years with at least {DRIFT_MIN_SETS} sets that have a genre. You have{' '}
           {drift.countedYears}.
@@ -193,11 +193,11 @@ export const GenreYearsChart: React.FC<GenreYearsChartProps> = ({ events, byArti
   };
 
   return (
-    <div className="space-y-3 rounded-card border border-line bg-surface-1 p-4 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-2">
+    <div className="space-y-3.5 rounded-card border border-line-strong bg-surface-1 p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line pb-2.5">
         <div>
-          <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-text-muted">Sound Drift</h3>
-          <p className="text-xs text-text-muted">Your sets by genre, year by year.</p>
+          <h3 className="poster-head text-xl leading-none text-text">Sound Drift</h3>
+          <p className="mt-1 text-xs text-text-muted">Your sets by genre, year by year.</p>
         </div>
         {drift.levels === 'taxonomy' && (
           <Segmented label="Group genres by" options={LEVEL_OPTIONS} value={level} onChange={changeLevel} compact />
@@ -229,7 +229,7 @@ export const GenreYearsChart: React.FC<GenreYearsChartProps> = ({ events, byArti
                     y={PAD_Y}
                     width={width}
                     height={innerH}
-                    fill="var(--surface-1, #111)"
+                    fill="var(--la-surface-1)"
                     fillOpacity={0.55}
                     pointerEvents="none"
                   />
@@ -240,7 +240,7 @@ export const GenreYearsChart: React.FC<GenreYearsChartProps> = ({ events, byArti
                     y1={PAD_Y}
                     x2={x}
                     y2={H - PAD_Y}
-                    stroke="var(--text, #fff)"
+                    stroke="var(--la-text)"
                     strokeWidth={1.5}
                     strokeDasharray="3 3"
                     vectorEffect="non-scaling-stroke"
@@ -296,7 +296,7 @@ export const GenreYearsChart: React.FC<GenreYearsChartProps> = ({ events, byArti
                 on ? 'font-semibold text-text' : ''
               }`}
             >
-              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: bandColor(b, i) }} aria-hidden="true" />
+              <span className="h-2.5 w-2.5 rounded-control" style={{ backgroundColor: bandColor(b, i) }} aria-hidden="true" />
               <span>{b}</span>
             </button>
           );
@@ -304,10 +304,10 @@ export const GenreYearsChart: React.FC<GenreYearsChartProps> = ({ events, byArti
       </div>
 
       {sel && selYear && drivers && (
-        <div className="space-y-3 rounded-control border border-line bg-surface-2 p-3 text-sm">
+        <div className="space-y-3 rounded-card border border-line-strong bg-surface-2 p-3 text-sm">
           <div className="flex items-start justify-between gap-2">
-            <p className="font-semibold text-text">
-              {sel.band} in {sel.year}
+            <p className="poster-head text-lg leading-none text-text">
+              {sel.band} <span className="text-second">{sel.year}</span>
             </p>
             <IconButton icon={X} label="Close" onClick={() => setSel(null)} />
           </div>
