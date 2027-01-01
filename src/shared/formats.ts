@@ -69,6 +69,7 @@ const RULE_KEYS = new Set(HOUSE_RULES.map((r) => r.key));
 export const isFormatKey = (key: string | null | undefined): boolean => Boolean(key && BY_KEY.has(key));
 export const isHouseRuleKey = (key: string | null | undefined): boolean => Boolean(key && RULE_KEYS.has(key));
 export const formatLabel = (key: string | null | undefined): string | undefined => (key ? BY_KEY.get(key)?.label : undefined);
+export const formatGroupOf = (key: string | null | undefined): FormatGroup | undefined => (key ? BY_KEY.get(key)?.group : undefined);
 
 // Non-festival side-event formats (afterparties, pre-parties, pool parties, day parties, club nights)
 // attached to a sponsoring series. Excluded from festival/tour rollup counts and streaks.
