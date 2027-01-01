@@ -14,12 +14,14 @@ import {
   FileUp,
   Heart,
   Layers,
+  LayoutGrid,
   Mail,
   MapPin,
   Mic,
   Music,
   Sparkles,
   Star,
+  Table2,
   Tent,
   TriangleAlert,
   Users,
@@ -39,7 +41,9 @@ import { type EventKind } from './ui/KindPill';
 import { IconBadge } from './ui/IconBadge';
 import { Tooltip } from './ui/Tooltip';
 import { HintPill } from './ui/HintPill';
+import { Segmented } from './ui/Segmented';
 import { Stars } from './ui/Stars';
+import { TableCardGrid } from './TableCardGrid';
 import { FilterButton, FilterGroup, FilterPanel, FilterRange, FilterSelect, FilterToggle, WhereFilter } from './ui/FilterControls';
 import {
   activeFilterCount,
@@ -135,6 +139,41 @@ const sortLabel = (label: string, f: { sort: SortChoice; desc: boolean }, key: S
 
 
 const readQuery = () => filtersFromQuery(typeof window === 'undefined' ? '' : window.location.search);
+
+type TableLayout = 'table' | 'cards';
+
+const LAYOUT_KEY = 'table.layout.v1';
+const MOBILE_COLS_KEY = 'table.cardCols.mobile.v1';
+const DESKTOP_COLS_KEY = 'table.cardCols.desktop.v1';
+
+const readInitialLayout = (): TableLayout => {
+  if (typeof window === 'undefined') return 'table';
+  const param = new URLSearchParams(window.location.search).get('layout');
+  if (param === 'cards' || param === 'table') return param;
+  try {
+    const saved = localStorage.getItem(LAYOUT_KEY);
+    if (saved === 'cards' || saved === 'table') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'table';
+};
+
+const readMobileCols = (): 1 | 2 => {
+  try {
+    return localStorage.getItem(MOBILE_COLS_KEY) === '1' ? 1 : 2;
+  } catch {
+    return 2;
+  }
+};
+
+const readDesktopCols = (): 4 | 8 => {
+  try {
+    return localStorage.getItem(DESKTOP_COLS_KEY) === '8' ? 8 : 4;
+  } catch {
+    return 4;
+  }
+};
 
 export function nextRowId(
   events: { id: string }[],
@@ -311,7 +350,34 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
   const [filling, setFilling] = useState(false);
   const toast = useToast();
   const [filters, setFilters] = useState<TableFilters>(readQuery);
+  const [layout, setLayoutState] = useState<TableLayout>(readInitialLayout);
+  const [mobileCols, setMobileColsState] = useState<1 | 2>(readMobileCols);
+  const [desktopCols, setDesktopColsState] = useState<4 | 8>(readDesktopCols);
   const [showFilters, setShowFilters] = useState(() => activeFilterCount(readQuery()) > 0);
+  const setLayout = (next: TableLayout) => {
+    setLayoutState(next);
+    try {
+      localStorage.setItem(LAYOUT_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  };
+  const setMobileCols = (next: 1 | 2) => {
+    setMobileColsState(next);
+    try {
+      localStorage.setItem(MOBILE_COLS_KEY, String(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
+  const setDesktopCols = (next: 4 | 8) => {
+    setDesktopColsState(next);
+    try {
+      localStorage.setItem(DESKTOP_COLS_KEY, String(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
   const [expandLabels, setExpandLabels] = useState<boolean>(() => {
     try {
       return localStorage.getItem('table.detailsLabels') === '1';
@@ -333,9 +399,10 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
 
   useEffect(() => {
     const q = filtersToQuery(filters);
-    const url = `${window.location.pathname}?view=table${q ? `&${q}` : ''}`;
+    const layoutParam = layout === 'cards' ? '&layout=cards' : '';
+    const url = `${window.location.pathname}?view=table${layoutParam}${q ? `&${q}` : ''}`;
     window.history.replaceState(null, '', url);
-  }, [filters]);
+  }, [filters, layout]);
 
   const options = useMemo(() => filterOptions(events), [events]);
   const whereOpts = useMemo(
@@ -491,6 +558,44 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
           placeholder="Search events, venues, acts, people, notes"
           className={`${control} sm:w-auto sm:min-w-0 sm:flex-1`}
         />
+        <Segmented
+          label="View layout"
+          value={layout}
+          onChange={setLayout}
+          compact
+          options={[
+            { value: 'table', label: 'Table', icon: Table2 },
+            { value: 'cards', label: 'Cards', icon: LayoutGrid },
+          ]}
+        />
+        {layout === 'cards' && (
+          <>
+            <div className="lg:hidden">
+              <Segmented
+                label="Mobile grid density"
+                value={String(mobileCols) as '1' | '2'}
+                onChange={(v) => setMobileCols(v === '1' ? 1 : 2)}
+                compact
+                options={[
+                  { value: '1', label: '1' },
+                  { value: '2', label: '2' },
+                ]}
+              />
+            </div>
+            <div className="hidden lg:inline-flex">
+              <Segmented
+                label="Desktop grid density"
+                value={String(desktopCols) as '4' | '8'}
+                onChange={(v) => setDesktopCols(v === '8' ? 8 : 4)}
+                compact
+                options={[
+                  { value: '4', label: '4' },
+                  { value: '8', label: '8' },
+                ]}
+              />
+            </div>
+          </>
+        )}
         <MenuButton
           label="Sort rows"
           value={filters.sort}
@@ -501,25 +606,27 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
         <div className="[&>button]:h-auto [&>button]:min-h-11 [&>button]:sm:min-h-9 [&>button]:rounded-control [&>button[aria-expanded=false]]:border-line-strong [&>button[aria-expanded=false]]:bg-surface-1 [&>button]:text-text [&>button[aria-expanded=false]]:hover:border-accent-tint-line">
           <FilterButton open={showFilters} count={active} onClick={() => setShowFilters((s) => !s)} />
         </div>
-        <Tooltip
-          label={expandLabels ? 'Show compact icons in Details' : 'Expand icons with text labels in Details'}
-          className="md:hidden"
-        >
-          <button
-            type="button"
-            onClick={toggleExpandLabels}
-            aria-pressed={expandLabels}
-            aria-label={expandLabels ? 'Show compact icons in Details' : 'Expand icons with text labels in Details'}
-            className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control border px-3 text-sm sm:min-h-9 ${
-              expandLabels
-                ? 'border-accent-tint-line bg-accent-tint font-medium text-text'
-                : 'border-line-strong bg-surface-1 text-text-muted hover:border-accent-tint-line hover:text-text'
-            }`}
+        {layout === 'table' && (
+          <Tooltip
+            label={expandLabels ? 'Show compact icons in Details' : 'Expand icons with text labels in Details'}
+            className="md:hidden"
           >
-            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">{expandLabels ? 'Compact' : 'Expand labels'}</span>
-          </button>
-        </Tooltip>
+            <button
+              type="button"
+              onClick={toggleExpandLabels}
+              aria-pressed={expandLabels}
+              aria-label={expandLabels ? 'Show compact icons in Details' : 'Expand icons with text labels in Details'}
+              className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control border px-3 text-sm sm:min-h-9 ${
+                expandLabels
+                  ? 'border-accent-tint-line bg-accent-tint font-medium text-text'
+                  : 'border-line-strong bg-surface-1 text-text-muted hover:border-accent-tint-line hover:text-text'
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{expandLabels ? 'Compact' : 'Expand labels'}</span>
+            </button>
+          </Tooltip>
+        )}
         {fillButton}
       </div>
 
@@ -699,6 +806,18 @@ export const TableView: React.FC<TableViewProps> = ({ events, lineups, editions,
 
       {rows.length === 0 ? (
         <p className="rounded-card border border-dashed border-line-strong bg-surface-1 p-6 text-center text-sm text-text-muted">No events match these filters.</p>
+      ) : layout === 'cards' ? (
+        <TableCardGrid
+          rows={rows}
+          lineups={lineups}
+          editions={editions}
+          groupedByDate={filters.sort === 'date'}
+          todayLine={todayLine}
+          today={today}
+          mobileCols={mobileCols}
+          desktopCols={desktopCols}
+          onOpen={onOpen}
+        />
       ) : (
         <>
           <div

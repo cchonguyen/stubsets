@@ -7,7 +7,7 @@ import { BADGE_LABELS, BADGE_ORDER, badgesFor, type BadgeId } from './badges';
 import { eventTitle } from './series';
 import { cityWithRegion, NORTH_AMERICA } from '../server/events/regions';
 import { attendanceOf, AttendanceState } from '../server/events/attendance';
-import { MONTH_SHORT } from '../server/lineup/months';
+import { MONTH_NAMES, MONTH_SHORT } from '../server/lineup/months';
 
 // The Table view: filters, sorting and a summary over the event list the app
 // already loaded. Read-only; nothing here is stored. An empty field is a gap,
@@ -580,4 +580,81 @@ export function batchResultsWaiting(events: LoggedEvent[]): LoggedEvent[] {
   return events.filter(
     (e) => e.details.status === 'choose' && !FULL_DATE_RE.test(e.startDate ?? '') && Boolean(e.year) && Boolean(e.city) && e.details.candidates.length > 0,
   );
+}
+
+export interface MonthEventGroup {
+  key: string; // e.g. '2026-10', '2026-00', 'undated'
+  month: number | null; // 1..12 or null
+  label: string; // 'October', 'Month not known', 'No date yet'
+  events: LoggedEvent[];
+}
+
+export interface YearEventGroup {
+  key: string; // e.g. '2026', 'undated'
+  year: number | null;
+  label: string; // '2026' or 'No date yet'
+  count: number;
+  months: MonthEventGroup[];
+}
+
+const START_YM_RE = /^(\d{4})-(\d{2})/;
+
+// Extracts { year, month } from startDate first, then explicit year/month fields. Missing parts stay null.
+export function eventYearMonth(
+  e: Pick<LoggedEvent, 'startDate' | 'year' | 'month'>,
+): { year: number | null; month: number | null } {
+  const m = e.startDate ? START_YM_RE.exec(e.startDate) : null;
+  if (m) {
+    const year = Number(m[1]);
+    const month = Number(m[2]);
+    return { year, month: month >= 1 && month <= 12 ? month : null };
+  }
+  if (typeof e.year === 'number') {
+    const month = typeof e.month === 'number' && e.month >= 1 && e.month <= 12 ? e.month : null;
+    return { year: e.year, month };
+  }
+  return { year: null, month: null };
+}
+
+// Groups rows by Year -> Month in order of first appearance, preserving the input sort order.
+export function groupEventsByYearMonth(rows: LoggedEvent[]): YearEventGroup[] {
+  const years: YearEventGroup[] = [];
+  const yearMap = new Map<string, YearEventGroup>();
+
+  for (const e of rows) {
+    const { year, month } = eventYearMonth(e);
+    const yKey = year !== null ? String(year) : 'undated';
+    let yGroup = yearMap.get(yKey);
+    if (!yGroup) {
+      yGroup = {
+        key: yKey,
+        year,
+        label: year !== null ? String(year) : 'No date yet',
+        count: 0,
+        months: [],
+      };
+      yearMap.set(yKey, yGroup);
+      years.push(yGroup);
+    }
+    yGroup.count += 1;
+
+    const mKey =
+      year === null
+        ? 'undated'
+        : `${year}-${String(month ?? 0).padStart(2, '0')}`;
+    let mGroup = yGroup.months.find((g) => g.key === mKey);
+    if (!mGroup) {
+      const mLabel =
+        year === null
+          ? 'No date yet'
+          : month !== null
+            ? MONTH_NAMES[month - 1]
+            : 'Month not known';
+      mGroup = { key: mKey, month, label: mLabel, events: [] };
+      yGroup.months.push(mGroup);
+    }
+    mGroup.events.push(e);
+  }
+
+  return years;
 }
