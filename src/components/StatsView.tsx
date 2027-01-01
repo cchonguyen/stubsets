@@ -4,7 +4,7 @@ import { useFx } from './useFx';
 import { motion, useReducedMotion } from 'motion/react';
 import { genresApi, GenresList, LoggedEvent } from '../services/lineupApi';
 import { genresByArtist } from '../services/genres';
-import { whenLabel } from '../services/format';
+import { eventYear, whenLabel } from '../services/format';
 import { attendanceOf } from '../server/events/attendance';
 import { allTime, AllTime, facts, pastEvents, perYear, RankBy, Ranked, seriesStats, SeriesStat, top, YearReview, yearInReview } from '../services/stats';
 import { yearGenres } from '../services/genreInsights';
@@ -469,6 +469,16 @@ export const StatsView: React.FC<StatsViewProps> = ({ events, onOpen, onOpenTabl
     () => (year ? yearGenres(past, year, byArtist, genreData.vocabulary, today) : null),
     [past, year, byArtist, genreData.vocabulary, today],
   );
+  const yearMonths = useMemo(() => {
+    const counts = Array<number>(12).fill(0);
+    if (!year) return counts;
+    for (const e of past) {
+      if (eventYear(e) !== year || !e.startDate) continue;
+      const m = Number(e.startDate.slice(5, 7));
+      if (m >= 1 && m <= 12) counts[m - 1] += 1;
+    }
+    return counts;
+  }, [past, year]);
   const f = useMemo(() => facts(past), [past]);
   const fx = useFx(events);
   const totals = useMemo(() => allTime(events, today, fx), [events, today, fx]);
@@ -548,49 +558,79 @@ export const StatsView: React.FC<StatsViewProps> = ({ events, onOpen, onOpenTabl
               )}
             </section>
           )}
-          <section className={`${card} space-y-2`}>
-            <h2 className={title}>Fun facts</h2>
-            <ul className="space-y-1.5 text-sm text-text-muted">
+          <section className={`${card} space-y-3`}>
+            <h2 className={title}>Archive records</h2>
+            <dl className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
               {f.first && (
-                <li>
-                  <span className="text-text-muted">First event logged: </span>
-                  <button onClick={() => onOpen(f.first!.id)} className="hover:text-accent hover:underline">
-                    <EventTitle event={f.first} />, {whenLabel(f.first)}
-                  </button>
-                </li>
+                <div className="rounded-card border border-line bg-surface-2 p-3">
+                  <dt className="font-mono text-[10px] font-semibold uppercase tracking-widest text-text-faint">First logged</dt>
+                  <dd className="mt-1">
+                    <button onClick={() => onOpen(f.first!.id)} className="text-left font-display text-base font-semibold text-text hover:text-accent hover:underline">
+                      <EventTitle event={f.first} />
+                    </button>
+                    <p className="mt-0.5 font-mono text-[11px] tabular-nums text-text-muted">{whenLabel(f.first)}</p>
+                  </dd>
+                </div>
               )}
               {f.mostSeen && (
-                <li>
-                  <span className="text-text-muted">Seen most: </span>
-                  {f.mostSeen.label}, {f.mostSeen.count} times
-                </li>
+                <button
+                  type="button"
+                  onClick={() => filter('artist', f.mostSeen!.key)}
+                  className="group flex items-center gap-3 rounded-card border border-line bg-surface-2 p-3 text-left transition-colors hover:bg-row-hover motion-reduce:transition-none"
+                >
+                  <ArtistAvatar name={f.mostSeen.label} artistKey={f.mostSeen.key} portraits={portraits} size="md" />
+                  <div className="min-w-0 flex-1">
+                    <dt className="font-mono text-[10px] font-semibold uppercase tracking-widest text-text-faint">Seen most</dt>
+                    <dd className="mt-0.5 flex items-baseline justify-between gap-2">
+                      <span className="truncate font-display text-base font-semibold text-text group-hover:text-accent">{f.mostSeen.label}</span>
+                      <span className="poster-head shrink-0 text-2xl leading-none tabular-nums text-second">×{f.mostSeen.count}</span>
+                    </dd>
+                  </div>
+                </button>
               )}
               {f.busiestStretch && (
-                <li>
-                  <span className="text-text-muted">Busiest stretch: </span>
-                  {f.busiestStretch.events} events within 30 days ({whenLabel({ startDate: f.busiestStretch.from })} to{' '}
-                  {whenLabel({ startDate: f.busiestStretch.to })})
-                </li>
+                <div className="rounded-card border border-line bg-surface-2 p-3">
+                  <dt className="font-mono text-[10px] font-semibold uppercase tracking-widest text-text-faint">Busiest 30 days</dt>
+                  <dd className="mt-1 flex items-baseline gap-2">
+                    <span className="poster-head text-3xl leading-none tabular-nums text-second">{f.busiestStretch.events}</span>
+                    <span className="font-mono text-[11px] text-text-muted">shows</span>
+                  </dd>
+                  <p className="mt-0.5 font-mono text-[10px] tabular-nums text-text-faint">
+                    {whenLabel({ startDate: f.busiestStretch.from })} – {whenLabel({ startDate: f.busiestStretch.to })}
+                  </p>
+                </div>
               )}
               {f.longestGap && (
-                <li>
-                  <span className="text-text-muted">Longest break: </span>
-                  {plural(f.longestGap.days, 'day')}, between <EventTitle event={f.longestGap.from} /> and <EventTitle event={f.longestGap.to} />
-                </li>
+                <div className="rounded-card border border-line bg-surface-2 p-3">
+                  <dt className="font-mono text-[10px] font-semibold uppercase tracking-widest text-text-faint">Longest break</dt>
+                  <dd className="mt-1 flex items-baseline gap-2">
+                    <span className="poster-head text-3xl leading-none tabular-nums text-text">{f.longestGap.days.toLocaleString()}</span>
+                    <span className="font-mono text-[11px] text-text-muted">{f.longestGap.days === 1 ? 'day' : 'days'}</span>
+                  </dd>
+                  <p className="mt-0.5 truncate text-xs text-text-muted">
+                    <EventTitle event={f.longestGap.from} /> → <EventTitle event={f.longestGap.to} />
+                  </p>
+                </div>
               )}
               {f.actsPerEvent && (
-                <li>
-                  <span className="text-text-muted">Acts per event: </span>
-                  {f.actsPerEvent.average} on average ({plural(f.actsPerEvent.events, 'event')} with acts marked)
-                </li>
+                <div className="rounded-card border border-line bg-surface-2 p-3">
+                  <dt className="font-mono text-[10px] font-semibold uppercase tracking-widest text-text-faint">Acts per show</dt>
+                  <dd className="mt-1 flex items-baseline gap-2">
+                    <span className="poster-head text-3xl leading-none tabular-nums text-text">{f.actsPerEvent.average}</span>
+                    <span className="font-mono text-[11px] text-text-muted">avg</span>
+                  </dd>
+                  <p className="mt-0.5 font-mono text-[10px] tabular-nums text-text-faint">
+                    across {plural(f.actsPerEvent.events, 'show')} with acts
+                  </p>
+                </div>
               )}
-            </ul>
+            </dl>
           </section>
         </>
       )}
 
       {activeTab === 'year' && review && (
-        <section className={`${card} space-y-4`}>
+        <section className={`${card} space-y-5`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className={title}>Year in review</h2>
             <div className="flex flex-wrap gap-1">
@@ -617,95 +657,287 @@ export const StatsView: React.FC<StatsViewProps> = ({ events, onOpen, onOpenTabl
               )}
             </div>
           </div>
+
           <YearTicket review={review} prevEvents={prevEvents} />
-          <button
-            type="button"
-            onClick={() => setStoryOpen(true)}
-            className="btn-pop inline-flex min-h-11 items-center gap-2 rounded-control bg-accent-fill px-4 py-2 text-sm font-semibold text-on-accent sm:min-h-9"
-          >
-            <span aria-hidden="true">▶</span> Play your {year}
-          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setStoryOpen(true)}
+              className="btn-pop inline-flex min-h-11 items-center gap-2 rounded-control bg-accent-fill px-4 py-2 text-sm font-semibold text-on-accent sm:min-h-9"
+            >
+              <span aria-hidden="true">▶</span> Play your {year}
+            </button>
+            {onOpenPoster && (
+              <button
+                type="button"
+                onClick={() => onOpenPoster(year)}
+                className="inline-flex min-h-11 items-center gap-2 rounded-control border border-line-strong bg-surface-2 px-3.5 py-2 font-mono text-xs font-semibold text-text hover:bg-row-hover sm:min-h-9"
+              >
+                Build {year} poster
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onOpenTable(`from=${year}&to=${year}`)}
+              className="inline-flex min-h-11 items-center rounded-control px-2.5 font-mono text-xs text-text-muted hover:text-text sm:min-h-9"
+            >
+              Open {year} in Shows →
+            </button>
+          </div>
           {storyOpen && story.length > 0 && (
             <YearStory year={year} cards={story} onClose={() => setStoryOpen(false)} onOpenPoster={openPosterFromStory} />
           )}
-          <ul className="space-y-1 text-sm text-text-muted">
-            {review.topArtist && (
-              <li className="flex items-center gap-2">
-                <ArtistAvatar name={review.topArtist.label} artistKey={review.topArtist.key} portraits={portraits} size="sm" />
-                <span>
-                  <span className="text-text-muted">Most seen: </span>
-                  {review.topArtist.label}, {review.topArtist.count} times
+
+          {/* 12-Month Rhythm Equalizer for the picked year */}
+          {yearMonths.some((n) => n > 0) && (() => {
+            const maxM = Math.max(1, ...yearMonths);
+            return (
+              <div className="rounded-card border border-line bg-surface-2 p-3.5">
+                <div className="mb-2 flex items-baseline justify-between gap-2">
+                  <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-text-faint">
+                    {year} monthly cadence
+                  </span>
+                  {review.busiestMonth && (
+                    <span className="font-mono text-[11px] tabular-nums text-text-muted">
+                      Peak:{' '}
+                      <strong className="text-second">
+                        {MONTHS[review.busiestMonth.month - 1]} ({review.busiestMonth.events})
+                      </strong>
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-12 items-end gap-1.5" aria-label={`Shows by month in ${year}`}>
+                  {yearMonths.map((count, idx) => {
+                    const isPeak = count === maxM && count > 0;
+                    const monthLabel = MONTHS[idx];
+                    return (
+                      <div key={monthLabel} className="flex flex-col items-center gap-1" title={`${monthLabel} ${year}: ${plural(count, 'show')}`}>
+                        <span className={`font-mono text-[10px] tabular-nums leading-none ${count > 0 ? (isPeak ? 'font-bold text-second' : 'text-text-muted') : 'opacity-0'}`}>
+                          {count || '0'}
+                        </span>
+                        <div className="flex h-12 w-full items-end bg-surface-3/70">
+                          <div
+                            className={`w-full ${isPeak ? 'bg-second' : count > 0 ? 'bg-accent-fill' : 'bg-transparent'}`}
+                            style={{ height: count > 0 ? `${Math.max(16, Math.round((count / maxM) * 100))}%` : '0%' }}
+                          />
+                        </div>
+                        <span className={`font-mono text-[10px] leading-none ${isPeak ? 'font-bold text-second' : 'text-text-faint'}`}>
+                          {monthLabel[0]}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Annual Highlights Grid */}
+          {(review.topArtist || review.topVenue || review.topCompanion || review.busiestMonth) && (
+            <dl className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              {review.topArtist && (
+                <button
+                  type="button"
+                  onClick={() => filter('artist', review.topArtist!.key)}
+                  className="group flex items-center gap-3 rounded-card border border-line bg-surface-2 p-3 text-left transition-colors hover:bg-row-hover motion-reduce:transition-none"
+                >
+                  <ArtistAvatar name={review.topArtist.label} artistKey={review.topArtist.key} portraits={portraits} size="md" />
+                  <div className="min-w-0 flex-1">
+                    <dt className="font-mono text-[10px] font-semibold uppercase tracking-widest text-text-faint">Most seen</dt>
+                    <dd className="mt-0.5 truncate font-display text-base font-semibold text-text group-hover:text-accent">
+                      {review.topArtist.label}
+                    </dd>
+                    <dd className="font-mono text-[11px] font-bold tabular-nums text-second">
+                      ×{review.topArtist.count} in {year}
+                    </dd>
+                  </div>
+                </button>
+              )}
+              {review.topVenue && (
+                <button
+                  type="button"
+                  onClick={() => filter('venue', review.topVenue!.key)}
+                  className="group rounded-card border border-line bg-surface-2 p-3 text-left transition-colors hover:bg-row-hover motion-reduce:transition-none"
+                >
+                  <dt className="font-mono text-[10px] font-semibold uppercase tracking-widest text-text-faint">Top venue</dt>
+                  <dd className="mt-1 truncate font-display text-base font-semibold text-text group-hover:text-accent">
+                    {review.topVenue.label}
+                  </dd>
+                  <dd className="mt-0.5 flex items-baseline gap-1.5">
+                    <span className="poster-head text-2xl leading-none tabular-nums text-text">{review.topVenue.count}</span>
+                    <span className="font-mono text-[10px] text-text-muted">{review.topVenue.count === 1 ? 'visit' : 'visits'}</span>
+                  </dd>
+                </button>
+              )}
+              {review.topCompanion && (
+                <button
+                  type="button"
+                  onClick={() => filter('with', review.topCompanion!.key)}
+                  className="group rounded-card border border-line bg-surface-2 p-3 text-left transition-colors hover:bg-row-hover motion-reduce:transition-none"
+                >
+                  <dt className="font-mono text-[10px] font-semibold uppercase tracking-widest text-text-faint">Went most with</dt>
+                  <dd className="mt-1 truncate font-display text-base font-semibold text-text group-hover:text-accent">
+                    {review.topCompanion.label}
+                  </dd>
+                  <dd className="mt-0.5 flex items-baseline gap-1.5">
+                    <span className="poster-head text-2xl leading-none tabular-nums text-text">{review.topCompanion.count}</span>
+                    <span className="font-mono text-[10px] text-text-muted">{review.topCompanion.count === 1 ? 'show' : 'shows'}</span>
+                  </dd>
+                </button>
+              )}
+              {review.busiestMonth && (
+                <div className="rounded-card border border-line bg-surface-2 p-3">
+                  <dt className="font-mono text-[10px] font-semibold uppercase tracking-widest text-text-faint">Busiest month</dt>
+                  <dd className="mt-1 font-display text-base font-semibold text-text">
+                    {MONTHS[review.busiestMonth.month - 1]}
+                  </dd>
+                  <dd className="mt-0.5 flex items-baseline gap-1.5">
+                    <span className="poster-head text-2xl leading-none tabular-nums text-second">{review.busiestMonth.events}</span>
+                    <span className="font-mono text-[10px] text-text-muted">shows</span>
+                  </dd>
+                </div>
+              )}
+            </dl>
+          )}
+
+          {/* First-timers wall */}
+          {review.newArtists.length > 0 && (
+            <div className="rounded-card border border-line bg-surface-2 p-3.5">
+              <div className="flex flex-wrap items-baseline gap-2.5">
+                <span className="poster-head text-3xl leading-none tabular-nums text-accent">{review.newArtists.length}</span>
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-text-muted">
+                  First time seeing in {year}
                 </span>
-              </li>
-            )}
-            {review.topVenue && (
-              <li>
-                <span className="text-text-muted">Top venue: </span>
-                {review.topVenue.label}, {plural(review.topVenue.count, 'visit')}
-              </li>
-            )}
-            {review.topCompanion && (
-              <li>
-                <span className="text-text-muted">Went most with: </span>
-                {review.topCompanion.label}, {plural(review.topCompanion.count, 'event')}
-              </li>
-            )}
-            {review.busiestMonth && (
-              <li>
-                <span className="text-text-muted">Busiest month: </span>
-                {MONTHS[review.busiestMonth.month - 1]}, {plural(review.busiestMonth.events, 'event')}
-              </li>
-            )}
-            {review.newArtists.length > 0 && (
-              <li className="text-text-muted">
-                <span className="text-text-muted">First time seeing: </span>
-                <NameList names={review.newArtists.slice(0, 12)} />
-                {review.newArtists.length > 12 && ` and ${review.newArtists.length - 12} more`}
-              </li>
-            )}
-          </ul>
+              </div>
+              <p className="mt-2 text-sm text-text-muted">
+                <NameList names={review.newArtists.slice(0, 14)} />
+                {review.newArtists.length > 14 && ` and ${review.newArtists.length - 14} more`}
+              </p>
+            </div>
+          )}
+
+          {/* Sound of YYYY (Genre Review Module) */}
           {yrGenres && (
-            <ul className="space-y-1 border-t border-line pt-3 text-sm text-text-muted">
-              <li>
-                <span>Top genre: </span>
-                {yrGenres.topStyle.name} · {Math.round(yrGenres.topStyle.share * 100)}% ·{' '}
-                {plural(Math.round(yrGenres.topStyle.sets), 'set')}
-                {yrGenres.topStyle.topAct ? ` · mostly ${yrGenres.topStyle.topAct}` : ''}
-              </li>
+            <div className="space-y-3 border-t border-line pt-4">
+              <div className="flex items-baseline justify-between gap-2">
+                <h3 className="poster-head text-xl text-text">Sound of {year}</h3>
+                <span className="font-mono text-[10px] uppercase tracking-widest text-text-faint">Genre snapshot</span>
+              </div>
+
+              {/* Top Genre hero bar */}
+              <div className="rounded-card border border-line bg-surface-2 p-3.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-text-faint">Top genre</span>
+                    <p className="font-display text-lg font-semibold text-text">
+                      {yrGenres.topStyle.name}
+                      {yrGenres.topStyle.topAct && (
+                        <span className="ml-2 font-sans text-xs font-normal text-text-muted">· mostly {yrGenres.topStyle.topAct}</span>
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex items-baseline gap-2">
+                    <span className="poster-head text-3xl leading-none tabular-nums text-accent">
+                      {Math.round(yrGenres.topStyle.share * 100)}%
+                    </span>
+                    <span className="font-mono text-xs tabular-nums text-text-muted">
+                      {plural(Math.round(yrGenres.topStyle.sets), 'set')}
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-2.5 h-2.5 w-full bg-surface-3">
+                  <div
+                    className="h-2.5 bg-accent-fill"
+                    style={{ width: `${Math.max(4, Math.min(100, Math.round(yrGenres.topStyle.share * 100)))}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* Secondary genre metrics */}
+              <dl className="grid gap-2.5 sm:grid-cols-3">
+                <div className="rounded-card border border-line bg-surface-2 p-3">
+                  <dt className="font-mono text-[10px] font-semibold uppercase tracking-widest text-text-faint">Genres explored</dt>
+                  <dd className="mt-1 flex flex-wrap items-baseline gap-2">
+                    <span className="poster-head text-3xl leading-none tabular-nums text-text">{yrGenres.distinctStyles}</span>
+                    {yrGenres.prevDistinctStyles !== null && (() => {
+                      const diff = yrGenres.distinctStyles - yrGenres.prevDistinctStyles;
+                      const badgeClass =
+                        diff > 0
+                          ? 'bg-good-soft text-good'
+                          : diff < 0
+                            ? 'bg-warn-soft text-warn'
+                            : 'bg-surface-3 text-text-muted';
+                      return (
+                        <span className={`rounded-control px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${badgeClass}`}>
+                          {diff > 0 ? `+${diff}` : diff < 0 ? `${diff}` : '='} vs {year - 1}
+                        </span>
+                      );
+                    })()}
+                  </dd>
+                </div>
+
+                {yrGenres.biggestChange && (
+                  <div className="rounded-card border border-line bg-surface-2 p-3">
+                    <dt className="font-mono text-[10px] font-semibold uppercase tracking-widest text-text-faint">
+                      Biggest shift vs {year - 1}
+                    </dt>
+                    <dd className="mt-1 truncate font-display text-base font-semibold text-text">{yrGenres.biggestChange.name}</dd>
+                    <dd className="mt-0.5 flex items-baseline gap-2 font-mono text-xs tabular-nums">
+                      <span
+                        className={`rounded-control px-1.5 py-0.5 text-[10px] font-bold ${
+                          yrGenres.biggestChange.delta > 0 ? 'bg-good-soft text-good' : 'bg-warn-soft text-warn'
+                        }`}
+                      >
+                        {yrGenres.biggestChange.delta > 0 ? '+' : ''}
+                        {Math.round(yrGenres.biggestChange.afterSets - yrGenres.biggestChange.beforeSets)} sets
+                      </span>
+                      <span className="text-[11px] text-text-muted">
+                        {Math.round(yrGenres.biggestChange.beforeSets)} → {Math.round(yrGenres.biggestChange.afterSets)}
+                      </span>
+                    </dd>
+                  </div>
+                )}
+
+                {yrGenres.favourites && (
+                  <div className="rounded-card border border-line bg-surface-2 p-3">
+                    <dt className="font-mono text-[10px] font-semibold uppercase tracking-widest text-text-faint">Favourite sets</dt>
+                    <dd className="mt-1 flex items-baseline justify-between gap-2">
+                      <span className="truncate font-display text-base font-semibold text-text">{yrGenres.favourites.topStyle}</span>
+                      <span className="poster-head shrink-0 text-2xl leading-none tabular-nums text-second">
+                        {yrGenres.favourites.topCount}/{yrGenres.favourites.total}
+                      </span>
+                    </dd>
+                    <div className="mt-1.5 h-1.5 w-full bg-surface-3">
+                      <div
+                        className="h-1.5 bg-second"
+                        style={{
+                          width: `${Math.max(6, Math.round((yrGenres.favourites.topCount / Math.max(1, yrGenres.favourites.total)) * 100))}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </dl>
+
               {yrGenres.newestToYou && (
-                <li>
-                  <span>Newest to you: </span>
-                  {yrGenres.newestToYou.name} · First: {yrGenres.newestToYou.actName},{' '}
-                  {whenLabel({ startDate: yrGenres.newestToYou.date }) ?? yrGenres.newestToYou.date}
-                </li>
+                <div
+                  className="rounded-card border border-line border-l-2 bg-surface-2 px-3.5 py-2.5"
+                  style={{ borderLeftColor: 'var(--la-second)' }}
+                >
+                  <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-second">Newest genre to you</span>
+                  <p className="mt-0.5 text-sm text-text">
+                    <span className="font-display text-base font-semibold">{yrGenres.newestToYou.name}</span>
+                    <span className="text-text-muted">
+                      {' · '}First: {yrGenres.newestToYou.actName},{' '}
+                      <span className="font-mono text-xs tabular-nums">
+                        {whenLabel({ startDate: yrGenres.newestToYou.date }) ?? yrGenres.newestToYou.date}
+                      </span>
+                    </span>
+                  </p>
+                </div>
               )}
-              <li>
-                <span>Genres explored: </span>
-                {yrGenres.distinctStyles}
-                {yrGenres.prevDistinctStyles !== null &&
-                  (yrGenres.distinctStyles > yrGenres.prevDistinctStyles
-                    ? ` (up from ${yrGenres.prevDistinctStyles} in ${year - 1})`
-                    : yrGenres.distinctStyles < yrGenres.prevDistinctStyles
-                      ? ` (down from ${yrGenres.prevDistinctStyles} in ${year - 1})`
-                      : ` (same as ${year - 1})`)}
-              </li>
-              {yrGenres.biggestChange && (
-                <li>
-                  <span>Biggest change from {year - 1}: </span>
-                  {yrGenres.biggestChange.name}{' '}
-                  {yrGenres.biggestChange.delta > 0 ? 'went up' : 'dropped'} from{' '}
-                  {Math.round(yrGenres.biggestChange.beforeSets)} to{' '}
-                  {Math.round(yrGenres.biggestChange.afterSets)} sets.
-                </li>
-              )}
-              {yrGenres.favourites && (
-                <li>
-                  <span>Your favourite sets, by genre: </span>
-                  {yrGenres.favourites.topCount} of your {yrGenres.favourites.total} favourite sets this year were{' '}
-                  {yrGenres.favourites.topStyle.toLowerCase()}.
-                </li>
-              )}
-            </ul>
+            </div>
           )}
         </section>
       )}

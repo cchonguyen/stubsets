@@ -35,26 +35,134 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1.4 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* Map view: dark until the tiles load. */
+/* Map view: StubSets graphic atlas styling over Leaflet. */
 .leaflet-container {
-  background: var(--color-zinc-950);
+  background: var(--la-sunken);
+  color: var(--la-text);
   font: inherit;
 }
-:root:not([data-theme='light']) .map-tiles {
-  filter: invert(1) hue-rotate(180deg) brightness(0.8) contrast(0.9) saturate(0.4);
+:root:not([data-theme='light']) .map-tiles-osm {
+  filter: invert(1) hue-rotate(180deg) brightness(0.78) contrast(0.95) saturate(0.25);
 }
 .leaflet-control-attribution {
   font-size: 10px;
 }
-.map-place {
-  stroke: var(--color-violet-300);
-  fill: var(--color-violet-500);
+.leaflet-container .leaflet-bar {
+  border: 1px solid var(--la-line-strong);
+  border-radius: var(--radius-control);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.28);
+  overflow: hidden;
 }
-.map-place.is-selected {
-  stroke: var(--color-zinc-50);
+.leaflet-container .leaflet-bar a {
+  width: 32px;
+  height: 32px;
+  line-height: 30px;
+  background: var(--la-surface-1);
+  color: var(--la-text);
+  border-bottom: 1px solid var(--la-line);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+.leaflet-container .leaflet-bar a:last-child {
+  border-bottom: 0;
+}
+.leaflet-container .leaflet-bar a:hover,
+.leaflet-container .leaflet-bar a:focus-visible {
+  background: var(--la-row-hover);
+  color: var(--la-accent);
+}
+.leaflet-container .leaflet-bar a.leaflet-disabled {
+  background: var(--la-surface-2);
+  color: var(--la-text-faint);
+}
+.leaflet-tooltip.map-tip {
+  border-radius: 0;
+  border: 1px solid var(--la-line-strong);
+  background: var(--la-surface-1);
+  color: var(--la-text);
+  padding: 5px 8px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.3;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 0.35);
+}
+.leaflet-tooltip.map-tip::before {
+  display: none;
+}
+.map-place {
+  stroke: var(--la-accent);
+  fill: var(--la-accent-fill);
+}
+.map-place-festival {
+  stroke: var(--la-second);
+  fill: var(--la-second);
+}
+.map-place-mixed {
+  stroke: var(--la-second);
+  fill: var(--la-accent-fill);
+}
+.map-place-ring {
+  stroke: var(--la-second);
+  fill: none;
+}
+.map-place.is-selected,
+.map-place-festival.is-selected,
+.map-place-mixed.is-selected {
+  stroke: var(--la-text);
+}
+.map-place-selected-ring {
+  stroke: var(--la-text);
+  fill: none;
+  stroke-dasharray: 4 3;
+}
+.map-route-under {
+  stroke: var(--la-sunken);
+  fill: none;
 }
 .map-route {
-  stroke: var(--color-cyan-400);
+  stroke: var(--la-second);
+  fill: none;
+}
+.map-count-icon {
+  background: transparent;
+  border: 0;
+  pointer-events: none;
+}
+.map-count-label {
+  display: flex;
+  height: 100%;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--la-on-accent);
+}
+.map-count-label.is-festival {
+  color: var(--la-on-second);
+}
+.map-stop-icon {
+  background: transparent;
+  border: 0;
+}
+.map-stop-badge {
+  display: flex;
+  height: 20px;
+  width: 20px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-control);
+  border: 1.5px solid var(--la-sunken);
+  background: var(--la-second);
+  color: var(--la-on-second);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.45);
 }
 
 /* A person's name in the space it is given (PersonName.tsx). */
