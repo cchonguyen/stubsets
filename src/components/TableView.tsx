@@ -157,7 +157,6 @@ const ARCHIVE_TABS: Array<TabItem<TableLayout>> = [
 
 const LAYOUT_KEY = 'table.layout.v1';
 const CARD_GROUPED_KEY = 'table.cardGrouping.v1';
-const CARD_MINIMAL_KEY = 'table.cardDetails.v1';
 const MOBILE_COLS_KEY = 'table.cardCols.mobile.v1';
 const DESKTOP_COLS_KEY = 'table.cardCols.desktop.v1';
 
@@ -186,19 +185,6 @@ const readCardGrouped = (): boolean => {
     return localStorage.getItem(CARD_GROUPED_KEY) !== '0';
   } catch {
     return true;
-  }
-};
-
-const readCardMinimal = (): boolean => {
-  if (typeof window !== 'undefined') {
-    const param = new URLSearchParams(window.location.search).get('details');
-    if (param === 'minimal') return true;
-    if (param === 'full') return false;
-  }
-  try {
-    return localStorage.getItem(CARD_MINIMAL_KEY) === 'minimal';
-  } catch {
-    return false;
   }
 };
 
@@ -406,7 +392,6 @@ export const TableView: React.FC<TableViewProps> = ({
   const [filters, setFilters] = useState<TableFilters>(readQuery);
   const [layout, setLayoutState] = useState<TableLayout>(readInitialLayout);
   const [cardGrouped, setCardGroupedState] = useState<boolean>(readCardGrouped);
-  const [cardMinimal, setCardMinimalState] = useState<boolean>(readCardMinimal);
   const [mobileCols, setMobileColsState] = useState<1 | 2>(readMobileCols);
   const [desktopCols, setDesktopColsState] = useState<4 | 8>(readDesktopCols);
   const [showFilters, setShowFilters] = useState(() => activeFilterCount(readQuery()) > 0);
@@ -425,14 +410,6 @@ export const TableView: React.FC<TableViewProps> = ({
     setCardGroupedState(next);
     try {
       localStorage.setItem(CARD_GROUPED_KEY, next ? '1' : '0');
-    } catch {
-      // ignore storage errors
-    }
-  };
-  const setCardMinimal = (next: boolean) => {
-    setCardMinimalState(next);
-    try {
-      localStorage.setItem(CARD_MINIMAL_KEY, next ? 'minimal' : 'full');
     } catch {
       // ignore storage errors
     }
@@ -475,13 +452,10 @@ export const TableView: React.FC<TableViewProps> = ({
   useEffect(() => {
     const q = filtersToQuery(filters);
     const layoutParam = layout === 'table' ? '' : `&layout=${layout}`;
-    const cardParams =
-      layout === 'cards'
-        ? `${cardGrouped ? '' : '&grouped=0'}${cardMinimal ? '&details=minimal' : ''}`
-        : '';
+    const cardParams = layout === 'cards' && !cardGrouped ? '&grouped=0' : '';
     const url = `${window.location.pathname}?view=table${layoutParam}${cardParams}${q ? `&${q}` : ''}`;
     window.history.replaceState(null, '', url);
-  }, [filters, layout, cardGrouped, cardMinimal]);
+  }, [filters, layout, cardGrouped]);
 
   const options = useMemo(() => filterOptions(events), [events]);
   const whereOpts = useMemo(
@@ -695,16 +669,6 @@ export const TableView: React.FC<TableViewProps> = ({
               { value: 'cascade', label: 'Cascade' },
             ]}
           />
-          <Segmented
-            label="Card details"
-            value={cardMinimal ? 'minimal' : 'full'}
-            onChange={(v) => setCardMinimal(v === 'minimal')}
-            compact
-            options={[
-              { value: 'full', label: 'Full' },
-              { value: 'minimal', label: 'Title only' },
-            ]}
-          />
           <div className="lg:hidden">
             <Segmented
               label="Mobile grid density"
@@ -915,7 +879,6 @@ export const TableView: React.FC<TableViewProps> = ({
           editions={editions}
           sort={filters.sort}
           grouped={cardGrouped}
-          minimal={cardMinimal}
           todayLine={todayLine}
           today={today}
           mobileCols={mobileCols}
