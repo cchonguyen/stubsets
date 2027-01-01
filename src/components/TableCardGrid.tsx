@@ -5,8 +5,11 @@ import { kindLabel } from '../services/format';
 import {
   actsInOrder,
   cityOf,
+  groupEventsByCreatedYearMonth,
   groupEventsByYearMonth,
+  groupEventsForSort,
   tableDate,
+  type SortChoice,
   type YearEventGroup,
 } from '../services/table';
 import { eventTitle } from '../services/series';
@@ -28,7 +31,7 @@ export interface TableCardGridProps {
   rows: LoggedEvent[];
   lineups: Record<string, LineupSummary>;
   editions: Record<string, LineupFacts>;
-  groupedByDate: boolean;
+  sort: SortChoice;
   todayLine: number;
   today: string;
   mobileCols: 1 | 2;
@@ -292,7 +295,7 @@ const EventTile: React.FC<EventTileProps> = ({
 export const TableCardGrid: React.FC<TableCardGridProps> = ({
   rows,
   editions,
-  groupedByDate,
+  sort,
   todayLine,
   today,
   mobileCols,
@@ -354,13 +357,31 @@ export const TableCardGrid: React.FC<TableCardGridProps> = ({
       </section>
     ));
 
-  if (!groupedByDate) {
+  if (sort === 'seen') {
+    return renderTileList(rows);
+  }
+
+  if (sort === 'none') {
+    return <div className="space-y-7">{renderGroups(groupEventsByCreatedYearMonth(rows))}</div>;
+  }
+
+  if (sort !== 'date') {
+    const sortGroups = groupEventsForSort(rows, sort) ?? [];
     return (
-      <div className="space-y-3">
-        <p className="text-xs text-text-muted">
-          Grouped by Year &amp; Month when sorted by Date.
-        </p>
-        {renderTileList(rows)}
+      <div className="space-y-7">
+        {sortGroups.map((group) => (
+          <section key={`${group.key}-${group.events[0]?.id ?? ''}`} className="space-y-3">
+            <div className="flex items-baseline justify-between gap-2 border-b border-line pb-1.5">
+              <h2 className="text-lg font-bold tracking-tight text-text sm:text-xl">
+                {group.label}
+              </h2>
+              <span className="font-mono text-xs tabular-nums text-text-muted">
+                {group.events.length} {group.events.length === 1 ? 'event' : 'events'}
+              </span>
+            </div>
+            {renderTileList(group.events)}
+          </section>
+        ))}
       </div>
     );
   }
