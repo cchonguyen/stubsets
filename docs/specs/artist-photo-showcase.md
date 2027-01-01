@@ -1,6 +1,6 @@
 # Artist photo showcase (big uses of artist portraits)
 
-Status: Approved, not built. Charlie asked for this on 2026-12-07 and picked the ideas on 2026-12-08. Built on top of [artist-portraits.md](artist-portraits.md).
+Status: Built 2026-12-08 (slices 62.1 to 62.8; migration 0076). §5 upgraded 2027-01-01 (slices 88.4–88.5) to the 5-theme × 5-press shareable artist poster studio with Canvas 2D PNG export and `/s/<code>/artists`. Built on top of [artist-portraits.md](artist-portraits.md).
 Mockups (round 3, the approved look): https://claude.ai/artifact/XWz8MZfc6HCpsMsLhZC4Df
 
 ## Why
@@ -16,7 +16,7 @@ Parked, not in this spec: **3. Ticket stub art** (Charlie wants a separate mocku
 
 ## Charlie's look decisions (2026-12-08)
 - **Banners (1 and 2):** the photo sits on the right and takes up **at most half** of the banner. It fades into a dark accent wash on the left, so left-aligned text stays readable. The wash is dark: about 24% accent over near-black at the left edge, falling to near-black at the right. On the event header the photo is two-tone (greyscale, multiplied with the accent and second colour).
-- **Ranking (4):** a grid of tiles, not overlapping cutouts. Every photo gets the same treatment, and names and counts sit in a strip below each photo, never over a face. The look is **4A Torn paper**, which Charlie picked on 2026-12-08 over 4B Gig poster and 4C Flyer wall. Round 3's overlapping collage and round 2's polaroids were rejected: overlapping hid faces and names, toning only some photos looked uneven, and polaroids clashed with the site.
+- **Ranking (4):** Originally shipped as **4A Torn paper** (2026-12-08: tilted tiles, torn top edges, tape, caption strip below each photo). Superseded in Slices 88.4–88.5 (2027-01-01) by the full-color **5-theme × 5-press poster studio** (`editorial`, `swiss`, `club`, `riso`, `zine` × `POSTER_PRESSES` from `src/shared/posterPresses.ts`): zero tape, zero tilt, zero torn edges, flush plain-numeral top-left rank tabs (no `#`, no leading `0`), flush top-right times-seen tabs, bottom **Editorial Scrim** name overlays, working Sort/Genre/Search filters (sort title + genre in the masthead/ticker + `SEARCH:` chip only when searching — no redundant `ORDER:` or `GENRE:` chips), URL sync, deterministic Canvas 2D PNG export, and read-only public sharing at `/s/<code>/artists`.
 - **Share (6) and Year in review (7):** as mocked up.
 - Corners follow the current square-corner tokens (slices 60.1373 to 60.1375), not the rounded corners in the mockups.
 
@@ -91,5 +91,7 @@ Parked ideas 3 and 5. Small avatars, Spotlight and the portrait resolver's exist
 | 62.6 | UI / VISUAL | "Most seen" share card and share page collage | `src/components/ShareCards.tsx`, `src/server/share/page.ts` |
 | 62.7 | CORE / DATA | Link preview image (upload, R2, og tags, option off by default) | `src/server/share/{routes,page,card}.ts`, `src/components/SharePanel.tsx`, `docs/architecture/18-public-pages.md`, tests |
 | 62.8 | CORE / DATA | Year in review story | `src/services/yearStory.ts`, `src/components/YearStory.tsx`, `src/components/StatsView.tsx`, tests |
+| 88.4 | UI / VISUAL | Upgrade Explore > Artists > Photos to 5-theme × 5-press poster studio, working filters, URL sync, Canvas 2D PNG export, and `/s/<code>/artists` | `src/shared/posterPresses.ts`, `src/services/artistPoster.ts`, `src/services/artistPosterCanvas.ts`, `src/components/RankingTiles.tsx`, `src/components/ArtistsView.tsx`, `src/server/share/artistsPage.ts`, `src/server/share/door.ts`, tests |
+| 88.5 | UI / VISUAL | Remove redundant `GENRE:` chip from Artists Photos poster header (keep genre in masthead/ticker and `SEARCH:` chip only) | `src/services/artistPoster.ts`, `src/components/RankingTiles.tsx`, `src/services/artistPosterCanvas.ts`, `src/server/share/artistsPage.ts`, tests |
 
 Order: 62.1 first (everything big depends on `urlLg`), then 62.2, then 62.3 to 62.8 in any order. 62.2 to 62.8 work against the wash and letter-tile fallback until 0076 is applied and the backfill has run. Each slice updates ARCHITECTURE.md (portraits and screens chapters) where it changes behaviour.

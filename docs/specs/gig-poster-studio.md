@@ -218,7 +218,8 @@ Keep each PR focused, independently deployable, and strictly verified against St
 
 * **Files:**
   * `docs/specs/gig-poster-studio.md`, `docs/README.md`, `ARCHITECTURE.md` (and relevant `docs/architecture/` section)
-  * `src/services/gigPoster.ts` (pure model builder, density rules, privacy & vault stripping, press tokens, portrait & logo resolution)
+  * `src/shared/posterPresses.ts` (pure shared `POSTER_PRESSES`, `PosterPress`, `PosterPressId`, and `pressById`, re-exported by `src/services/gigPoster.ts` so Gig Poster Studio and Explore > Artists > Photos—both browser and Worker `/s/<code>/artists`—share one source of truth)
+  * `src/services/gigPoster.ts` (pure model builder, density rules, privacy & vault stripping, portrait & logo resolution)
   * `src/components/gigPoster/GigPosterStudio.tsx`, `SwissPoster.tsx`, `RisoPoster.tsx`, `TourPoster.tsx`, `ThermalPoster.tsx`, `gigPoster.css`
   * Wire into `src/components/StatsView.tsx` and `src/App.tsx` (passing already-loaded events, portraits, navigation callbacks, and optional `sample` gate)
 * **Tests:** `tests/gigPoster.test.ts` covering:
