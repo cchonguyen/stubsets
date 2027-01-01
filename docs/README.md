@@ -2,7 +2,7 @@
 
 Specs, plans and backlogs for StubSets. What the app is for is in [REQUIREMENTS.md](../REQUIREMENTS.md), how it works is in [ARCHITECTURE.md](../ARCHITECTURE.md) (sections in [architecture/](architecture/)), and the rules are in [AGENTS.md](../AGENTS.md). Harness state is in `.spec/`.
 
-Statuses were checked against the code and `.spec/` on 2026-12-15.
+Statuses were checked against the code and `.spec/` on 2027-01-02.
 
 ## Current
 
@@ -15,9 +15,9 @@ Active specs, backlog items, and `AGENTS.md`-referenced specs:
 | [specs/tour-ingestion-v1.md](specs/tour-ingestion-v1.md) | Built (slices 54.1 to 54.17, 54.1276 to 54.1288; migration 0065), including follow-ups 54.12 to 54.14. |
 | [specs/festival-import-v1.md](specs/festival-import-v1.md) | Built (slices 56.1 to 56.3): festival series upload through the tour import. |
 | [specs/special-set-types.md](specs/special-set-types.md) | Built 2026-12-15 (slices 75.1 to 75.9): flag only special sets, 16 types read from the lineup's words, shared on the edition. Four ambiguous set notes wait on Charlie in Data health. |
-| [specs/tour-names.md](specs/tour-names.md) | Approved by Charlie 2026-12-15: tour series and nights carry the tour name; nights "<tour> – <city>". Slices 77.1 to 77.4 built (Manage > Tools > Tour names); 77.5 (research list and data run) open. |
-| [specs/event-taxonomy-and-hierarchy.md](specs/event-taxonomy-and-hierarchy.md) | Approved by Charlie 2026-12-24: Brand/Artist › Series › Edition parent model (`brands.artist_keys`, `event_series.artist_keys`), taxonomy-driven titles & ticket stubs, read-time structural headliner inheritance, bidirectional Manage breadcrumbs, and multi-stop tour callouts. |
-| [specs/festival-logos.md](specs/festival-logos.md) | Festival logos on `brands` (with `event_series` override), bounding-box `scale-down` WebP variants in R2, 3-mode `logo_treatment` (`full_color`, `mono_dark`, `mono_light`), client-side SVG rasterization, immutable undo retention, and `/logos/*` public serving. |
+| [specs/tour-names.md](specs/tour-names.md) | Built 2026-12-15 (slices 77.1 to 77.6, plus derived `Day N` / `Afterparty` stop names in slice 82.7): tour series and nights carry the tour name; nights `"<tour> – <city>"`. |
+| [specs/event-taxonomy-and-hierarchy.md](specs/event-taxonomy-and-hierarchy.md) | Built (slices 82.1 to 82.7; migrations `0087`, `0102`): Brand/Artist › Series › Edition parent model (`brands.artist_keys`, `event_series.artist_keys`, `event_editions.artist_keys`), taxonomy-driven titles & ticket stubs, read-time structural headliner inheritance, bidirectional Manage breadcrumbs, and multi-stop tour callouts. |
+| [specs/festival-logos.md](specs/festival-logos.md) | Built (migrations `0103`, `0104`): festival logos on `brands` (with `event_series` override), bounding-box `scale-down` WebP variants in R2, 3-mode `logo_treatment` (`full_color`, `mono_dark`, `mono_light`), client-side SVG rasterization, immutable undo retention, and `/logos/*` public serving. |
 | [specs/gig-poster-studio.md](specs/gig-poster-studio.md) | Built 2026-12-29 (slices 87.1 to 87.3): client-side interactive 4-template Gig Poster Studio (`Swiss`, `Riso Bill`, `Tour Print`, `Thermal`), 5 ink/paper presses, deterministic Canvas 2D 4:5 and 9:16 PNG export, `Share-Safe` privacy default with local `Personal Keepsake` slots, and `Stats` / `YearStory` / `Share` integration. |
 | [specs/pass2-db-architecture-refactor.md](specs/pass2-db-architecture-refactor.md) | Migrations through `0100` complete (including `source_documents.body` dropped after full R2 drain in PR #1853). |
 | [specs/format-and-badges.md](specs/format-and-badges.md) | Built 2026-12-10 (slices 70.1 to 70.10; migration 0081) and Stats › Patterns upgraded 2027-01-01 (slices 88.16–88.17): Format is one shared edition value from a fixed list; badges worked out per person at read time, surfaced in the Patterns Graphic & Pictograph Data Studio. |
@@ -28,12 +28,12 @@ Active specs, backlog items, and `AGENTS.md`-referenced specs:
 | [specs/system-audit-optimizations.md](specs/system-audit-optimizations.md) | Built (slices 57.1 to 57.3): Cloudflare, Supabase, cron, and API/UI optimizations. |
 | [specs/r2-egress-snapshots.md](specs/r2-egress-snapshots.md) | Parked 2026-12-22: optional future R2 offloads (shared catalog snapshots, genre reference bundle, public `/s/:code` share page cache, and `source_documents.body`) if Supabase egress or DB size warrants it. |
 | [specs/artist-portraits.md](specs/artist-portraits.md) | Built (slices 59.1 to 59.8; migrations 0071, 0073): canonical artist portraits via MusicBrainz `url-rels` and Spotify `GET /v1/artists/{id}`. Wikidata/Wikimedia fallbacks and Ticket Stub Portraits deferred. |
-| [specs/artist-photo-showcase.md](specs/artist-photo-showcase.md) | Built 2026-12-08 (slices 62.1 to 62.8; migration 0076) and §5 upgraded 2027-01-01 (slices 88.4–88.5): artist page cover, event header banner, 5-theme shareable Artists Photos poster studio + Canvas 2D PNG export + `/s/<code>/artists`, share card and link preview, year in review. |
+| [specs/artist-photo-showcase.md](specs/artist-photo-showcase.md) | Built 2026-12-08 (slices 62.1 to 62.8; migrations 0076, 0101), §5 upgraded 2027-01-01 (slices 88.4–88.5), and Artist Dossier upgraded 2027-01-02 (slice 88.36): graphic `ArtistPage` dossier, event header banner, 5-theme shareable Artists Photos poster studio + Canvas 2D PNG export + `/s/<code>/artists`, share card and link preview, year in review. |
 | [specs/brand-links.md](specs/brand-links.md) | Built 2026-12-08 (slices 63.1 and 63.2, no migration): Manage › Global archive › Brands lists each brand's series and all their editions as links, folded until tapped. |
 | [specs/ticket-currency.md](specs/ticket-currency.md) | Built (slices 64.1 to 64.5; migration 0077): ticket prices keep their currency (CA$, €, £), with a rough US figure from daily cached rates. |
 | [specs/artist-data-hygiene.md](specs/artist-data-hygiene.md) | Built (slices 60.1 to 60.8; migrations 0072, 0074): letter folding, `" x "` guard, key guard, ambiguous matches, same-date editions, "Same artist?" panel. |
-| [specs/spotlight-panel.md](specs/spotlight-panel.md) | Built 2026-12-07 (slices 61.1 to 61.4): rotating Spotlight panel replacing "Coming up" in Stats > Lately. |
-| [specs/surprise-guests.md](specs/surprise-guests.md) | Approved 2026-12-15 (slices 76.1 to 76.9). Built: personal guests, artist links, event detail, Artists list, ticket stub and CSV, migration 0085, shared lineup store, guests kept through re-checks (76.1 to 76.6, 76.9, 76.10). Open: renames and merges keep guests (76.12), Global Editions (76.11), roll-up (76.7) and setlist.fm offers (76.8). |
+| [specs/spotlight-panel.md](specs/spotlight-panel.md) | Built 2026-12-07 (slices 61.1 to 61.4) and upgraded 2027-01-01 (slice 88.26): graphic rotating Spotlight panel replacing "Coming up" in Stats > Lately. |
+| [specs/surprise-guests.md](specs/surprise-guests.md) | Built (slices 76.1 to 76.14; migration 0085): personal guests, artist links, event detail, Artists list & dossier, ticket stub and CSV, shared lineup store, Global Editions, member roll-up, setlist.fm guests, rename/merge preservation, and linked-event offers. |
 | [specs/who-i-saw-lineup.md](specs/who-i-saw-lineup.md) | Built 2026-11-28 (Slices 52.1 to 52.3, auto-link fixes 52.1217 to 52.1225). The draft-edition catch-up is still running. |
 | [specs/canonical-genres.md](specs/canonical-genres.md) | Built (Slices 35.1 to 35.12, migration 0059). `AGENTS.md` links its rules here. |
 | [specs/genre-taxonomy-phase-a.md](specs/genre-taxonomy-phase-a.md) | Built (Slices 39.1 to 39.10, migration 0063). `AGENTS.md` links its rules here. |
@@ -48,7 +48,7 @@ Active specs, backlog items, and `AGENTS.md`-referenced specs:
 | [specs/verify-by-default.md](specs/verify-by-default.md) | Built. `AGENTS.md` links its rules here. |
 | [specs/stubsets-rename.md](specs/stubsets-rename.md) | Stages 1 to 3 built 2026-11-28 (logo; names, wording, emails, file names; landing lockup and social card). |
 | [specs/event-fetch-upgrade-prd.md](specs/event-fetch-upgrade-prd.md) | Built: Stages 0 to 5, including Stage 4b deep search (slices 71.1 and 71.2, PR #1578). |
-| [specs/muse-free-week.md](specs/muse-free-week.md) | Built (69.1, 69.2). The free week ends 2026-12-15 and the reader returns to Gemini by itself at 8 PM Pacific. |
+| [specs/muse-free-week.md](specs/muse-free-week.md) | Built & ended (slices 69.1–69.2; reader reset to Gemini in slice 77.18 after the 2026-12-15 trial ended). |
 | [specs/model-trials.md](specs/model-trials.md) | Built (69.3): any OpenAI-style AI model by settings, with a trial end time, and adopting it. |
 | [specs/global-editions-admin-spec.md](specs/global-editions-admin-spec.md) | Slices 1 to 4 built. Slice 5 (component reuse) not planned yet. |
 | [specs/unified-enrichment-pipeline.md](specs/unified-enrichment-pipeline.md) | Built & verified live (Slices 1–3, PRs `#1839`–`#1845`, plus hotfixes `#1848`, `#1851`, `#1855`; `cf-placement: remote-IAD`). Slice 4 (Tavily `/extract`) deferred pending live `fetchBlockedCount` telemetry. |
