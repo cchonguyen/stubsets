@@ -1,27 +1,25 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, CalendarRange, Grid3x3, ListOrdered, Map as MapIcon, Table2, TriangleAlert, Waves } from 'lucide-react';
+import { CalendarDays, CalendarRange, Grid3x3, Map as MapIcon, Table2, TriangleAlert, Waves } from 'lucide-react';
 import { FilterButton, FilterPanel, FilterSelect } from '../ui/FilterControls';
 import { Tabs, type TabItem } from '../ui/Tabs';
 import type { LineupFacts, LineupSummary, LoggedEvent } from '../../services/lineupApi';
 import { activeFilterCount, EMPTY_FILTERS, filterEvents, filterOptions, filtersFromQuery, filtersToQuery, TableFilters } from '../../services/table';
 import { buildTimelineModel, firstToConfirm, monthFromQuery, monthToQuery, TimelineRange } from '../../services/timeline';
 import type { TimelinePage } from '../../services/nav';
-import { AgendaView } from './AgendaView';
 import { HeatmapView } from './HeatmapView';
 import { MonthView } from './MonthView';
 import { RiverView } from './RiverView';
 import { MapView } from '../MapView';
 import { NoDateTray } from './parts';
 
-// One Explore page ("Journey") for chronological & geographic views (Agenda,
-// Month, Heatmap, River, Map). The shared timeline filters, "to confirm" chip,
-// "Open in Table" and NoDateTray stay put across the four time views; Map brings
-// its own city/genre filters and travel playback.
+// One Explore page ("Journey") for calendar & geographic views (Month, Heatmap,
+// River, Map). The shared timeline filters, "to confirm" chip, "Open in Archive"
+// and NoDateTray stay put across the three time views; Map brings its own
+// city/genre filters and travel playback.
 
 interface TimelineTabProps {
   mode: TimelinePage;
   onModeChange: (mode: TimelinePage) => void;
-  focusEventId?: string | null; // Opened from the "to confirm" chip on another view
   events: LoggedEvent[];
   went: LoggedEvent[];
   lineups: Record<string, LineupSummary>;
@@ -32,7 +30,6 @@ interface TimelineTabProps {
 }
 
 const JOURNEY_TABS: Array<TabItem<TimelinePage>> = [
-  { value: 'agenda', label: 'Agenda', icon: ListOrdered },
   { value: 'month', label: 'Month', icon: CalendarDays },
   { value: 'heatmap', label: 'Heatmap', icon: Grid3x3 },
   { value: 'river', label: 'River', icon: Waves },
@@ -46,7 +43,6 @@ const ALL: TimelineRange = { kind: 'all' };
 export const TimelineTab: React.FC<TimelineTabProps> = ({
   mode,
   onModeChange,
-  focusEventId = null,
   events,
   went,
   lineups,
@@ -56,7 +52,6 @@ export const TimelineTab: React.FC<TimelineTabProps> = ({
   onShowInAgenda,
 }) => {
   const [filters, setFilters] = useState<TableFilters>(() => filtersFromQuery(window.location.search));
-  const [selectedEventId, setSelectedEventId] = useState<string | null>(focusEventId);
   const [showFilters, setShowFilters] = useState(() => activeFilterCount(filters) > 0);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const today = new Date().toISOString().slice(0, 10);
@@ -94,11 +89,7 @@ export const TimelineTab: React.FC<TimelineTabProps> = ({
             <div className="flex items-center gap-3 text-xs">
               {model.toConfirm > 0 && confirmId && (
                 <button
-                  onClick={() => {
-                    // Agenda is where you answer, so the chip opens it at the first one.
-                    if (mode === 'agenda') setSelectedEventId(confirmId);
-                    else onShowInAgenda(confirmId);
-                  }}
+                  onClick={() => onShowInAgenda(confirmId)}
                   className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-warn px-3 font-semibold text-on-warn hover:brightness-110 sm:min-h-9"
                 >
                   <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" />
@@ -106,7 +97,7 @@ export const TimelineTab: React.FC<TimelineTabProps> = ({
                 </button>
               )}
               <button onClick={() => onOpenTable(tableQuery)} className="inline-flex min-h-11 items-center gap-1 text-text-muted hover:text-text sm:min-h-9">
-                <Table2 className="h-3.5 w-3.5" /> Open in Table
+                <Table2 className="h-3.5 w-3.5" /> Open in Archive
               </button>
             </div>
           ) : undefined
@@ -155,9 +146,6 @@ export const TimelineTab: React.FC<TimelineTabProps> = ({
 
           <NoDateTray events={model.undated} onOpen={onOpen} />
 
-          {mode === 'agenda' && (
-            <AgendaView model={model} size="large" range={ALL} selectedEventId={selectedEventId} onSelectEvent={setSelectedEventId} onOpen={onOpen} />
-          )}
           {mode === 'month' && <MonthView model={model} size="large" range={monthRange} onRangeChange={setMonthRange} onOpen={onOpen} />}
           {mode === 'river' && <RiverView model={model} size="large" range={ALL} onOpen={onOpen} onShowInAgenda={onShowInAgenda} />}
           {mode === 'heatmap' && (

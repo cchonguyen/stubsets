@@ -32,6 +32,8 @@ export interface TableCardGridProps {
   lineups: Record<string, LineupSummary>;
   editions: Record<string, LineupFacts>;
   sort: SortChoice;
+  grouped: boolean;
+  minimal: boolean;
   todayLine: number;
   today: string;
   mobileCols: 1 | 2;
@@ -123,6 +125,7 @@ interface EventTileProps {
   portraits: MemberPortraitsResponse;
   today: string;
   denseDesktop: boolean;
+  minimal: boolean;
   sample: boolean;
   onOpen: (id: string) => void;
 }
@@ -133,6 +136,7 @@ const EventTile: React.FC<EventTileProps> = ({
   portraits,
   today,
   denseDesktop,
+  minimal,
   sample,
   onOpen,
 }) => {
@@ -242,10 +246,12 @@ const EventTile: React.FC<EventTileProps> = ({
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 h-[48%] bg-gradient-to-b from-black/85 via-black/45 to-transparent"
       />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[46%] bg-gradient-to-t from-black/92 via-black/58 to-transparent"
-      />
+      {!minimal && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[46%] bg-gradient-to-t from-black/92 via-black/58 to-transparent"
+        />
+      )}
 
       {/* Header inside card */}
       <div
@@ -258,36 +264,40 @@ const EventTile: React.FC<EventTileProps> = ({
         >
           <EventTitle event={e} />
         </h3>
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          <span className="whitespace-nowrap font-mono text-[11px] leading-none tabular-nums text-white/85">
-            {compactDateLabel(e)}
-          </span>
-          {isUpcoming ? (
-            <span className="rounded-full bg-accent-fill px-1.5 py-0.5 text-[10px] font-semibold leading-none text-on-accent">
-              Soon
+        {!minimal && (
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <span className="whitespace-nowrap font-mono text-[11px] leading-none tabular-nums text-white/85">
+              {compactDateLabel(e)}
             </span>
-          ) : isFestival ? (
-            <span
-              className={`rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] font-medium leading-none text-white ${
-                denseDesktop ? 'lg:hidden' : ''
-              }`}
-            >
-              Fest
-            </span>
-          ) : null}
-        </div>
+            {isUpcoming ? (
+              <span className="rounded-full bg-accent-fill px-1.5 py-0.5 text-[10px] font-semibold leading-none text-on-accent">
+                Soon
+              </span>
+            ) : isFestival ? (
+              <span
+                className={`rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] font-medium leading-none text-white ${
+                  denseDesktop ? 'lg:hidden' : ''
+                }`}
+              >
+                Fest
+              </span>
+            ) : null}
+          </div>
+        )}
       </div>
 
       {/* Smaller footer metadata inside card: location/venue + list of artists */}
-      <div className={`absolute inset-x-0 bottom-0 z-10 space-y-0.5 ${padCls}`}>
-        {place && (
-          <div className="flex min-w-0 items-center gap-1 text-xs text-white/85" title={place}>
-            <MapPin className="h-3.5 w-3.5 shrink-0 opacity-85" aria-hidden="true" />
-            <span className={`truncate ${!e.venue ? 'italic' : ''}`}>{place}</span>
-          </div>
-        )}
-        <CardActs seen={e.seen} />
-      </div>
+      {!minimal && (
+        <div className={`absolute inset-x-0 bottom-0 z-10 space-y-0.5 ${padCls}`}>
+          {place && (
+            <div className="flex min-w-0 items-center gap-1 text-xs text-white/85" title={place}>
+              <MapPin className="h-3.5 w-3.5 shrink-0 opacity-85" aria-hidden="true" />
+              <span className={`truncate ${!e.venue ? 'italic' : ''}`}>{place}</span>
+            </div>
+          )}
+          <CardActs seen={e.seen} />
+        </div>
+      )}
     </button>
   );
 };
@@ -296,6 +306,8 @@ export const TableCardGrid: React.FC<TableCardGridProps> = ({
   rows,
   editions,
   sort,
+  grouped,
+  minimal,
   todayLine,
   today,
   mobileCols,
@@ -323,6 +335,7 @@ export const TableCardGrid: React.FC<TableCardGridProps> = ({
           portraits={portraits}
           today={today}
           denseDesktop={denseDesktop}
+          minimal={minimal}
           sample={sample}
           onOpen={onOpen}
         />
@@ -357,7 +370,7 @@ export const TableCardGrid: React.FC<TableCardGridProps> = ({
       </section>
     ));
 
-  if (sort === 'seen') {
+  if (!grouped || sort === 'seen') {
     return renderTileList(rows);
   }
 
