@@ -56,6 +56,10 @@ const escapeHtml = (s: string) =>
 const readThemeLight = (): boolean =>
   typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light';
 
+// Optional CARTO Basemaps key injected at Vite build time (Cloudflare Workers Builds -> Build variables).
+// When unset (e.g. local dev or PR previews), Minimal mode falls back to keyless Esri Gray Canvas tiles.
+const CARTO_API_KEY = (import.meta.env.VITE_CARTO_API_KEY ?? '').trim();
+
 // City points are kept in this browser so the geocoder is asked once per city.
 const CACHE_KEY = 'livearchive.cityPoints.v1';
 const loadPoints = (): Points => {
@@ -271,44 +275,58 @@ export const MapView: React.FC<MapViewProps> = ({ events, lineups, editions, onO
   const stageRef = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
-  const tileLayer = useRef<L.TileLayer | null>(null);
+  const tileGroup = useRef<L.LayerGroup | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
 
   useEffect(() => {
     if (!box.current || map.current) return;
     map.current = L.map(box.current, { worldCopyJump: true, zoomControl: true, attributionControl: false }).setView([30, -40], 2);
+    tileGroup.current = L.layerGroup().addTo(map.current);
     layer.current = L.layerGroup().addTo(map.current);
     return () => {
       map.current?.remove();
       map.current = null;
-      tileLayer.current = null;
+      tileGroup.current = null;
       layer.current = null;
     };
   }, []);
 
   // Swap basemap cleanly on Minimal/Streets toggle or Dark/Light theme switch.
   useEffect(() => {
-    const m = map.current;
-    if (!m) return;
-    if (tileLayer.current) {
-      tileLayer.current.remove();
-      tileLayer.current = null;
+    const group = tileGroup.current;
+    if (!group) return;
+    group.clearLayers();
+    if (basemap === 'minimal') {
+      if (CARTO_API_KEY) {
+        const style = isLight ? 'light_all' : 'dark_all';
+        const carto = L.tileLayer(
+          `https://{s}.basemaps.cartocdn.com/rastertiles/${style}/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(CARTO_API_KEY)}`,
+          { subdomains: 'abcd', maxZoom: 20 },
+        );
+        carto.addTo(group);
+        carto.bringToBack();
+      } else {
+        const variant = isLight ? 'World_Light_Gray' : 'World_Dark_Gray';
+        const base = L.tileLayer(
+          `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${variant}_Base/MapServer/tile/{z}/{y}/{x}`,
+          { maxZoom: 16 },
+        );
+        const labels = L.tileLayer(
+          `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${variant}_Reference/MapServer/tile/{z}/{y}/{x}`,
+          { maxZoom: 16 },
+        );
+        base.addTo(group);
+        labels.addTo(group);
+        base.bringToBack();
+      }
+    } else {
+      const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        className: 'map-tiles-osm',
+        maxZoom: 19,
+      });
+      osm.addTo(group);
+      osm.bringToBack();
     }
-    const next =
-      basemap === 'minimal'
-        ? L.tileLayer(
-            isLight
-              ? 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
-              : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-            { subdomains: 'abcd', maxZoom: 20 },
-          )
-        : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            className: 'map-tiles-osm',
-            maxZoom: 19,
-          });
-    next.addTo(m);
-    next.bringToBack();
-    tileLayer.current = next;
   }, [basemap, isLight]);
 
   const fitAll = useCallback(() => {
@@ -775,17 +793,32 @@ export const MapView: React.FC<MapViewProps> = ({ events, lineups, editions, onO
 
           {/* Bottom-right Attribution */}
           <div className="pointer-events-auto absolute bottom-1 right-1 z-[400] rounded-control bg-surface-1/90 px-1.5 py-0.5 font-mono text-[10px] text-text-muted">
-            &copy;{' '}
-            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="text-text underline">
-              OpenStreetMap
-            </a>
-            {basemap === 'minimal' && (
+            {basemap === 'minimal' && !CARTO_API_KEY ? (
               <>
-                {' · '}
                 &copy;{' '}
-                <a href="https://carto.com/attributions" target="_blank" rel="noreferrer" className="text-text underline">
-                  CARTO
+                <a href="https://www.esri.com/" target="_blank" rel="noreferrer" className="text-text underline">
+                  Esri
                 </a>
+                , HERE, Garmin,{' '}
+                <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="text-text underline">
+                  OpenStreetMap
+                </a>
+              </>
+            ) : (
+              <>
+                &copy;{' '}
+                <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="text-text underline">
+                  OpenStreetMap
+                </a>
+                {basemap === 'minimal' && (
+                  <>
+                    {' · '}
+                    &copy;{' '}
+                    <a href="https://carto.com/attributions" target="_blank" rel="noreferrer" className="text-text underline">
+                      CARTO
+                    </a>
+                  </>
+                )}
               </>
             )}
           </div>
