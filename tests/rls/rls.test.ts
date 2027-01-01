@@ -1,29 +1,69 @@
-import { test } from 'node:test';
+import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-// Row level security against a real Postgres. Skipped unless RLS_PG names a
-// server where a scratch database may be made, as psql environment settings,
-// e.g. RLS_PG="PGHOST=/tmp/pgt PGPORT=5544 PGUSER=pgtest". It builds the
-// database `concert_rls_test` from tests/rls/stub.sql (a minimal Supabase) and
-// the migrations in order, then queries as the `authenticated` role with a
-// member's id in the JWT claims, the way a member's request reaches Postgres.
+// Row level security, full migration replay, backup FK safety, and RPC privilege
+// contracts against a real Postgres. Skipped unless RLS_PG names a server where
+// scratch databases may be made, either as psql KEY=VALUE pairs (e.g.
+// RLS_PG="PGHOST=/tmp/pgt PGPORT=5544 PGUSER=pgtest") or a postgres:// URL.
 
-const pg = process.env.RLS_PG;
-const env = pg ? { ...process.env, ...Object.fromEntries(pg.split(/\s+/).map((kv) => kv.split('='))) } : process.env;
-const migration = (name: string) => path.resolve('supabase/migrations', name);
-const psql = (db: string, args: string[], input?: string) => execFileSync('psql', ['-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', db, ...args], { env, input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+const pg = process.env.RLS_PG?.trim() ?? '';
+
+function parsePgEnv(raw: string): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = { ...process.env };
+  if (!raw) return out;
+  if (/^postgres(?:ql)?:\/\//i.test(raw)) {
+    const u = new URL(raw);
+    if (u.hostname) out.PGHOST = u.hostname;
+    if (u.port) out.PGPORT = u.port;
+    if (u.username) out.PGUSER = decodeURIComponent(u.username);
+    if (u.password) out.PGPASSWORD = decodeURIComponent(u.password);
+    return out;
+  }
+  for (const kv of raw.split(/\s+/)) {
+    const eq = kv.indexOf('=');
+    if (eq > 0) out[kv.slice(0, eq)] = kv.slice(eq + 1);
+  }
+  return out;
+}
+
+function findPsql(): string {
+  const which = spawnSync('which', ['psql'], { encoding: 'utf8' });
+  if (which.status === 0 && which.stdout.trim()) return which.stdout.trim();
+  for (const dir of [
+    '/opt/homebrew/opt/postgresql@18/bin',
+    '/opt/homebrew/opt/postgresql@17/bin',
+    '/opt/homebrew/opt/postgresql@16/bin',
+    '/usr/local/opt/postgresql@16/bin',
+  ]) {
+    const candidate = path.join(dir, 'psql');
+    if (existsSync(candidate)) return candidate;
+  }
+  return 'psql';
+}
+
+const env = parsePgEnv(pg);
+const PSQL = findPsql();
+const migrationsDir = path.resolve('supabase/migrations');
+const migration = (name: string) => path.join(migrationsDir, name);
+const psql = (db: string, args: string[], input?: string) =>
+  execFileSync(PSQL, ['-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', db, ...args], {
+    env,
+    input,
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
 
 const OWNER = '00000000-0000-0000-0000-000000000001';
 const ANN = '00000000-0000-0000-0000-000000000002';
 const BOB = '00000000-0000-0000-0000-000000000003';
 
 // Runs sql as `authenticated` with this member's claims; returns output, or the error text.
-function as(user: string, sql: string): string {
+function as(user: string, sql: string, db = 'concert_rls_test'): string {
   try {
-    return psql('concert_rls_test', [], `set role authenticated; set request.jwt.claim.sub = '${user}'; ${sql}`).trim();
+    return psql(db, [], `set role authenticated; set request.jwt.claim.sub = '${user}'; ${sql}`).trim();
   } catch (err: any) {
     return `ERROR ${String(err.stderr ?? err.message)}`;
   }
@@ -31,6 +71,7 @@ function as(user: string, sql: string): string {
 
 test('row level security: members see and change only their own rows', { skip: !pg && 'set RLS_PG to run' }, () => {
   psql('postgres', ['-c', 'drop database if exists concert_rls_test', '-c', 'create database concert_rls_test']);
+  psql('concert_rls_test', ['-c', 'alter database concert_rls_test set search_path to public, extensions']);
   const db = (file: string) => psql('concert_rls_test', ['-f', file]);
   db(path.resolve('tests/rls/stub.sql'));
   for (const m of ['0002_source_first_lineups.sql', '0003_event_log.sql', '0004_email_imports.sql', '0006_app_settings.sql', '0014_entities.sql', '0015_share_links.sql', '0016_entity_labels.sql', '0017_members_and_user_id.sql']) db(migration(m));
@@ -118,4 +159,207 @@ test('row level security: members see and change only their own rows', { skip: !
   assert.equal(as('', `select count(*) from logged_events;`), '0');
   // 0018 left user_id required.
   assert.match(as(OWNER, `insert into logged_events(id, name, user_id) values ('n', 'n', null);`), /null value|row-level security/);
+});
+
+// Full-schema replay (0002..latest) against a fresh scratch database.
+// Migration 0069 failed on Postgres because of an ungrouped column in a subquery and was
+// superseded in full by 0070; never edit historical applied migrations, so skip only 0069.
+const FULL_DB = 'concert_migrations_test';
+const SKIPPED_MIGRATION = '0069_merge_editions_dedupe_solo.sql';
+const SUPERSEDING_MIGRATION = '0070_dedupe_solo_performances_cleanup.sql';
+
+describe('full migration replay (0002..latest)', { skip: !pg && 'set RLS_PG to run' }, () => {
+  before(() => {
+    psql('postgres', ['-c', `drop database if exists ${FULL_DB}`, '-c', `create database ${FULL_DB}`]);
+    psql(FULL_DB, ['-c', `alter database ${FULL_DB} set search_path to public, extensions`]);
+    psql(FULL_DB, ['-f', path.resolve('tests/rls/stub.sql')]);
+
+    const files = readdirSync(migrationsDir)
+      .filter((f) => f.endsWith('.sql'))
+      .sort();
+    assert.ok(files.includes(SUPERSEDING_MIGRATION), `expected ${SUPERSEDING_MIGRATION} to supersede ${SKIPPED_MIGRATION}`);
+
+    for (const file of files) {
+      if (file === SKIPPED_MIGRATION) continue;
+      psql(FULL_DB, ['-f', migration(file)]);
+      if (file === '0017_members_and_user_id.sql') {
+        psql(
+          FULL_DB,
+          [],
+          `insert into auth.users(id, email) values
+             ('${OWNER}','owner@x'),
+             ('${ANN}','ann@x'),
+             ('${BOB}','bob@x');
+           insert into members(email, user_id, role) values
+             ('owner@x','${OWNER}','owner'),
+             ('ann@x','${ANN}','member'),
+             ('bob@x','${BOB}','member');`,
+        );
+      }
+    }
+  });
+
+  after(() => {
+    psql('postgres', ['-c', `drop database if exists ${FULL_DB}`]);
+  });
+
+  test('post-latest-migration RLS isolation holds across core member tables', () => {
+    const V1 = '10000000-0000-4000-8000-000000000101';
+    assert.ok(!as(ANN, `insert into logged_events(id, name, user_id) values ('ev-ann', 'Ann Show', '${ANN}');`, FULL_DB).startsWith('ERROR'));
+    assert.ok(!as(BOB, `insert into logged_events(id, name, user_id) values ('ev-bob', 'Bob Show', '${BOB}');`, FULL_DB).startsWith('ERROR'));
+    assert.equal(as(ANN, `select string_agg(id, ',' order by id) from logged_events;`, FULL_DB), 'ev-ann');
+    assert.equal(as(BOB, `select string_agg(id, ',' order by id) from logged_events;`, FULL_DB), 'ev-bob');
+    assert.match(as(ANN, `insert into logged_events(id, name, user_id) values ('ev-forged', 'Forged', '${BOB}');`, FULL_DB), /row-level security/);
+
+    assert.ok(!as(ANN, `insert into user_entities(user_id, id, kind, name, name_normalized) values ('${ANN}', '${V1}', 'venue', 'Forum', 'forum');`, FULL_DB).startsWith('ERROR'));
+    assert.equal(as(BOB, `select count(*) from user_entities;`, FULL_DB), '0');
+    assert.match(as(BOB, `insert into user_entities(user_id, id, kind, name, name_normalized) values ('${ANN}', '10000000-0000-4000-8000-000000000102', 'venue', 'Bad', 'bad');`, FULL_DB), /row-level security/);
+
+    assert.ok(!as(ANN, `insert into logged_event_sets(user_id, logged_event_id, artist_key, custom_artist_name) values ('${ANN}', 'ev-ann', 'artist-a', 'Artist A');`, FULL_DB).startsWith('ERROR'));
+    assert.equal(as(BOB, `select count(*) from logged_event_sets;`, FULL_DB), '0');
+    assert.match(as(BOB, `insert into logged_event_sets(user_id, logged_event_id, artist_key, custom_artist_name) values ('${ANN}', 'ev-ann', 'artist-b', 'Artist B');`, FULL_DB), /row-level security/);
+
+    assert.ok(!as(ANN, `insert into share_links(id, code_hash, settings, user_id) values ('sh-ann', 'hash-ann', '{}', '${ANN}');`, FULL_DB).startsWith('ERROR'));
+    assert.equal(as(BOB, `select count(*) from share_links;`, FULL_DB), '0');
+
+    assert.ok(!as(ANN, `insert into user_settings(user_id, key, data) values ('${ANN}', 'pref', '"a"');`, FULL_DB).startsWith('ERROR'));
+    assert.equal(as(BOB, `select count(*) from user_settings;`, FULL_DB), '0');
+
+    assert.match(as(ANN, `select count(*) from members;`, FULL_DB), /permission denied/);
+    assert.match(as(OWNER, `select count(*) from members;`, FULL_DB), /permission denied/);
+    assert.match(as(ANN, `select count(*) from access_requests;`, FULL_DB), /permission denied/);
+    assert.match(as(OWNER, `select count(*) from access_requests;`, FULL_DB), /permission denied/);
+  });
+
+  test('backup FK safety: no non-excluded public table holds a foreign key to an excluded backup table', () => {
+    const workflow = readFileSync(path.resolve('.github/workflows/supabase-backup.yml'), 'utf8');
+    const excluded = [...new Set([...workflow.matchAll(/--exclude-table-data=public\.([a-z0-9_]+)/g)].map((m) => m[1]))].sort();
+    for (const required of ['lookup_jobs', 'performer_claims', 'source_response_cache', 'quota_ledger']) {
+      assert.ok(excluded.includes(required), `expected ${required} in supabase-backup.yml --exclude-table-data list (got: ${excluded.join(', ')})`);
+    }
+    const excludedSqlList = excluded.map((t) => `'${t}'`).join(', ');
+    const out = psql(
+      FULL_DB,
+      [],
+      `select c.conname || '|' || cl.relname || '|' || ref.relname
+       from pg_constraint c
+       join pg_class cl on cl.oid = c.conrelid
+       join pg_namespace ns on ns.oid = cl.relnamespace
+       join pg_class ref on ref.oid = c.confrelid
+       join pg_namespace rns on rns.oid = ref.relnamespace
+       where c.contype = 'f'
+         and ns.nspname = 'public'
+         and rns.nspname = 'public'
+         and ref.relname in (${excludedSqlList})
+         and cl.relname not in (${excludedSqlList})
+       order by 1;`,
+    ).trim();
+    assert.equal(out, '', `Found foreign key(s) from non-excluded table(s) to excluded backup table(s):\n${out}`);
+  });
+
+  test('RPC privilege contract: anon, authenticated, and service_role grants match post-#1917 contract', () => {
+    const rows = psql(
+      FULL_DB,
+      [],
+      `select p.proname
+         || '|' || p.prosecdef
+         || '|' || has_function_privilege('anon', p.oid, 'EXECUTE')
+         || '|' || has_function_privilege('authenticated', p.oid, 'EXECUTE')
+         || '|' || has_function_privilege('service_role', p.oid, 'EXECUTE')
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public'
+         and p.prorettype <> 'trigger'::regtype
+       order by p.proname, p.oid;`,
+    )
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [name, secdef, anon, auth, svc] = line.split('|');
+        const isTrue = (v: string) => v === 'true' || v === 't';
+        return { name, secdef: isTrue(secdef), anon: isTrue(anon), auth: isTrue(auth), svc: isTrue(svc) };
+      });
+
+    const byName = new Map<string, typeof rows[number]>();
+    for (const r of rows) byName.set(r.name, r);
+
+    const noAnonExact = new Set([
+      'artists_needing_portraits',
+      'portraits_needing_large',
+      'get_member_events_bundle',
+      'logged_event_sets_as_json',
+      'sync_logged_event_sets',
+      'stamp_unset_event_weekend',
+      'owner_user_id',
+      'seen_act_names',
+    ]);
+    const noAnonPrefixes = [
+      'canonical_',
+      'access_request_',
+      'artist_genres_',
+      'artist_orbits_',
+      'genre_vocabulary_',
+      'genre_relations_',
+      'merge_',
+      'reader_',
+      'tour_',
+    ];
+
+    const anonViolations = rows
+      .filter(
+        (r) =>
+          r.anon &&
+          (r.secdef || noAnonExact.has(r.name) || noAnonPrefixes.some((prefix) => r.name.startsWith(prefix))),
+      )
+      .map((r) => r.name);
+    assert.deepEqual(anonViolations, [], `anon must not have EXECUTE on privileged RPCs: ${anonViolations.join(', ')}`);
+
+    const memberReadRpcs = ['get_member_events_bundle', 'logged_event_sets_as_json'];
+    for (const name of memberReadRpcs) {
+      const fn = byName.get(name);
+      assert.ok(fn, `expected public function ${name}`);
+      assert.equal(fn.anon, false, `${name}: anon must not execute`);
+      assert.equal(fn.auth, true, `${name}: authenticated must execute`);
+      assert.equal(fn.svc, true, `${name}: service_role must execute`);
+    }
+
+    const serviceRoleOnlyRpcs = [
+      'canonical_artist_fingerprint',
+      'canonical_apply_artist_change',
+      'canonical_undo_artist_change',
+      'canonical_artist_cleanup',
+      'canonical_artist_edition_counts',
+      'canonical_community_counts',
+      'access_request_submit',
+      'access_request_state',
+      'access_request_set',
+      'access_request_removed',
+      'merge_editions',
+      'merge_canonical_series',
+      'tour_commit',
+      'reader_preflight',
+      'reader_settle',
+      'artist_genres_write',
+      'artist_orbits_write',
+      'artist_orbits_undo',
+      'genre_vocabulary_write',
+      'sync_logged_event_sets',
+      'stamp_unset_event_weekend',
+    ];
+    for (const name of serviceRoleOnlyRpcs) {
+      const fn = byName.get(name);
+      assert.ok(fn, `expected public function ${name}`);
+      assert.equal(fn.anon, false, `${name}: anon must not execute`);
+      assert.equal(fn.auth, false, `${name}: authenticated must not execute`);
+      assert.equal(fn.svc, true, `${name}: service_role must execute`);
+    }
+
+    for (const name of ['tour_suggest']) {
+      const fn = byName.get(name);
+      assert.ok(fn, `expected public function ${name}`);
+      assert.equal(fn.anon, false, `${name}: anon must not execute`);
+      assert.equal(fn.svc, true, `${name}: service_role must execute`);
+    }
+  });
 });
