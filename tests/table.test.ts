@@ -5,10 +5,12 @@ import {
   actsInOrder,
   applyWherePatch,
   EMPTY_FILTERS,
+  eventYearMonth,
   filterEvents,
   filterOptions,
   filtersFromQuery,
   filtersToQuery,
+  groupEventsByYearMonth,
   needsOf,
   nextSort,
   summarize,
@@ -315,4 +317,66 @@ test('whereOptions cascades Country -> State -> City -> Venue and applyWherePatc
     { country: 'US' },
   );
   assert.deepEqual(kept, { country: 'US', region: 'CA', city: 'Los Angeles, CA', venue: 'LA Coliseum' });
+});
+
+test('eventYearMonth reads startDate first, then explicit year/month, keeping missing parts null', () => {
+  assert.deepEqual(eventYearMonth({ startDate: '2026-10-24', year: 2025, month: 1 }), { year: 2026, month: 10 });
+  assert.deepEqual(eventYearMonth({ year: 2024, month: 6 }), { year: 2024, month: 6 });
+  assert.deepEqual(eventYearMonth({ year: 2024 }), { year: 2024, month: null });
+  assert.deepEqual(eventYearMonth({ year: 2024, month: 13 }), { year: 2024, month: null });
+  assert.deepEqual(eventYearMonth({}), { year: null, month: null });
+});
+
+test('groupEventsByYearMonth groups by Year then Month preserving sort order and handling partial dates', () => {
+  const sample = [
+    ev('oct-late', { name: 'Fred', startDate: '2026-10-24' }),
+    ev('oct-early', { name: 'Portola', startDate: '2026-10-10' }),
+    ev('aug', { name: 'Outside Lands', startDate: '2026-08-08' }),
+    ev('partial-2024', { name: 'Ambient Night', year: 2024 }),
+    ev('undated', { name: 'Mystery' }),
+  ];
+
+  const descGroups = groupEventsByYearMonth(sample);
+  assert.deepEqual(
+    descGroups.map((y) => ({
+      label: y.label,
+      count: y.count,
+      months: y.months.map((m) => ({ label: m.label, ids: ids(m.events) })),
+    })),
+    [
+      {
+        label: '2026',
+        count: 3,
+        months: [
+          { label: 'October', ids: ['oct-late', 'oct-early'] },
+          { label: 'August', ids: ['aug'] },
+        ],
+      },
+      {
+        label: '2024',
+        count: 1,
+        months: [{ label: 'Month not known', ids: ['partial-2024'] }],
+      },
+      {
+        label: 'No date yet',
+        count: 1,
+        months: [{ label: 'No date yet', ids: ['undated'] }],
+      },
+    ],
+  );
+
+  // Ascending date sort reverses group order automatically
+  const ascRows = filterEvents(sample, f({ sort: 'date', desc: false }));
+  const ascGroups = groupEventsByYearMonth(ascRows);
+  assert.deepEqual(
+    ascGroups.map((y) => ({
+      label: y.label,
+      months: y.months.map((m) => m.label),
+    })),
+    [
+      { label: '2024', months: ['Month not known'] },
+      { label: '2026', months: ['August', 'October'] },
+      { label: 'No date yet', months: ['No date yet'] },
+    ],
+  );
 });
