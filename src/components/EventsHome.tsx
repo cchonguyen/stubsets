@@ -1,10 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarClock, CalendarDays, CalendarHeart, Check, Clock, Mail, MapPin, Mic, Sparkles, Table2, Ticket, TriangleAlert, CircleHelp } from 'lucide-react';
 import type { LineupSummary, LoggedEvent } from '../services/lineupApi';
-import { dateConfirmations, placeLabel, whenLabel } from '../services/format';
+import { dateConfirmations, formatOf, isGuessedFormat, placeLabel, whenLabel } from '../services/format';
 import { homeSummary } from '../services/home';
+import { isFestivalCard, primaryAgendaArtist } from '../services/agendaRhythm';
+import { artistHue, artistInitials, resolveArtistPortraits, useMemberPortraits, type MemberPortraitsResponse } from '../services/portraits';
+import { isSampleMode } from '../services/sampleMode';
+import { eventTitle } from '../services/series';
 import { eventScale } from '../server/events/scale';
+import { formatGroupOf } from '../shared/formats';
 import { EventTitle } from './EventTitle';
+import { FestivalLogoMark } from './FestivalLogoMark';
+import { FORMAT_GROUP_COLOR, FormatPictograph } from './ui/ConcertIcons';
 import { Tabs } from './ui/Tabs';
 import { Ledger, type LedgerEdge } from './ui/Ledger';
 import { StubHeader } from './ui/StubHeader';
@@ -61,12 +68,90 @@ function hint(e: LoggedEvent, lineup: LineupSummary | undefined, researching: bo
   return null;
 }
 
-const Row: React.FC<{ event: LoggedEvent; lineup?: LineupSummary; researching: boolean; ask?: boolean; fresh?: boolean; onOpen: () => void }> = ({
+const SummaryMediaThumb: React.FC<{
+  event: LoggedEvent;
+  isFestival: boolean;
+  portraits: MemberPortraitsResponse;
+  sample: boolean;
+}> = ({ event, isFestival, portraits, sample }) => {
+  const titleText = eventTitle(event);
+  const primary = useMemo(() => (isFestival ? null : primaryAgendaArtist(event)), [event, isFestival]);
+  const resolved = useMemo(() => {
+    if (sample || isFestival || !primary) return null;
+    return resolveArtistPortraits({ key: primary.key, name: primary.name }, portraits, { size: 96 });
+  }, [sample, isFestival, primary, portraits]);
+  const photoUrl = resolved?.mode === 'single' ? resolved.items[0]?.url : undefined;
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [photoUrl]);
+
+  const showPhoto = Boolean(photoUrl) && !failed;
+  const showLogo = !sample && isFestival && Boolean(event.logoKey);
+  const initials = artistInitials(primary?.name ?? titleText);
+  const hue = useMemo(() => artistHue((primary?.key ?? titleText).toLowerCase()), [primary?.key, titleText]);
+
+  if (showPhoto) {
+    return (
+      <span aria-hidden="true" className="relative block h-9 w-9 shrink-0 overflow-hidden rounded-card border border-line-strong bg-surface-2">
+        <img
+          src={photoUrl}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(true)}
+          className="h-full w-full object-cover object-[50%_20%]"
+        />
+      </span>
+    );
+  }
+  if (showLogo) {
+    return (
+      <span
+        aria-hidden="true"
+        style={{ background: `radial-gradient(circle at 25% 20%, hsl(${hue} 52% 30% / 0.48), transparent 65%), var(--la-surface-2)` }}
+        className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-card border border-accent-tint-line p-1 text-text"
+      >
+        <FestivalLogoMark
+          logoKey={event.logoKey}
+          width={event.logoWidth}
+          height={event.logoHeight}
+          treatment={event.logoTreatment}
+          variant="512"
+          alt=""
+          decorative
+          className="max-h-full max-w-full"
+        />
+      </span>
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className={`hatch relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-card border border-line-strong font-mono text-[10px] font-bold tracking-wider ${
+        isFestival ? 'bg-accent-tint text-accent' : 'bg-surface-2 text-text-muted'
+      }`}
+    >
+      {initials}
+    </span>
+  );
+};
+
+const Row: React.FC<{
+  event: LoggedEvent;
+  lineup?: LineupSummary;
+  researching: boolean;
+  ask?: boolean;
+  fresh?: boolean;
+  portraits: MemberPortraitsResponse;
+  sample: boolean;
+  onOpen: () => void;
+}> = ({
   event,
   lineup,
   researching,
   ask,
   fresh,
+  portraits,
+  sample,
   onOpen,
 }) => {
   // Over and not confirmed: the one thing it needs is your answer.
@@ -75,11 +160,33 @@ const Row: React.FC<{ event: LoggedEvent; lineup?: LineupSummary; researching: b
   const seen = event.seen.map((s) => s.name);
   const scale = eventScale(event).kind;
   const kind = scale === 'festival' ? 'festival' : scale === 'concert' ? 'show' : 'unknown';
+  const isFest = isFestivalCard(event, scale);
   const edge: LedgerEdge = h?.tone === 'needs' ? 'needs' : kind === 'unknown' ? 'none' : kind;
+  const fmtLabel = formatOf(event);
+  const fmtGroup = formatGroupOf(event.editionFormat) ?? 'unset';
+  const inferredReason = isGuessedFormat(event.editionFormatReason) ? event.editionFormatReason?.reason : undefined;
   const pills = (
     <>
       {h && <HintPill tone={h.tone}>{h.text}</HintPill>}
-      <KindPill kind={kind} size="sm" />
+      {fmtLabel ? (
+        <span
+          className={`inline-flex h-[22px] shrink-0 items-center gap-1 rounded-control bg-surface-3 px-1.5 font-mono text-[10.5px] font-medium text-text ${
+            inferredReason ? 'hatch italic' : ''
+          }`}
+          title={inferredReason ? `Inferred: ${inferredReason}` : fmtLabel}
+        >
+          <span
+            style={{ color: fmtGroup === 'unset' ? 'var(--la-text-muted)' : FORMAT_GROUP_COLOR[fmtGroup] }}
+            className="inline-flex shrink-0 items-center"
+          >
+            <FormatPictograph group={fmtGroup} size={11} />
+          </span>
+          {inferredReason && <Sparkles className="h-2.5 w-2.5 shrink-0 text-text-muted" aria-hidden="true" />}
+          <span>{fmtLabel}</span>
+        </span>
+      ) : (
+        <KindPill kind={kind} size="sm" />
+      )}
     </>
   );
   return (
@@ -93,8 +200,9 @@ const Row: React.FC<{ event: LoggedEvent; lineup?: LineupSummary; researching: b
         {whenLabel(event) ?? 'Date unknown'}
         {(Boolean(event.dateConfirmed) || dateConfirmations(event).length > 0) && <Check className="ml-1 inline h-3 w-3 text-good" aria-label="Date confirmed" />}
       </span>
+      <SummaryMediaThumb event={event} isFestival={isFest} portraits={portraits} sample={sample} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-semibold text-text"><EventTitle event={event} /></span>
+        <span className="block truncate font-display text-[15px] font-semibold text-text"><EventTitle event={event} /></span>
         <span className="block truncate text-xs text-text-muted">
           {place}
           {place && seen.length > 0 && ' · '}
@@ -139,6 +247,8 @@ export const EventsHome: React.FC<EventsHomeProps> = ({
   onOpenTable,
 }) => {
   const today = new Date().toISOString().slice(0, 10);
+  const sample = isSampleMode();
+  const portraits = useMemberPortraits(sample ? 0 : events.length);
   const s = useMemo(() => homeSummary(events, lineups, today), [events, lineups, today]);
   const added = justAdded.map((id) => events.find((e) => e.id === id)).filter((e): e is LoggedEvent => Boolean(e));
   const addedIds = new Set(added.map((e) => e.id));
@@ -283,6 +393,8 @@ export const EventsHome: React.FC<EventsHomeProps> = ({
                       researching={open === 'confirm' ? false : researching.has(e.id)}
                       ask={open === 'confirm'}
                       fresh={e.id === freshId}
+                      portraits={portraits}
+                      sample={sample}
                       onOpen={() => onOpen(e.id)}
                     />
                   ))}
