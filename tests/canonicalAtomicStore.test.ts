@@ -190,6 +190,29 @@ test('Supabase Undo and fingerprint call their RPCs with the owner id for an own
   assert.equal(calls[1].args.p_history_id, 'h-1');
 });
 
+test('Supabase canonical RPCs use the service_role client even when owner scope has scope.db', async () => {
+  const service = stubDb((name) => ({
+    data: name === 'canonical_artist_fingerprint' ? 'fp-9' : { id: 'h-1', operation: 'canonical-rename', undone: true },
+    error: null,
+  }));
+  const user = stubDb(() => ({ data: null, error: { code: '42501', message: 'permission denied for function' } }));
+  const store = new SupabaseLineupStore(service.db, { userId: 'owner-1', role: 'owner', db: user.db });
+
+  assert.equal(await store.canonicalArtistFingerprint(fakeEntry), 'fp-9');
+  await store.applyCanonicalArtistChange(fakeEntry, 'fp-9');
+  await store.undoCanonicalArtistChange('h-1');
+
+  assert.equal(user.calls.length, 0);
+  assert.deepEqual(
+    service.calls.map((c) => [c.name, c.args.p_user_id]),
+    [
+      ['canonical_artist_fingerprint', 'owner-1'],
+      ['canonical_apply_artist_change', 'owner-1'],
+      ['canonical_undo_artist_change', 'owner-1'],
+    ],
+  );
+});
+
 test('Supabase maps P0409 to stale, 42501 to forbidden, anything else to generic', async () => {
   const cases: Array<[string, string, string]> = [
     ['P0409', 'stale', 'Preview is out of date; review it again'],

@@ -2884,10 +2884,12 @@ export class SupabaseLineupStore implements LineupStore {
 
   // Canonical artist apply and Undo (migration 0037). The RPCs check the owner, the fingerprint and the
   // current state themselves, under row locks. This side sends named parameters and maps the error codes.
-  // A member scope is refused here too, because a service-role call skips the SQL owner check.
+  // Migrations 0067 and 0090 restrict these SECURITY DEFINER RPCs to service_role, so enforce the owner
+  // check here and invoke them via this.db (matching every other RPC in SupabaseLineupStore).
+  // canonicalUserId() still passes p_user_id so owner-scoped tables stay scoped to the owner.
   private canonicalClient(): SupabaseClient {
     if (this.scope && this.scope.role !== 'owner') throw new CanonicalStoreError('forbidden', 'Only the owner can do this.');
-    return this.scope?.db ?? this.db;
+    return this.db;
   }
 
   private canonicalUserId(): string | null {
