@@ -13,10 +13,11 @@ import { linkedToEdition } from './autoLink';
 
 export const DRAFT_LINK_REASON = 'Draft edition from your entry';
 
-// The place and end date a member entry passes on to a shared edition: what the person typed, or what their own
-// ticket email says (a trusted source). A city, state or end date filled from the venue goes along only with that
-// venue. Without this, an entry imported from a ticket email carried no venue and could not find the shared edition.
-const OWN_SOURCES = new Set(['user', 'email']);
+// The place and end date a member entry passes on to a shared edition: what the person typed, what their own
+// ticket email says, or what they explicitly accepted from a Stage 1 candidate (discovered). A city or state filled
+// from the venue goes along only with that venue. Without this, an entry imported from a ticket email or accepted
+// from a discovered candidate carried no venue and could not create or match the shared edition properly.
+const OWN_SOURCES = new Set(['user', 'email', 'discovered']);
 export function memberEntryPlace(event: Pick<LoggedEvent, 'venue' | 'city' | 'region' | 'endDate' | 'sources'>): {
   venue?: string;
   city?: string;
