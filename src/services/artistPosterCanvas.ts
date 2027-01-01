@@ -167,7 +167,7 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
 
 function drawFilterChips(
   ctx: CanvasRenderingContext2D,
-  chips: Array<{ k: 'GENRE' | 'SEARCH'; v: string }>,
+  chips: Array<{ k: 'SEARCH'; v: string }>,
   x: number,
   y: number,
   maxRight: number,
@@ -404,7 +404,7 @@ export async function renderArtistPosterCanvas(
 
   const press = input.press;
   const sortLabel = sortHeadingLabel(input.sort);
-  const chips = artistPosterHeaderChips({ genreLabel: input.genreLabel, q: input.searchQuery });
+  const chips = artistPosterHeaderChips({ q: input.searchQuery });
   const rule = press.isDark ? 'rgba(255,255,255,0.22)' : press.ink;
 
   // Base fill

@@ -107,11 +107,10 @@ test('artistPoster helpers: counts, parsers, URL round-trip, filename, and no OR
   assert.equal(parsed.q, 'fred');
 
   assert.deepEqual(artistPosterHeaderChips({}), []);
-  assert.deepEqual(artistPosterHeaderChips({ genreLabel: 'Electronic', q: ' porter ' }), [
-    { k: 'GENRE', v: 'Electronic' },
+  assert.deepEqual(artistPosterHeaderChips({ q: ' porter ' }), [
     { k: 'SEARCH', v: '“porter”' },
   ]);
-  assert.ok(!artistPosterHeaderChips({ genreLabel: 'Pop', q: 'x' }).some((c) => (c.k as string) === 'ORDER'));
+  assert.ok(!artistPosterHeaderChips({ q: 'x' }).some((c) => (c.k as string) === 'ORDER' || (c.k as string) === 'GENRE'));
 
   assert.equal(
     artistPosterFileName({ sort: 'recent', genreLabel: 'Electronic', q: 'Fred again..', theme: 'swiss' }),

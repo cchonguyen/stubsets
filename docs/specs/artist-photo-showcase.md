@@ -58,7 +58,7 @@ Parked, not in this spec: **3. Ticket stub art** (Charlie wants a separate mocku
   - All photos render in **full color** (big tiles still require `urlLg`; one-cell tiles may use `url`). **Zero tape**, zero tilt, zero torn edges.
   - Rank sits as a flush top-left corner tab using plain numerals (`1`, `2`, `3` — **no `#`, no leading `0`**); times seen sits as a flush top-right corner tab (`16×`).
   - Artist names overlay the bottom of each photo over a multi-stop dark **Editorial Scrim** (zero hard bottom caption boxes).
-  - **Working filters & visible header:** Photos honors the active sort (`Most seen`, `Recently seen`, `First seen`, `A to Z`), genre filter, and search query. The poster header shows the sort title and ONLY active `GENRE` / `SEARCH` parameter chips (no redundant `ORDER:` chip).
+  - **Working filters & visible header:** Photos honors the active sort (`Most seen`, `Recently seen`, `First seen`, `A to Z`), genre filter, and search query. The poster header shows the sort title, the active genre directly in the masthead/ticker, and a `SEARCH:` chip only when searching (no redundant `ORDER:` or `GENRE:` chips).
   - **Share & export:** Filter, sort, theme, and press sync to URL query parameters. **Share link** copies the public read-only `/s/<code>/artists?...` poster URL when an active Public Link exists in this browser (otherwise the in-app URL). **Export PNG** renders the active poster deterministically via Canvas 2D (`src/services/artistPosterCanvas.ts`).
   - Tap opens the artist page.
 

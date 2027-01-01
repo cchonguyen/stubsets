@@ -61,7 +61,7 @@ function FilterChips({
   onSpot = false,
   alignEnd = false,
 }: {
-  chips: Array<{ k: 'GENRE' | 'SEARCH'; v: string }>;
+  chips: Array<{ k: 'SEARCH'; v: string }>;
   press: PosterPress;
   onSpot?: boolean;
   alignEnd?: boolean;
@@ -266,7 +266,7 @@ export function RankingTiles({
   const count = artistPosterCount(theme, artists.length);
   const shown = artists.slice(0, count);
   const sortLabel = sortHeadingLabel(sort);
-  const chips = artistPosterHeaderChips({ genreLabel, q: searchQuery });
+  const chips = artistPosterHeaderChips({ q: searchQuery });
   const rule = press.isDark ? 'rgba(255,255,255,0.22)' : press.ink;
   const genreOf = (a: ArtistSummary) => {
     const g = genres?.get(a.key);
