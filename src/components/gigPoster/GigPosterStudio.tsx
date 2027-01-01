@@ -51,7 +51,7 @@ export interface GigPosterStudioProps {
 
 function defaultOpenArtist(key: string): void {
   if (typeof window === 'undefined') return;
-  const nextUrl = `${window.location.pathname}?view=ranking${artistHash(key)}`;
+  const nextUrl = `${window.location.pathname}?view=artists${artistHash(key)}`;
   window.history.pushState(null, '', nextUrl);
   window.dispatchEvent(new PopStateEvent('popstate'));
 }

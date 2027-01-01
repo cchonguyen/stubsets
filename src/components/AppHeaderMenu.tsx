@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, FileUp, Lightbulb, Menu, Sheet, UserCog, Users } from 'lucide-react';
+import { Download, FileUp, History, Lightbulb, Menu, Sheet, UserCog, Users } from 'lucide-react';
 import { Theme, ThemeControls } from './ThemePicker';
 import { LogOutLink } from './LogOutLink';
 import { useTips } from './ui/TipsContext';
@@ -15,12 +15,13 @@ interface Props {
   onImport: () => void;
   onExport: () => void; // every event, as CSV
   onSheets: () => void;
+  onLog: () => void;
 }
 
 // App header menu for everything about you and the app. A dropdown on desktop and a
 // bottom sheet on phone. Import, Export and Google Sheets sit in one row
 // of icons, and the theme modes in another. Both rows show each icon with its name below.
-export function AppHeaderMenu({ theme, canMembers, canAccount, canSheets, pendingRequests = 0, onMembers, onAccount, onImport, onExport, onSheets }: Props) {
+export function AppHeaderMenu({ theme, canMembers, canAccount, canSheets, pendingRequests = 0, onMembers, onAccount, onImport, onExport, onSheets, onLog }: Props) {
   const [open, setOpen] = useState(false);
   const tips = useTips();
   const box = useRef<HTMLDivElement>(null);
@@ -97,6 +98,10 @@ export function AppHeaderMenu({ theme, canMembers, canAccount, canSheets, pendin
                 </button>
               ))}
             </div>
+            <button type="button" onClick={() => choose(onLog)} className={item}>
+              <History className="h-3.5 w-3.5" aria-hidden="true" />
+              Activity &amp; Trash
+            </button>
           </div>
           <div className="space-y-2 border-t border-line pt-3">
             <p className="px-1 text-xs font-medium uppercase tracking-wide text-text-muted">Theme</p>
