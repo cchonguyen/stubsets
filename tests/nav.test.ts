@@ -228,8 +228,8 @@ test('stripTabsFor returns 3 Library tabs, 4 Explore tabs (Stats first, Journey 
   assert.deepEqual(stripTabsFor('explore', OWNER), ['stats', 'journey', 'artists', 'genres']);
   assert.deepEqual(stripTabsFor('explore', MEMBER), ['stats', 'journey', 'artists', 'genres']);
   assert.deepEqual(stripTabsFor('share', OWNER), ['poster', 'event-card', 'year-genres', 'most-seen', 'public-link']);
-  assert.equal(STRIP_LABELS.summary, 'Shows');
-  assert.equal(STRIP_LABELS.table, 'Archive');
+  assert.equal(STRIP_LABELS.summary, 'Summary');
+  assert.equal(STRIP_LABELS.table, 'Shows');
   assert.equal(STRIP_LABELS.journey, 'Journey');
   assert.ok(STRIP_BLURB.journey.length > 0);
 });

@@ -634,7 +634,7 @@ export const TableView: React.FC<TableViewProps> = ({
         />
       )}
       <Tabs
-        label="Archive views"
+        label="Shows views"
         variant="underline"
         wrap
         items={ARCHIVE_TABS}
