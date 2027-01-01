@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { placeTiles, tileCount, tileLook } from '../src/services/rankingTiles';
+import {
+  artistPosterCount,
+  artistPosterFileName,
+  artistPosterHeaderChips,
+  parseArtistPosterPress,
+  parseArtistPosterTheme,
+  parseArtistPosterUrl,
+  serializeArtistPosterParams,
+} from '../src/services/artistPoster';
 
 test('tileCount picks the largest of 7, 13, 19 the member has artists for', () => {
   assert.equal(tileCount(0), 0);
@@ -62,12 +71,50 @@ test('narrow grid keeps the count: #1 2x2, the rest two per row', () => {
   assert.equal(l.rows, 8);
 });
 
-test('tileLook: tilts stay in range and repeat, tape every third tile, labels alternate', () => {
+test('tileLook: no tape and zero resting tilt, labels alternate', () => {
   for (let i = 0; i < 19; i++) {
     const t = tileLook(i);
-    assert.ok(t.tilt >= -1.4 && t.tilt <= 1.3);
-    assert.equal(t.tape, i % 3 === 0);
+    assert.equal(t.tilt, 0);
+    assert.equal(t.tape, false);
     assert.equal(t.label, i % 2 === 0 ? 'paper' : 'second');
     assert.deepEqual(tileLook(i), t);
   }
+});
+
+test('artistPoster helpers: counts, parsers, URL round-trip, filename, and no ORDER chip', () => {
+  assert.equal(artistPosterCount('editorial', 20), 13);
+  assert.equal(artistPosterCount('club', 20), 13);
+  assert.equal(artistPosterCount('swiss', 20), 12);
+  assert.equal(artistPosterCount('zine', 20), 12);
+  assert.equal(artistPosterCount('riso', 15), 13);
+  assert.equal(artistPosterCount('riso', 25), 19);
+
+  assert.equal(parseArtistPosterTheme('swiss'), 'swiss');
+  assert.equal(parseArtistPosterTheme('unknown'), 'editorial');
+  assert.equal(parseArtistPosterPress('acid_club'), 'acid_club');
+  assert.equal(parseArtistPosterPress('missing'), 'stubsets_native');
+
+  const qs = serializeArtistPosterParams(
+    { theme: 'club', press: 'riso_classic', sort: 'first', genre: 'g:Electronic', q: 'fred' },
+    { includeView: true, includeMode: true },
+  );
+  const parsed = parseArtistPosterUrl(qs);
+  assert.equal(parsed.mode, 'photos');
+  assert.equal(parsed.theme, 'club');
+  assert.equal(parsed.press, 'riso_classic');
+  assert.equal(parsed.sort, 'first');
+  assert.equal(parsed.genre, 'g:Electronic');
+  assert.equal(parsed.q, 'fred');
+
+  assert.deepEqual(artistPosterHeaderChips({}), []);
+  assert.deepEqual(artistPosterHeaderChips({ genreLabel: 'Electronic', q: ' porter ' }), [
+    { k: 'GENRE', v: 'Electronic' },
+    { k: 'SEARCH', v: '“porter”' },
+  ]);
+  assert.ok(!artistPosterHeaderChips({ genreLabel: 'Pop', q: 'x' }).some((c) => (c.k as string) === 'ORDER'));
+
+  assert.equal(
+    artistPosterFileName({ sort: 'recent', genreLabel: 'Electronic', q: 'Fred again..', theme: 'swiss' }),
+    'stubsets-artists-recently-seen-electronic-fred-again-swiss.png',
+  );
 });

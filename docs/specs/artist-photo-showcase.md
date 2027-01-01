@@ -52,13 +52,15 @@ Parked, not in this spec: **3. Ticket stub art** (Charlie wants a separate mocku
 - Festivals, multi-act shows and acts without a large photo keep today's header unchanged.
 - "Who you saw" keeps its `ArtistAvatar` row, unchanged.
 
-## 5. Top artists ranking tiles (screen)
-- Ranking (Artists > Most seen) gets a third view in its existing `Segmented` control: **Photos**, beside the detailed and compact views. The choice is remembered under the same `VIEW_KEY`.
-- Every tile is **square** (Charlie 2026-12-08: no long strips). The grid has 6 columns and row height equal to the column width. #1 takes 3×3 cells, #2 takes 2×2, and everyone else takes 1×1. The first three rows hold 7 artists, and each further row holds 6 more. **The number shown varies**: the largest of 7, 13, 19 … that fills whole rows and that the member has artists for, up to 19 (ties at the cut-off break by name, as the list does). A member with fewer than 7 artists gets #1 at 2×2 and the rest 1×1, so the last row may be partial. A pure helper (`src/services/rankingTiles.ts`, tested) returns the count and each tile's grid placement. Under 700 px the grid is 2 columns: #1 is 2×2, the rest 1×1, and the count is unchanged.
-- Each tile is a photo (cover, `object-position: 50% 22%`) with a label strip underneath: rank, name (wrapping to two lines, no ellipsis) and a pink count numeral ("16×"). #1 also shows "first to latest year" in mono. Nothing is drawn over the photo.
-- **4A Torn paper treatment:** full colour on every tile. The photo has a torn top edge (`clip-path`), each tile tilts by a fixed -1.4 to 1.3 degrees, every third tile has `PostIt`-style tape on its top edge, and label strips alternate paper and pink with the post-it shadow. 
-- Tiles without `urlLg` use the small portrait for one-cell tiles and the letter tile for #1 and #2.
-- Hover or focus straightens and lifts a tile (off under reduced motion). Tap opens the artist page.
+## 5. Top artists poster studio (screen)
+- Ranking (Artists) gets a third view in its existing `Segmented` control: **Photos**, beside the detailed and compact views. The choice is remembered under the same `VIEW_KEY`.
+- **Upgraded poster studio (Slice 88.4):** replaces the old tilted torn-paper + tape look with **5 multi-personality Poster Themes** (`editorial`, `swiss`, `club`, `riso`, `zine`) freely paired with LiveArchive's **5 `POSTER_PRESSES`** (`stubsets_native`, `riso_classic`, `hatch_ochre`, `acid_club`, `thermal_ink`).
+  - All photos render in **full color** (big tiles still require `urlLg`; one-cell tiles may use `url`). **Zero tape**, zero tilt, zero torn edges.
+  - Rank sits as a flush top-left corner tab using plain numerals (`1`, `2`, `3` — **no `#`, no leading `0`**); times seen sits as a flush top-right corner tab (`16×`).
+  - Artist names overlay the bottom of each photo over a multi-stop dark **Editorial Scrim** (zero hard bottom caption boxes).
+  - **Working filters & visible header:** Photos honors the active sort (`Most seen`, `Recently seen`, `First seen`, `A to Z`), genre filter, and search query. The poster header shows the sort title and ONLY active `GENRE` / `SEARCH` parameter chips (no redundant `ORDER:` chip).
+  - **Share & export:** Filter, sort, theme, and press sync to URL query parameters. **Share link** copies the public read-only `/s/<code>/artists?...` poster URL when an active Public Link exists in this browser (otherwise the in-app URL). **Export PNG** renders the active poster deterministically via Canvas 2D (`src/services/artistPosterCanvas.ts`).
+  - Tap opens the artist page.
 
 ## 6. Share card and link preview (screen and server)
 - **Card:** `ShareCards.tsx` gets a "Most seen" card in its 1200×630 canvas set. The left side has the totals ("110 shows." then "283 artists." in pink) in the poster face, the top three names in the display serif, and `stubsets.com` in mono. The right side is a 3×2 photo grid of the six most-seen acts with a large photo (letter tile when missing). `/portraits/*` already sends `Access-Control-Allow-Origin: *`, so the canvas stays clean.
