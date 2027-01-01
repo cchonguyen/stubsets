@@ -11,7 +11,7 @@ import { ownerVerifyEdition, undoEditionChange, writeEdition } from './editions'
 const KINDS: ReviewQueueKind[] = ['override', 'merge_suggestion', 'provisional', 'formatting', 'failed_lookup', 'lineup_proposal', 'tour_stop', 'group_project', 'format_suggestion'];
 const STATUSES = ['open', 'resolved', 'dismissed', 'promoted', 'verified', 'merged'];
 const ID = /^[A-Za-z0-9_-]{1,100}$/;
-const OVERRIDE_FIELDS = ['name', 'startDate', 'endDate', 'venue', 'city', 'country'] as const;
+const OVERRIDE_FIELDS = ['name', 'startDate', 'endDate', 'venue', 'city', 'region', 'country'] as const;
 
 class HttpError extends Error {
   constructor(readonly status: number, message: string) {
@@ -26,6 +26,7 @@ const publicEdition = (e: EditionHeader) => ({
   endDate: e.endDate ?? null,
   venue: e.venue ?? null,
   city: e.city ?? null,
+  region: e.region ?? null,
   country: e.country ?? null,
   status: e.status,
 });

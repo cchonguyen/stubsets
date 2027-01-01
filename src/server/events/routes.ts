@@ -1121,7 +1121,29 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
       const picked = pickCandidate(event, candidateId, deps.now(), fields);
       const { event: updated, performersAddedCount } = applyBundleExtras(picked);
       const acceptedFields = computeAcceptedFields(event, updated, performersAddedCount);
-      res.json({ event: await saveWithTelemetry(updated, acceptedFields, performersAddedCount) });
+      let stored = await saveWithTelemetry(updated, acceptedFields, performersAddedCount);
+      // An unlinked event that now has a full start date from the picked candidate gets a draft shared edition,
+      // matching PATCH /events/:id. A failure here never fails the pick.
+      let edition: Edition | null = null;
+      if (!stored.editionId && stored.startDate) {
+        try {
+          const d = await ensureDraftEdition(deps.store, stored, deps.now());
+          if (d) {
+            stored = await saveEvent(d.event, stored);
+            edition = d.edition;
+          }
+        } catch (err) {
+          console.warn('draft edition not made', err instanceof Error ? err.name : 'error');
+        }
+      }
+      if (edition) {
+        const [venueFormats, tourSiblings] = await Promise.all([
+          loadVenueFormats(deps.store, [edition]),
+          loadTourSiblings(deps.store, [edition]),
+        ]);
+        return res.json({ event: resolveEvent(stored, edition, venueFormats, tourSiblings) });
+      }
+      res.json({ event: stored });
     } catch (err) {
       fail(res, err);
     }

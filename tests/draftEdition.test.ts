@@ -241,6 +241,12 @@ test('memberEntryPlace passes on a venue from the member\'s own ticket email, wi
     sources: { venue: email, endDate: email, city: { sourceType: 'venue' }, region: { sourceType: 'venue' } } as any,
   });
   assert.deepEqual(place, { venue: 'LA State Historic Park', city: 'Los Angeles', region: 'CA', endDate: '2026-07-12' });
+  const discovered = { sourceType: 'discovered', sourceUrl: 'https://www.shazam.com/event/1', quote: 'q' } as any;
+  const pickedPlace = memberEntryPlace({
+    venue: 'Academy LA', city: 'Los Angeles', region: 'CA',
+    sources: { venue: discovered, city: { sourceType: 'venue' }, region: { sourceType: 'venue' } } as any,
+  });
+  assert.deepEqual(pickedPlace, { venue: 'Academy LA', city: 'Los Angeles', region: 'CA' });
   const looked = memberEntryPlace({
     venue: 'Somewhere', city: 'Austin', sources: { venue: { sourceType: 'web' }, city: { sourceType: 'venue' } } as any,
   });

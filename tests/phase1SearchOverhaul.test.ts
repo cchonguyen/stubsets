@@ -1038,7 +1038,14 @@ test('Slice 3: POST /details/pick enforces replaceFormat guard, skips null artis
   assert.equal(r1.status, 200);
   const ev1 = r1.json().event;
   assert.equal(ev1.name, 'Seven Lions red rocks after party');
-  assert.equal(ev1.editionId, undefined);
+  assert.notEqual(ev1.editionId, 'ed-parent-festival');
+  assert.ok(ev1.editionId, 'expected non-edition pick with startDate to link a provisional draft edition');
+  const draftEd = await store.getEdition(ev1.editionId);
+  assert.equal(draftEd?.status, 'provisional');
+  assert.equal(draftEd?.name, 'Seven Lions red rocks after party');
+  assert.equal(draftEd?.venue, 'Gothic Theatre');
+  assert.equal(draftEd?.city, 'Englewood');
+  assert.equal(draftEd?.region, 'CO');
   assert.equal(ev1.format, 'concert');
   assert.equal(ev1.seen?.length, 1);
   assert.equal(ev1.seen?.[0]?.key, 'seven lions');

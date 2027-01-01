@@ -158,13 +158,13 @@ const EventTile: React.FC<EventTileProps> = ({
     });
   }, [sample, isFestival, primary, portraits]);
 
-  // Big only when sharp: 4-col desktop uses urlLg only; 8-col compact tiles allow 256px url.
+  // Event tiles prefer the large (640px) variant and fall back to the 256px portrait when no large variant exists.
   const photoUrl = useMemo(() => {
     if (!resolved || resolved.mode !== 'single') return undefined;
     const item = resolved.items[0];
     if (!item) return undefined;
-    return denseDesktop ? item.urlLg ?? item.url : item.urlLg;
-  }, [resolved, denseDesktop]);
+    return item.urlLg ?? item.url;
+  }, [resolved]);
 
   const [photoFailed, setPhotoFailed] = useState(false);
   useEffect(() => setPhotoFailed(false), [photoUrl]);
