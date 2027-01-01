@@ -123,14 +123,10 @@ export function parseArtistPosterUrl(search: string): Partial<ArtistPosterParams
   return out;
 }
 
-/** Header parameter chips for active filters ONLY. Never emits a redundant `ORDER` chip. */
-export function artistPosterHeaderChips(params: { genreLabel?: string; q?: string }): Array<{ k: 'GENRE' | 'SEARCH'; v: string }> {
-  const chips: Array<{ k: 'GENRE' | 'SEARCH'; v: string }> = [];
-  const genre = params.genreLabel?.trim();
-  if (genre) chips.push({ k: 'GENRE', v: genre });
+/** Header parameter chips for active search ONLY. Never emits redundant `ORDER` or `GENRE` chips. */
+export function artistPosterHeaderChips(params: { q?: string }): Array<{ k: 'SEARCH'; v: string }> {
   const q = params.q?.trim();
-  if (q) chips.push({ k: 'SEARCH', v: `“${q}”` });
-  return chips;
+  return q ? [{ k: 'SEARCH', v: `“${q}”` }] : [];
 }
 
 export function sortHeadingLabel(sort: ArtistSort): string {
