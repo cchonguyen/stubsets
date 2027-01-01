@@ -42,6 +42,8 @@ import { genreKey } from '../server/events/genreVocabulary';
 import { useIsOwner } from './MeContext';
 import { PostIt } from './ui/PostIt';
 import { ArtistAvatar } from './ui/ArtistAvatar';
+import { FORMAT_GROUP_COLOR, FormatPictograph } from './ui/ConcertIcons';
+import { formatGroupOf } from '../shared/formats';
 import { resolveArtistPortraits, useMemberPortraits, type MemberPortraitsResponse } from '../services/portraits';
 
 // The count tiles are post-its (docs/specs/landing-look.md): one tilt and tone per tile.
@@ -138,6 +140,7 @@ const Pill: React.FC<{ icon: React.ReactNode; text: string; tone: string; title:
 
 interface ArtistProps {
   artist: ArtistSummary;
+  maxSeen: number;
   genre?: ArtistGenres;
   portraits?: MemberPortraitsResponse;
   onOpenEvent: (id: string) => void;
@@ -148,6 +151,50 @@ interface ArtistProps {
   onOpenOrbit?: (orbit: ArtistOrbit) => void;
   onOpenArtist?: (key: string) => void; // the artist page
 }
+
+// Year-by-year loyalty pip bar from firstYear to lastYear: solid accent for
+// years seen, --la-second for favourite-set years, faint line for gap years.
+const ArtistYearPips: React.FC<{ artist: ArtistSummary }> = ({ artist }) => {
+  const { firstYear, lastYear } = artist;
+  if (firstYear === undefined || lastYear === undefined || lastYear <= firstYear) return null;
+  const span = lastYear - firstYear + 1;
+  if (span > 24) return null; // avoid microscopic bars for multi-decade spans
+
+  const byYear = new Map<number, { count: number; fav: boolean }>();
+  for (const e of artist.events) {
+    const y = e.startDate ? Number(e.startDate.slice(0, 4)) : e.year;
+    if (!y) continue;
+    const cur = byYear.get(y) ?? { count: 0, fav: false };
+    cur.count += 1;
+    if (e.seen.some((s) => s.key === artist.key && s.favourite)) cur.fav = true;
+    byYear.set(y, cur);
+  }
+
+  return (
+    <div className="flex items-center gap-1.5" aria-label={`Seen across ${firstYear} to ${lastYear}`}>
+      <span className="font-mono text-[10px] tabular-nums text-text-faint">{firstYear}</span>
+      <span className="inline-flex items-center gap-[3px]">
+        {Array.from({ length: span }, (_, idx) => {
+          const y = firstYear + idx;
+          const info = byYear.get(y);
+          const title = info
+            ? `${y}: ${info.count} ${info.count === 1 ? 'show' : 'shows'}${info.fav ? ' · Favorite set' : ''}`
+            : `${y}: not seen`;
+          return (
+            <span
+              key={y}
+              title={title}
+              className={`inline-block h-2 w-2 rounded-control ${
+                info ? (info.fav ? 'bg-second' : 'bg-accent-fill') : 'bg-line'
+              }`}
+            />
+          );
+        })}
+      </span>
+      <span className="font-mono text-[10px] tabular-nums text-text-faint">{lastYear}</span>
+    </div>
+  );
+};
 
 // The orbit an act sits in, as a tap target. Shows the first orbit, and "+N" when there are more.
 // Inside a row button it is a span with role button, since a button cannot hold a button.
@@ -213,7 +260,7 @@ const genreTitle = (g: ArtistGenres, isOwner: boolean) => {
 };
 
 // Compact: one line per artist; tapping it opens the detailed card in place.
-const ArtistRow: React.FC<ArtistProps> = ({ artist: a, genre, portraits, onOpenEvent, onOpenTable, onManage, orbits, nameOf, onOpenOrbit, onOpenArtist }) => {
+const ArtistRow: React.FC<ArtistProps> = ({ artist: a, maxSeen, genre, portraits, onOpenEvent, onOpenTable, onManage, orbits, nameOf, onOpenOrbit, onOpenArtist }) => {
   const isOwner = useIsOwner();
   const [open, setOpen] = useState(false);
   if (open)
@@ -227,16 +274,17 @@ const ArtistRow: React.FC<ArtistProps> = ({ artist: a, genre, portraits, onOpenE
             <ChevronDown className="h-3 w-3" /> Collapse
           </button>
         </li>
-        <ArtistCard artist={a} genre={genre} portraits={portraits} onOpenEvent={onOpenEvent} onOpenTable={onOpenTable} onManage={onManage} orbits={orbits} nameOf={nameOf} onOpenOrbit={onOpenOrbit} />
+        <ArtistCard artist={a} maxSeen={maxSeen} genre={genre} portraits={portraits} onOpenEvent={onOpenEvent} onOpenTable={onOpenTable} onManage={onManage} orbits={orbits} nameOf={nameOf} onOpenOrbit={onOpenOrbit} />
       </>
     );
   const span = years(a);
+  const barPct = Math.max(12, Math.round((a.events.length / Math.max(1, maxSeen)) * 100));
   return (
     <Ledger.Row edge="none" onOpen={() => (onOpenArtist ? onOpenArtist(a.key) : setOpen(true))} className="px-4 py-2 sm:px-5">
       <ArtistAvatar name={a.name} artistKey={a.key} portraits={portraits} size="sm" />
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
-        <span className="truncate text-sm font-medium text-text">{a.name}</span>
-        {a.favourites > 0 && <Heart className="h-3 w-3 shrink-0 fill-current text-bad" aria-label="Favorite set" />}
+        <span className="truncate font-display text-[15px] font-semibold text-text">{a.name}</span>
+        {a.favourites > 0 && <Heart className="h-3 w-3 shrink-0 fill-current text-second" aria-label="Favorite set" />}
         {a.headlined > 0 && <Crown className="h-3 w-3 shrink-0 text-warn" aria-label="Headliner" />}
         {a.guestAt.length > 0 && (
           <span className="shrink-0 text-[11px] text-text-muted" title="Came out as a surprise guest during another act's set. Not counted as seen.">
@@ -256,18 +304,25 @@ const ArtistRow: React.FC<ArtistProps> = ({ artist: a, genre, portraits, onOpenE
         </span>
       )}
       <span className="shrink-0 whitespace-nowrap text-right font-mono text-[11px] tabular-nums text-text-muted sm:w-24 sm:text-xs">{span}</span>
-      <span className="w-8 shrink-0 text-right font-mono text-sm font-bold tabular-nums text-text">{a.events.length}</span>
+      <span className="hidden h-2 w-12 shrink-0 overflow-hidden bg-surface-3 sm:block" aria-hidden="true">
+        <span
+          className={`block h-full ${a.favourites > 0 ? 'bg-second' : 'bg-accent-fill'}`}
+          style={{ width: `${barPct}%` }}
+        />
+      </span>
+      <span className="w-7 shrink-0 text-right font-mono text-sm font-bold tabular-nums text-text">{a.events.length}</span>
       <ChevronRight className="h-3.5 w-3.5 shrink-0 text-text-faint group-hover:text-text-muted" />
     </Ledger.Row>
   );
 };
 
-const ArtistCard: React.FC<ArtistProps> = ({ artist: a, genre, portraits, onOpenEvent, onOpenTable, onManage, orbits, nameOf, onOpenOrbit, onOpenArtist }) => {
+const ArtistCard: React.FC<ArtistProps> = ({ artist: a, maxSeen, genre, portraits, onOpenEvent, onOpenTable, onManage, orbits, nameOf, onOpenOrbit, onOpenArtist }) => {
   const isOwner = useIsOwner();
   const [open, setOpen] = useState(false);
   const shown = open ? a.events : a.events.slice(0, SHOWN_EVENTS);
   const span = years(a);
   const gaps = artistGaps(a.events, new Date().toISOString().slice(0, 10));
+  const barPct = Math.max(12, Math.round((a.events.length / Math.max(1, maxSeen)) * 100));
   return (
     <Ledger.Row edge="none" className="items-start gap-4 px-4 py-4 sm:px-5">
       <ArtistAvatar name={a.name} artistKey={a.key} portraits={portraits} size="md" className="mt-0.5" />
@@ -279,14 +334,14 @@ const ArtistCard: React.FC<ArtistProps> = ({ artist: a, genre, portraits, onOpen
                 type="button"
                 onClick={() => onOpenArtist(a.key)}
                 title={`Open ${a.name}`}
-                className="block max-w-full truncate rounded-control text-left font-semibold text-text hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+                className="block max-w-full truncate rounded-control text-left font-display text-lg font-semibold leading-tight text-text hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
               >
                 {a.name}
               </button>
             ) : (
-              <div className="truncate font-semibold text-text">{a.name}</div>
+              <div className="truncate font-display text-lg font-semibold leading-tight text-text">{a.name}</div>
             )}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 pt-0.5 text-xs text-text-muted">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 pt-1 text-xs text-text-muted">
               {span && (
                 <span className="inline-flex items-center gap-1 font-mono tabular-nums">
                   <CalendarDays className="h-3 w-3" />
@@ -311,10 +366,20 @@ const ArtistCard: React.FC<ArtistProps> = ({ artist: a, genre, portraits, onOpen
             </div>
           </div>
           <div className="shrink-0 text-right">
-            <div className="font-mono text-xl font-extrabold leading-none tracking-tight tabular-nums text-text">{a.events.length}</div>
-            <div className="text-[10px] uppercase tracking-wide text-text-muted">{a.events.length === 1 ? 'time' : 'times'}</div>
+            <div className="poster-head text-3xl leading-none tracking-tight tabular-nums text-text">{a.events.length}</div>
+            <div className="mt-1 ml-auto h-1.5 w-12 overflow-hidden bg-surface-3" aria-hidden="true">
+              <div
+                className={`h-full ${a.favourites > 0 ? 'bg-second' : 'bg-accent-fill'}`}
+                style={{ width: `${barPct}%` }}
+              />
+            </div>
+            <div className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-text-muted">
+              {a.events.length === 1 ? 'time' : 'times'}
+            </div>
           </div>
         </div>
+
+        <ArtistYearPips artist={a} />
 
         {gaps.sinceLast !== undefined && (
           <p className="text-xs text-text-muted" title={gaps.dated < gaps.total ? `Based on the ${gaps.dated} of ${gaps.total} events dated to the day` : undefined}>
@@ -361,21 +426,31 @@ const ArtistCard: React.FC<ArtistProps> = ({ artist: a, genre, portraits, onOpen
         ) : null}
 
         <ul className="-mx-2 divide-y divide-line">
-          {shown.map((e) => (
-            <li key={e.id}>
-              {/* The date gets its own line on a phone and a column wide enough for "May 15 – 17, 2026" above that. */}
-              <button
-                onClick={() => onOpenEvent(e.id)}
-                className="group flex min-h-11 w-full flex-col gap-0.5 rounded-control px-2 py-1.5 text-left text-sm row-hover sm:min-h-9 sm:flex-row sm:items-baseline sm:gap-4"
-              >
-                <span className="shrink-0 whitespace-nowrap font-mono text-xs tabular-nums text-text-muted sm:w-36">{shortWhen(e) ?? 'Date unknown'}</span>
-                <span className="min-w-0 truncate text-text group-hover:text-accent">
-                  <EventTitle event={e} />
-                  {e.venue && <span className="text-text-muted"> · {e.venue}</span>}
-                </span>
-              </button>
-            </li>
-          ))}
+          {shown.map((e) => {
+            const grp = formatGroupOf(e.editionFormat);
+            return (
+              <li key={e.id}>
+                {/* The date gets its own line on a phone and a column wide enough for "May 15 – 17, 2026" above that. */}
+                <button
+                  onClick={() => onOpenEvent(e.id)}
+                  className="group flex min-h-11 w-full flex-col gap-0.5 rounded-control px-2 py-1.5 text-left text-sm row-hover sm:min-h-9 sm:flex-row sm:items-center sm:gap-3"
+                >
+                  <span className="shrink-0 whitespace-nowrap font-mono text-xs tabular-nums text-text-muted sm:w-36">{shortWhen(e) ?? 'Date unknown'}</span>
+                  <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-text group-hover:text-accent">
+                    {grp && (
+                      <span style={{ color: FORMAT_GROUP_COLOR[grp] }} className="inline-flex shrink-0 items-center">
+                        <FormatPictograph group={grp} size={11} />
+                      </span>
+                    )}
+                    <span className="truncate">
+                      <EventTitle event={e} />
+                      {e.venue && <span className="text-text-muted"> · {e.venue}</span>}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
         <div className="flex items-center gap-4 text-xs">
           {a.events.length > SHOWN_EVENTS && (
@@ -712,6 +787,7 @@ export const ArtistsView: React.FC<ArtistsViewProps> = ({
 
   const repeat = artists.filter((a) => a.events.length > 1).length;
   const favourites = artists.filter((a) => a.favourites > 0).length;
+  const maxSeen = useMemo(() => Math.max(1, ...ranked.map((a) => a.events.length)), [ranked]);
 
   if (!artists.length) {
     return (
@@ -930,9 +1006,9 @@ export const ArtistsView: React.FC<ArtistsViewProps> = ({
               <Ledger bare>
                 {g.artists.map((a) =>
                   density === 'compact' ? (
-                    <ArtistRow key={a.key} artist={a} genre={genres.get(a.key)} portraits={portraits} onOpenEvent={onOpenEvent} onOpenTable={onOpenTable} onManage={onManage} orbits={orbitsByKey.get(a.key)} nameOf={nameOf} onOpenOrbit={setOpenOrbit} onOpenArtist={openArtist} />
+                    <ArtistRow key={a.key} artist={a} maxSeen={maxSeen} genre={genres.get(a.key)} portraits={portraits} onOpenEvent={onOpenEvent} onOpenTable={onOpenTable} onManage={onManage} orbits={orbitsByKey.get(a.key)} nameOf={nameOf} onOpenOrbit={setOpenOrbit} onOpenArtist={openArtist} />
                   ) : (
-                    <ArtistCard key={a.key} artist={a} genre={genres.get(a.key)} portraits={portraits} onOpenEvent={onOpenEvent} onOpenTable={onOpenTable} onManage={onManage} orbits={orbitsByKey.get(a.key)} nameOf={nameOf} onOpenOrbit={setOpenOrbit} onOpenArtist={openArtist} />
+                    <ArtistCard key={a.key} artist={a} maxSeen={maxSeen} genre={genres.get(a.key)} portraits={portraits} onOpenEvent={onOpenEvent} onOpenTable={onOpenTable} onManage={onManage} orbits={orbitsByKey.get(a.key)} nameOf={nameOf} onOpenOrbit={setOpenOrbit} onOpenArtist={openArtist} />
                   ),
                 )}
               </Ledger>
