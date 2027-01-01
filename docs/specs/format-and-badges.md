@@ -78,7 +78,7 @@ Worked out at read time from one person's own log (`src/services/badges.ts`, pur
 - Event detail: Format picker (one choice from the list, searchable), house rules, Setting, badge row.
 - Table and Map: Format and Setting filters read the edition; a Badges filter.
 - Table: bulk "Set Format" on a filtered list (owner writes; member fills empty only).
-- Stats: discovery rate per year (share of acts that were new), Format mix by year, loyalty (most-returned artists), weather.
+- Stats (`?view=stats&tab=patterns`, `src/components/PatternsView.tsx`, `src/components/patterns/PatternIcons.tsx`, `src/services/stats.ts`): Graphic & Pictograph Data Studio (upgraded 2027-01-01, Slices 88.16–88.17) with a tilted `PostIt` highlight strip, VU-meter Discovery equalizer (`Last 6 yrs / All`), auto-scaled icon-unit Format Passport pictograph matrix (toggleable to `4 Groups / Exact` stacked bars with inline group drilldown and `.hatch` unset segments), illustrated 4-scene Setting split (`Indoor`, `Outdoor`, `Rooftop`, `On water`), normalized 50-person Crowd loyalty waffle + longest-followed timeline (`ArtistAvatar`), Weather circular arc gauges + `1 symbol = 1 show` raindrop/sun/snowflake counters, 12-month Polar Rose season wheel (including month-only records) + stacked-pip weekday show-day equalizer (`daysAttended` or `startDate..endDate`), and clickable Show Habits emblem stamp wall deep-linking to `TableView`.
 - Share pages: Format and Setting only.
 
 ## Not in scope
