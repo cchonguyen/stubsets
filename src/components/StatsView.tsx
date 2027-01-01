@@ -6,13 +6,12 @@ import { genresApi, GenresList, LoggedEvent } from '../services/lineupApi';
 import { genresByArtist } from '../services/genres';
 import { whenLabel } from '../services/format';
 import { attendanceOf } from '../server/events/attendance';
-import { allTime, AllTime, discoveryByYear, facts, formatMix, loyalty, pastEvents, perYear, RankBy, Ranked, seriesStats, SeriesStat, top, weatherTally, YearReview, yearInReview } from '../services/stats';
-import { badgesFor } from '../services/badges';
-import { formatOf } from '../services/format';
+import { allTime, AllTime, facts, pastEvents, perYear, RankBy, Ranked, seriesStats, SeriesStat, top, YearReview, yearInReview } from '../services/stats';
 import { yearGenres } from '../services/genreInsights';
 import { barcodeBars } from '../services/ticket';
 import { EventTitle } from './EventTitle';
 import { LatelyCard } from './LatelyCard';
+import { PatternsView } from './PatternsView';
 import { PeopleRanking } from './PeopleRanking';
 import { StubHeader } from './ui/StubHeader';
 import { StubBarcode, StubSentence, StubSerial, Ticket, TicketKicker, TicketSmallLine } from './ui/Ticket';
@@ -295,57 +294,6 @@ const YearTicket: React.FC<{ review: YearReview; prevEvents?: number }> = ({ rev
 
 // Your series: editions, years in a row, cities, and acts you keep seeing
 // there. A row opens that series in the Table.
-// Discovery, Format mix, loyalty and weather (docs/specs/format-and-badges.md), from the events you went to.
-const PatternsCard: React.FC<{ past: LoggedEvent[]; today: string }> = ({ past, today }) => {
-  const discovery = useMemo(() => discoveryByYear(past).slice(-6).reverse(), [past]);
-  const mix = useMemo(() => formatMix(past, formatOf).filter((y) => y.formats.length > 0).slice(-4).reverse(), [past]);
-  const loyal = useMemo(() => loyalty(past), [past]);
-  const weather = useMemo(() => weatherTally(past, badgesFor(past, { today })), [past, today]);
-  if (!discovery.length && !mix.length && !weather.withWeather) return null;
-  const pct = (r: number) => `${Math.round(r * 100)}%`;
-  return (
-    <section className={`${card} space-y-3`}>
-      <h2 className={title}>Patterns</h2>
-      {discovery.length > 0 && (
-        <div className="space-y-1">
-          <h3 className="text-sm font-medium text-text">New to you</h3>
-          <ul className="space-y-0.5 text-sm text-text-muted">
-            {discovery.map((d) => (
-              <li key={d.year}>
-                <span className="font-mono tabular-nums text-text">{d.year}</span>: {pct(d.rate)} new ({d.newActs} of {plural(d.acts, 'act')})
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {mix.length > 0 && (
-        <div className="space-y-1">
-          <h3 className="text-sm font-medium text-text">Format by year</h3>
-          <ul className="space-y-0.5 text-sm text-text-muted">
-            {mix.map((y) => (
-              <li key={y.year}>
-                <span className="font-mono tabular-nums text-text">{y.year}</span>: {y.formats.map((f) => `${f.label} ${f.count}`).join(' · ')}
-                {y.unset > 0 && <span> · {y.unset} not set</span>}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {loyal.acts > 0 && (
-        <p className="text-sm text-text-muted">
-          You went back to {loyal.returned} of {plural(loyal.acts, 'act')}.
-          {loyal.longest && ` Followed longest: ${loyal.longest.name}, ${loyal.longest.from} to ${loyal.longest.to}.`}
-        </p>
-      )}
-      {weather.withWeather > 0 && (
-        <p className="text-sm text-text-muted">
-          Of {plural(weather.withWeather, 'event')} with weather: {weather.rain} rainy, {weather.hot} hot (95°F or more), {weather.cold} cold (45°F or less).
-        </p>
-      )}
-    </section>
-  );
-};
-
 const SeriesCard: React.FC<{ rows: SeriesStat[]; onPick: (name: string) => void }> = ({ rows, onPick }) => {
   const growX = useGrow('x');
   const max = Math.max(1, ...rows.map((r) => r.editions));
@@ -724,7 +672,7 @@ export const StatsView: React.FC<StatsViewProps> = ({ events, onOpen, onOpenTabl
       )}
 
       {activeTab === 'patterns' && (
-        <PatternsCard past={past} today={today} />
+        <PatternsView past={past} today={today} portraits={portraits} onOpenTable={onOpenTable} />
       )}
     </div>
   );

@@ -1,10 +1,11 @@
 import type { LoggedEvent } from '../server/events/types';
-import { eventYear } from './format';
-import { isSideEventFormat } from '../shared/formats';
+import { datesBetween, eventYear } from './format';
+import { FORMATS, isSideEventFormat, settingOf, SETTING_LABELS, type FormatGroup, type Setting } from '../shared/formats';
 import { cityWithRegion } from '../server/events/regions';
 import { attendanceOf, wentTo } from '../server/events/attendance';
 import { summarize, type Summary } from './table';
 import type { FxTable } from './money';
+import { MONTH_SHORT } from '../server/lineup/months';
 
 // The Stats view: counts and rankings worked out from your log each time.
 // Only events you went to count (nothing still ahead, nothing you haven't
@@ -326,4 +327,229 @@ export function weatherTally(events: LoggedEvent[], badges: Map<string, Array<{ 
     for (const b of badges.get(e.id) ?? []) if (b.id === 'rain' || b.id === 'hot' || b.id === 'cold') out[b.id] += 1;
   }
   return out;
+}
+
+// Detailed per-year Format mix preserving key and FormatGroup for graphic/pictograph charts and Table deep-links.
+const FORMAT_BY_KEY = new Map(FORMATS.map((f) => [f.key, f]));
+
+export interface FormatCountDetailed {
+  key: string;
+  label: string;
+  group: FormatGroup;
+  count: number;
+}
+
+export interface FormatYearDetailed {
+  year: number;
+  formats: FormatCountDetailed[]; // most first
+  unset: number;
+}
+
+export function formatMixDetailed(events: LoggedEvent[]): FormatYearDetailed[] {
+  const byYear = new Map<number, { counts: Map<string, number>; unset: number }>();
+  for (const e of events) {
+    const y = eventYear(e);
+    if (y === null) continue;
+    const row = byYear.get(y) ?? { counts: new Map<string, number>(), unset: 0 };
+    const def = e.editionFormat ? FORMAT_BY_KEY.get(e.editionFormat) : undefined;
+    if (def) row.counts.set(def.key, (row.counts.get(def.key) ?? 0) + 1);
+    else row.unset += 1;
+    byYear.set(y, row);
+  }
+  return [...byYear.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([year, r]) => ({
+      year,
+      formats: [...r.counts.entries()]
+        .map(([key, count]) => {
+          const def = FORMAT_BY_KEY.get(key)!;
+          return { key, label: def.label, group: def.group, count };
+        })
+        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
+      unset: r.unset,
+    }));
+}
+
+// Loyalty depth: repeat-count tiers plus full year-span timeline for the longest-followed act.
+export interface LoyaltyTiers {
+  once: number;
+  twice: number;
+  threeToFour: number;
+  fivePlus: number;
+}
+
+export interface LoyaltyDepth {
+  acts: number;
+  returned: number;
+  tiers: LoyaltyTiers;
+  longest?: {
+    key: string;
+    name: string;
+    years: number;
+    from: number;
+    to: number;
+    times: number;
+    seenYears: number[]; // sorted unique years when seen
+  };
+}
+
+export function loyaltyDepth(events: LoggedEvent[]): LoyaltyDepth {
+  const seen = new Map<string, { name: string; events: number; years: Set<number> }>();
+  for (const e of events) {
+    const y = eventYear(e);
+    for (const key of new Set(e.seen.map((s) => s.key))) {
+      const name = e.seen.find((s) => s.key === key)!.name;
+      const cur = seen.get(key) ?? { name, events: 0, years: new Set<number>() };
+      cur.events += 1;
+      if (y !== null) cur.years.add(y);
+      seen.set(key, cur);
+    }
+  }
+  const tiers: LoyaltyTiers = { once: 0, twice: 0, threeToFour: 0, fivePlus: 0 };
+  let returned = 0;
+  let longest: LoyaltyDepth['longest'];
+
+  for (const [key, s] of seen) {
+    if (s.events === 1) tiers.once += 1;
+    else if (s.events === 2) tiers.twice += 1;
+    else if (s.events <= 4) tiers.threeToFour += 1;
+    else tiers.fivePlus += 1;
+    if (s.events >= 2) returned += 1;
+
+    if (s.events < 2 || s.years.size < 2) continue;
+    const seenYears = [...s.years].sort((a, b) => a - b);
+    const from = seenYears[0];
+    const to = seenYears[seenYears.length - 1];
+    const years = to - from;
+    if (
+      !longest ||
+      years > longest.years ||
+      (years === longest.years && s.name.localeCompare(longest.name) < 0)
+    ) {
+      longest = { key, name: s.name, years, from, to, times: s.events, seenYears };
+    }
+  }
+  return { acts: seen.size, returned, tiers, longest };
+}
+
+// Setting split (Indoor / Outdoor / Rooftop / On water) derived strictly from Format or venue setting.
+const SETTING_ORDER: readonly Setting[] = ['indoor', 'outdoor', 'rooftop', 'water'];
+
+export interface SettingMix {
+  withSetting: number;
+  unset: number;
+  items: Array<{ key: Setting; label: string; count: number }>;
+}
+
+export function settingMix(events: LoggedEvent[]): SettingMix {
+  const counts = new Map<Setting, number>();
+  let withSetting = 0;
+  let unset = 0;
+  for (const e of events) {
+    const s = settingOf(e.editionFormat, e.venueSetting);
+    if (s) {
+      withSetting += 1;
+      counts.set(s, (counts.get(s) ?? 0) + 1);
+    } else {
+      unset += 1;
+    }
+  }
+  const items = SETTING_ORDER.filter((k) => (counts.get(k) ?? 0) > 0)
+    .map((key) => ({ key, label: SETTING_LABELS[key], count: counts.get(key)! }))
+    .sort((a, b) => b.count - a.count || SETTING_ORDER.indexOf(a.key) - SETTING_ORDER.indexOf(b.key));
+  return { withSetting, unset, items };
+}
+
+// Calendar rhythm: weekday counts over show days (daysAttended or startDate..endDate),
+// and 12-month seasonality over events (including month-only records, without guessing weekdays).
+const WEEKDAY_ORDER: ReadonlyArray<{ day: number; label: string }> = [
+  { day: 1, label: 'Mon' },
+  { day: 2, label: 'Tue' },
+  { day: 3, label: 'Wed' },
+  { day: 4, label: 'Thu' },
+  { day: 5, label: 'Fri' },
+  { day: 6, label: 'Sat' },
+  { day: 0, label: 'Sun' },
+];
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+export interface ShowRhythm {
+  showDays: number;
+  datedEvents: number;
+  weekdays: Array<{ day: number; label: string; count: number }>;
+  monthEvents: number;
+  months: Array<{ month: number; label: string; count: number }>;
+}
+
+export function showRhythm(events: LoggedEvent[]): ShowRhythm {
+  const wdCounts = new Map<number, number>();
+  const moCounts = new Map<number, number>();
+  let showDays = 0;
+  let datedEvents = 0;
+  let monthEvents = 0;
+
+  for (const e of events) {
+    const attended = (e.daysAttended ?? []).filter((d) => ISO_DAY.test(d));
+    const eventDays = attended.length > 0 ? [...new Set(attended)] : e.startDate && ISO_DAY.test(e.startDate) ? datesBetween(e.startDate, e.endDate) : [];
+    if (eventDays.length > 0) {
+      datedEvents += 1;
+      for (const d of eventDays) {
+        const wd = new Date(`${d}T00:00:00Z`).getUTCDay();
+        wdCounts.set(wd, (wdCounts.get(wd) ?? 0) + 1);
+        showDays += 1;
+      }
+    }
+
+    const mo = e.startDate && ISO_DAY.test(e.startDate) ? Number(e.startDate.slice(5, 7)) : e.month && e.month >= 1 && e.month <= 12 ? e.month : null;
+    if (mo !== null) {
+      monthEvents += 1;
+      moCounts.set(mo, (moCounts.get(mo) ?? 0) + 1);
+    }
+  }
+
+  return {
+    showDays,
+    datedEvents,
+    weekdays: WEEKDAY_ORDER.map((w) => ({ ...w, count: wdCounts.get(w.day) ?? 0 })),
+    monthEvents,
+    months: MONTH_SHORT.map((label, idx) => ({ month: idx + 1, label, count: moCounts.get(idx + 1) ?? 0 })),
+  };
+}
+
+// Show habits: behavioral badges earned across attended events.
+export const HABIT_BADGE_IDS = [
+  'weeknight',
+  'marathon',
+  'back_to_back',
+  'b2b',
+  'tour_multi_stop',
+  'reunion',
+  'special_set',
+  'residency',
+  'sunrise',
+] as const;
+
+export type HabitBadgeId = (typeof HABIT_BADGE_IDS)[number];
+
+const HABIT_SET = new Set<string>(HABIT_BADGE_IDS);
+
+export interface HabitTally {
+  totalEvents: number;
+  items: Array<{ id: HabitBadgeId; count: number; share: number }>;
+}
+
+export function habitTally(events: LoggedEvent[], badges: Map<string, Array<{ id: string }>>): HabitTally {
+  const counts = new Map<HabitBadgeId, number>();
+  for (const e of events) {
+    const seenIds = new Set<HabitBadgeId>();
+    for (const b of badges.get(e.id) ?? []) {
+      if (HABIT_SET.has(b.id)) seenIds.add(b.id as HabitBadgeId);
+    }
+    for (const id of seenIds) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  const totalEvents = events.length;
+  const items = [...counts.entries()]
+    .map(([id, count]) => ({ id, count, share: totalEvents > 0 ? count / totalEvents : 0 }))
+    .sort((a, b) => b.count - a.count || HABIT_BADGE_IDS.indexOf(a.id) - HABIT_BADGE_IDS.indexOf(b.id));
+  return { totalEvents, items };
 }
