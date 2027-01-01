@@ -9,7 +9,7 @@ The header has four top-level folder tabs: **Home**, **Library**, **Explore**, a
 - **Explore** holds four strip tabs, with **Stats** first by default:
   - **Stats** (`?view=stats`, `&tab=overview|year|rankings|patterns`, `src/components/StatsView.tsx`): four underline sub-tabs (`Overview`, `Year in review`, `Top Lists & People`, `Patterns`).
   - **Journey** (`?view=agenda|month|heatmap|river|map`, `src/components/timeline/TimelineTab.tsx`): five underline modes (`Agenda`, `Month`, `Heatmap`, `River`, `Map`).
-  - **Artists** (`?view=artists`, `src/components/ArtistsView.tsx`): dedicated artist photo/card showcase, orbits, and artist profile pages.
+  - **Artists** (`?view=artists`, `&mode=compact|detailed|photos`, `&sort=most|recent|first|az`, `&genre=...`, `&q=...`, `&theme=editorial|swiss|club|riso|zine`, `&press=...`, `src/components/ArtistsView.tsx`): artist list, orbits, artist profile pages (`#artist=<key>`), and the 5-theme × 5-press shareable Photos poster studio (`src/components/RankingTiles.tsx`) with Canvas 2D PNG export and `/s/<code>/artists` public links.
   - **Genres** (`?view=genres`, `&tab=breakdown|story|constellation`, `src/components/GenresView.tsx`): three underline sub-tabs (`Breakdown`, `Story & Timeline`, `Constellation`).
 - **Share** holds five flat strip tabs with zero Level-3 nesting (`src/components/SharePage.tsx`): **Gig Poster** (`?view=poster`, default first tab, canonical `GigPosterStudio`), **Event Card** (`?view=event-card`), **Year in Genres** (`?view=year-genres`), **Most Seen** (`?view=most-seen`), and **Public Link** (`?view=public-link`).
 
