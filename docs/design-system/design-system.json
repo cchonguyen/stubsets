@@ -939,6 +939,18 @@
       },
       "states": ["portrait", "monogram", "b2b", "stack (+N overflow)"],
       "a11y": "aria-hidden decorative avatar paired with the visible artist name; onError falls back silently to the deterministic hsl(hue 45% 32%) monogram."
+    },
+    {
+      "name": "ConcertIcons",
+      "purpose": "Shared concert-native vector pictographs (FormatPictograph, SettingSceneSvg, CrowdPersonGlyph, WeatherPictograph, WeatherUnitGlyph, HabitEmblem) inheriting currentColor across Agenda, Stats > Patterns, and visual cards.",
+      "props": {
+        "group": "FormatGroup | 'unset' (FormatPictograph)",
+        "setting": "Setting (SettingSceneSvg)",
+        "kind": "'rain' | 'hot' | 'cold' (WeatherPictograph / WeatherUnitGlyph)",
+        "id": "HabitBadgeId (HabitEmblem)"
+      },
+      "states": ["default"],
+      "a11y": "Decorative aria-hidden SVGs paired with visible labels."
     }
   ],
   "appSpecific": [
