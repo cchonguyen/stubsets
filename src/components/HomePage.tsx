@@ -44,6 +44,7 @@ const LINK_TILTS = [-1, 1.25, 0.75, -1.25, -0.5, 1];
 const LINK_TONES: Record<Section, readonly ['paper' | 'second' | 'accent', 'paper' | 'second' | 'accent']> = {
   library: ['paper', 'second'],
   explore: ['accent', 'paper'],
+  share: ['second', 'accent'],
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -123,9 +124,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   const empty = eventCount === 0;
   const live = (t: StripTab): { n: number; unit: string } | null => {
     if (t === 'summary') return { n: eventCount, unit: eventCount === 1 ? 'event' : 'events' };
-    if (t === 'timeline') return { n: eventCount, unit: eventCount === 1 ? 'show' : 'shows' };
-    if (t === 'map') return { n: cityCount, unit: cityCount === 1 ? 'city' : 'cities' };
-    if (t === 'ranking') return { n: artistCount, unit: artistCount === 1 ? 'artist' : 'artists' };
+    if (t === 'journey') return { n: cityCount, unit: cityCount === 1 ? 'city' : 'cities' };
+    if (t === 'artists') return { n: artistCount, unit: artistCount === 1 ? 'artist' : 'artists' };
     return null;
   };
   const alerts = [
@@ -200,12 +200,12 @@ export const HomePage: React.FC<HomePageProps> = ({
           <PosterHeading size="md">{SECTIONS[section].label}</PosterHeading>
           <div className={`grid gap-5 pt-2 sm:grid-cols-2 ${empty ? 'opacity-60' : ''}`}>
             {stripTabsFor(section, { canManage }).map((t, i) => {
-              const Icon = PAGE_ICON[t === 'timeline' ? 'agenda' : t];
+              const Icon = PAGE_ICON[t === 'journey' ? 'map' : t];
               const count = live(t);
               return (
                 <PostIt
                   key={t}
-                  onClick={() => (t === 'timeline' ? onOpenTimeline() : onOpen(t))}
+                  onClick={() => (t === 'journey' ? onOpenTimeline() : onOpen(t))}
                   tilt={LINK_TILTS[i % LINK_TILTS.length]}
                   tone={LINK_TONES[section][i % 2]}
                   delay={i * 0.06}

@@ -30,6 +30,7 @@ interface GenreStoryProps {
   mapGroups: string[];
   today: string;
   onOpenEvent?: (id: string) => void;
+  onOpenConstellation?: () => void;
 }
 
 function formatDate(d: string): string {
@@ -73,6 +74,7 @@ export const GenreStory: React.FC<GenreStoryProps> = ({
   mapGroups,
   today,
   onOpenEvent,
+  onOpenConstellation,
 }) => {
   const firsts = useMemo(() => genreFirsts(events, byArtist, vocabulary, today), [events, byArtist, vocabulary, today]);
   const newStyles = useMemo(() => newThisYear(events, byArtist, vocabulary, today), [events, byArtist, vocabulary, today]);
@@ -275,7 +277,7 @@ export const GenreStory: React.FC<GenreStoryProps> = ({
         <div className="flex justify-end">
           <button
             type="button"
-            onClick={() => setConstellationOpen(true)}
+            onClick={() => (onOpenConstellation ? onOpenConstellation() : setConstellationOpen(true))}
             className="min-h-11 text-xs font-medium text-accent underline underline-offset-4 hover:text-text sm:min-h-9"
           >
             Open the Constellation

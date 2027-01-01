@@ -23,8 +23,6 @@ import { parseStubStyle, type StubStyle } from '../services/theme';
 import { TicketStylePicker } from './ThemePicker';
 import { artistSummaries, sortArtists } from '../services/artists';
 import { resolveArtistPortraits, useMemberPortraits, type MemberPortraitsResponse } from '../services/portraits';
-import { Segmented } from './ui/Segmented';
-import { GigPosterStudio } from './gigPoster/GigPosterStudio';
 
 // Event cards: pick a show you went to, choose what shows, and save the card
 // as a PNG. The card is drawn here in the browser; nothing is sent to the
@@ -584,7 +582,9 @@ export async function mostSeenCardImage(events: LoggedEvent[], today: string, po
 type GenreData = Pick<GenresList, 'genres' | 'vocabulary' | 'map'>;
 const NO_GENRES: GenreData = { genres: [], vocabulary: { genres: [] }, map: [] };
 
-export const ShareCards: React.FC<{ events: LoggedEvent[]; today: string; sample?: () => void }> = ({ events, today, sample }) => {
+export type ShareCardKind = 'event' | 'yearGenres' | 'mostSeen';
+
+export const ShareCards: React.FC<{ cardKind: ShareCardKind; events: LoggedEvent[]; today: string; sample?: () => void }> = ({ cardKind, events, today, sample }) => {
   const cards = useMemo(() => cardEvents(events, today), [events, today]);
   const [genreData, setGenreData] = useState<GenreData>(NO_GENRES);
   useEffect(() => {
@@ -604,12 +604,6 @@ export const ShareCards: React.FC<{ events: LoggedEvent[]; today: string; sample
       .filter((r): r is NonNullable<typeof r> => r !== null);
   }, [cards, byArtist, genreData.vocabulary, today]);
 
-  const posterYears = useMemo(
-    () => [...new Set(cards.map((e) => eventYear(e)).filter((y): y is number => Boolean(y)))].sort((a, b) => b - a),
-    [cards],
-  );
-
-  const [cardKind, setCardKind] = useState<'event' | 'yearGenres' | 'mostSeen' | 'gigPoster'>('event');
   const [stubStyle, setStubStyle] = useState<StubStyle>(() => parseStubStyle(document.documentElement.dataset.stub));
   const portraits = useMemberPortraits(cards.length);
   const msContent = useMemo(() => mostSeenContent(cards, portraits), [cards, portraits]);
@@ -747,29 +741,10 @@ export const ShareCards: React.FC<{ events: LoggedEvent[]; today: string; sample
 
   return (
     <div className="space-y-4" role="region" aria-label="Event cards">
-      <Segmented
-        label="Card type"
-        compact
-        value={cardKind}
-        onChange={setCardKind}
-        options={[
-          { value: 'event', label: 'Event card' },
-          ...(yearResults.length > 0 ? [{ value: 'yearGenres' as const, label: 'Year in genres' }] : []),
-          { value: 'mostSeen', label: 'Most seen' },
-          { value: 'gigPoster', label: 'Gig Poster' },
-        ]}
-      />
-
-      {cardKind === 'gigPoster' ? (
-        <GigPosterStudio
-          events={events}
-          portraits={portraits}
-          today={today}
-          years={posterYears}
-          defaultYear={posterYears[0] ?? null}
-          lockShareSafe
-          sample={sample}
-        />
+      {cardKind === 'yearGenres' && yearResults.length === 0 ? (
+        <p className="rounded-card border border-dashed border-line p-6 text-center text-sm text-text-muted">
+          Year in genres cards appear once your attended artists have genres.
+        </p>
       ) : cardKind === 'mostSeen' && msContent ? (
         <div className="space-y-4">
           <canvas

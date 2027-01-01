@@ -19,13 +19,13 @@ interface Tile {
 }
 
 export const TILES: Tile[] = [
-  { key: 'details', icon: Search, title: 'Finds the details for you', line: 'Type “Porter Robinson at the Greek, 2024”. StubSets looks up the date, venue and city, and tells you which source said so.', page: 'summary', linkLabel: 'Open Summary' },
-  { key: 'lineup', icon: Search, title: 'Finds who played', line: 'One tap pulls the lineup from festival lineup sites and the promoter’s own pages. Every act links back to where it was listed, so nothing is guessed.', page: 'summary', linkLabel: 'Open Summary' },
+  { key: 'details', icon: Search, title: 'Finds the details for you', line: 'Type “Porter Robinson at the Greek, 2024”. StubSets looks up the date, venue and city, and tells you which source said so.', page: 'summary', linkLabel: 'Open Shows' },
+  { key: 'lineup', icon: Search, title: 'Finds who played', line: 'One tap pulls the lineup from festival lineup sites and the promoter’s own pages. Every act links back to where it was listed, so nothing is guessed.', page: 'summary', linkLabel: 'Open Shows' },
   { key: 'fill', icon: ArrowDownUp, title: 'Fix many shows at once', line: 'Fill gaps finds every show missing a date, a city or a lineup, and lets you fill them in one pass.', page: 'table', linkLabel: 'Open Table' },
   { key: 'data', icon: FileSpreadsheet, title: 'Your data, your way', line: 'Import a spreadsheet, export everything as CSV, or keep a Google Sheet in sync. Your history is never locked in.', page: 'table', linkLabel: 'Open Import', action: 'import' },
   { key: 'merge', icon: GitMerge, title: 'Tidy as you go', line: 'Two spellings of the same artist or venue? Merge them in a tap, and undo if you change your mind.', page: 'manage', linkLabel: 'Open Manage' },
-  { key: 'share', icon: Share2, title: 'Show friends your year', line: 'Make a link to your history that anyone can open without signing in. Turn it off at any time, and it stops working at once.', page: 'share', linkLabel: 'Open Share' },
-  { key: 'years', icon: Archive, title: 'See your years', line: 'A timeline, a calendar heatmap, a map of every city and the artists you’ve seen most.', page: 'agenda', linkLabel: 'Open Timeline' },
+  { key: 'share', icon: Share2, title: 'Show friends your year', line: 'Make a gig poster, a share card or a read-only link to your history that anyone can open without signing in.', page: 'poster', linkLabel: 'Open Share' },
+  { key: 'years', icon: Archive, title: 'See your years', line: 'Stats, a timeline, a calendar heatmap, a map of every city and the artists and genres you’ve seen most.', page: 'stats', linkLabel: 'Open Explore' },
 ];
 
 // Post-it tilts and paper tones repeat in this order (docs/specs/landing-look.md).

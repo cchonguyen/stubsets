@@ -17,12 +17,10 @@ import { ARTIST_SORTS, artistSummaries, ArtistSort, ArtistSummary, groupArtists,
 import { RankingTiles } from './RankingTiles';
 import { tileCount } from '../services/rankingTiles';
 import { buildManageUrl, entityUrl, isModifiedClick } from '../services/manageNav';
-import { artistHash, artistKeyFromHash, rankingByFromParam, type RankingBy } from '../services/nav';
+import { artistHash, artistKeyFromHash } from '../services/nav';
 import { ArtistPage } from './ArtistPage';
 import { scrollBehavior } from '../services/motion';
 import { genreKey } from '../server/events/genreVocabulary';
-import { GenresRanking } from './GenresRanking';
-import { PeopleRanking } from './PeopleRanking';
 import { useIsOwner } from './MeContext';
 import { PostIt } from './ui/PostIt';
 import { ArtistAvatar } from './ui/ArtistAvatar';
@@ -34,6 +32,8 @@ const NOTE_TONES = ['paper', 'second', 'accent'] as const;
 
 interface ArtistsViewProps {
   events: LoggedEvent[];
+  initialGenre?: string | null;
+  onInitialGenreConsumed?: () => void;
   onOpenEvent: (id: string) => void;
   onOpenTable: (query: string) => void;
   onManage?: (key: string) => void; // the artist's record in Manage
@@ -382,24 +382,14 @@ const ArtistCard: React.FC<ArtistProps> = ({ artist: a, genre, portraits, onOpen
 
 // Everyone you've seen, from the acts you marked on each event, in groups you
 // can scan: by how often, when you last or first saw them, or by name.
-export const ArtistsView: React.FC<ArtistsViewProps> = ({ events, onOpenEvent, onOpenTable, onManage }) => {
-  const [by, setByState] = useState<RankingBy>(() =>
-    rankingByFromParam(typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('by') : null),
-  );
-  const setBy = (next: RankingBy) => {
-    setByState(next);
-    if (typeof window === 'undefined') return;
-    const url = next === 'artists' ? `${window.location.pathname}?view=ranking` : `${window.location.pathname}?view=ranking&by=${next}`;
-    window.history.replaceState(null, '', url);
-  };
-  useEffect(() => {
-    const onPop = () => {
-      setByState(rankingByFromParam(new URLSearchParams(window.location.search).get('by')));
-    };
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, []);
-
+export const ArtistsView: React.FC<ArtistsViewProps> = ({
+  events,
+  initialGenre,
+  onInitialGenreConsumed,
+  onOpenEvent,
+  onOpenTable,
+  onManage,
+}) => {
   const [filter, setFilter] = useState('');
   const [sort, setSortState] = useState<ArtistSort>(readSort);
   const setSort = (s: ArtistSort) => {
@@ -509,7 +499,12 @@ export const ArtistsView: React.FC<ArtistsViewProps> = ({ events, onOpenEvent, o
     }
     return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [artists, genres]);
-  const [genre, setGenre] = useState('');
+  const [genre, setGenre] = useState(() => initialGenre ?? '');
+  useEffect(() => {
+    if (!initialGenre) return;
+    setGenre(initialGenre);
+    onInitialGenreConsumed?.();
+  }, [initialGenre, onInitialGenreConsumed]);
   const q = filter.trim().toLowerCase();
   const groups = useMemo(
     () =>
@@ -571,49 +566,8 @@ export const ArtistsView: React.FC<ArtistsViewProps> = ({ events, onOpenEvent, o
     );
   }
 
-  const rankingSwitch = (
-    <Segmented
-      label="Ranking view"
-      compact
-      value={by}
-      onChange={setBy}
-      options={[
-        { value: 'artists', label: 'Artists' },
-        { value: 'genres', label: 'Genres' },
-        { value: 'people', label: 'People' },
-      ]}
-    />
-  );
-
-  if (by === 'genres') {
-    return (
-      <div className="space-y-4">
-        {rankingSwitch}
-        <GenresRanking
-          events={events}
-          byArtist={genres}
-          vocabulary={vocabulary}
-          onOpenArtistsWithGenre={(f) => {
-            setGenre(f);
-            setBy('artists');
-          }}
-        />
-      </div>
-    );
-  }
-
-  if (by === 'people') {
-    return (
-      <div className="space-y-4">
-        {rankingSwitch}
-        <PeopleRanking events={events} byArtist={genres} vocabulary={vocabulary} onOpenTable={onOpenTable} />
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-4">
-      {rankingSwitch}
       <div className="grid grid-cols-3 gap-3 pt-2 sm:gap-4">
         {[
           [artists.length, artists.length === 1 ? 'Artist' : 'Artists'],

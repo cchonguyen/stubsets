@@ -1,10 +1,9 @@
-import { levelOf } from '../server/events/genreVocabulary';
-import React, { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Fragment, useEffect, useMemo, useState } from 'react';
+import { CalendarDays, LayoutGrid, Sparkles, Trophy } from 'lucide-react';
 import { useFx } from './useFx';
 import { motion, useReducedMotion } from 'motion/react';
 import { genresApi, GenresList, LoggedEvent } from '../services/lineupApi';
-import { formatSets, genreMix, genresByArtist } from '../services/genres';
-import { isModifiedClick } from '../services/manageNav';
+import { genresByArtist } from '../services/genres';
 import { whenLabel } from '../services/format';
 import { attendanceOf } from '../server/events/attendance';
 import { allTime, AllTime, discoveryByYear, facts, formatMix, loyalty, pastEvents, perYear, RankBy, Ranked, seriesStats, SeriesStat, top, weatherTally, YearReview, yearInReview } from '../services/stats';
@@ -13,20 +12,20 @@ import { formatOf } from '../services/format';
 import { yearGenres } from '../services/genreInsights';
 import { barcodeBars } from '../services/ticket';
 import { EventTitle } from './EventTitle';
-import { GenreStory } from './GenreStory';
 import { LatelyCard } from './LatelyCard';
+import { PeopleRanking } from './PeopleRanking';
 import { StubHeader } from './ui/StubHeader';
 import { StubBarcode, StubSentence, StubSerial, Ticket, TicketKicker, TicketSmallLine } from './ui/Ticket';
 import { MONTH_NAMES } from '../server/lineup/months';
 import { NameList } from './ui/NameList';
 import { PostIt } from './ui/PostIt';
 import { Segmented } from './ui/Segmented';
+import { Tabs, type TabItem } from './ui/Tabs';
 import { ArtistAvatar } from './ui/ArtistAvatar';
 import { useMemberPortraits, type MemberPortraitsResponse } from '../services/portraits';
 import { yearStory } from '../services/yearStory';
-import { scrollBehavior } from '../services/motion';
 import { YearStory } from './YearStory';
-import { GigPosterStudio } from './gigPoster/GigPosterStudio';
+import { rememberedStatsTab, rememberStatsTab, statsTabFromParam, type NavStorage, type StatsTab } from '../services/nav';
 
 // Count tiles are post-its (docs/specs/landing-look.md): tilts and tones repeat in this order.
 const NOTE_TILTS = [-1.25, 1, -0.75, 1.25, -0.5, 0.75];
@@ -49,8 +48,23 @@ interface StatsViewProps {
   events: LoggedEvent[];
   onOpen: (id: string) => void;
   onOpenTable: (query: string) => void;
-  sample?: () => void;
+  onOpenPoster?: (year: number | null) => void;
 }
+
+const navStorage = (): NavStorage | null => {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+};
+
+const STATS_TAB_ITEMS: Array<TabItem<StatsTab>> = [
+  { value: 'overview', label: 'Overview', icon: LayoutGrid },
+  { value: 'year', label: 'Year in review', icon: CalendarDays },
+  { value: 'rankings', label: 'Top Lists & People', icon: Trophy },
+  { value: 'patterns', label: 'Patterns', icon: Sparkles },
+];
 
 const MONTHS = MONTH_NAMES;
 const card = 'rounded-card border border-line bg-surface-1 p-4';
@@ -204,56 +218,6 @@ const Ranking: React.FC<{
 };
 
 type GenreData = Pick<GenresList, 'genres' | 'vocabulary' | 'map'>;
-
-const GenreCard: React.FC<{ events: LoggedEvent[]; data: GenreData }> = ({ events, data }) => {
-  const mix = useMemo(
-    () => genreMix(events, genresByArtist(data.genres, data.vocabulary, data.map), data.vocabulary),
-    [events, data],
-  );
-  if (!mix.known) return null;
-  const top3 = mix.parents.slice(0, 3);
-  const max = Math.max(1, ...top3.map((r) => r.sets));
-  return (
-    <section className={`${card} space-y-3`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <h2 className={title}>Genres you see live</h2>
-          <p className="text-xs text-text-muted">
-            Share of the sets you saw, from {formatSets(mix.known)} of {formatSets(mix.sets)} {formatSets(mix.sets) === '1' ? 'set' : 'sets'}
-            {mix.sets > mix.known && `; ${formatSets(mix.sets - mix.known) === '1' ? 'the other one has' : `the other ${formatSets(mix.sets - mix.known)} have`} no genre yet (Table, Genres)`}.
-          </p>
-        </div>
-        <a
-          href="?view=ranking&by=genres"
-          onClick={(e) => {
-            if (isModifiedClick(e)) return;
-            e.preventDefault();
-            window.history.pushState(null, '', '?view=ranking&by=genres');
-            window.dispatchEvent(new PopStateEvent('popstate'));
-          }}
-          className="inline-flex min-h-11 items-center text-xs font-medium text-accent hover:underline sm:min-h-9"
-        >
-          See all
-        </a>
-      </div>
-      <ol className="space-y-2">
-        {top3.map((r) => (
-          <li key={r.name} className="space-y-1">
-            <div className="flex items-baseline justify-between gap-2 text-sm">
-              <span className="truncate text-text">{r.name}</span>
-              <span className="shrink-0 font-mono text-xs tabular-nums text-text-muted">
-                {Math.round(r.share * 100)}% · {plural(Math.round(r.sets), 'set')}
-              </span>
-            </div>
-            <div className="h-1.5 rounded-full bg-surface-3">
-              <div className="h-1.5 rounded-full bg-accent-fill" style={{ width: `${(r.sets / max) * 100}%` }} />
-            </div>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-};
 
 const NO_GENRES: GenreData = { genres: [], vocabulary: { genres: [] }, map: [] };
 
@@ -431,11 +395,34 @@ const SeriesCard: React.FC<{ rows: SeriesStat[]; onPick: (name: string) => void 
   );
 };
 
-export const StatsView: React.FC<StatsViewProps> = ({ events, onOpen, onOpenTable, sample }) => {
+export const StatsView: React.FC<StatsViewProps> = ({ events, onOpen, onOpenTable, onOpenPoster }) => {
   // Marks the start of this visit before the bars first render, so they grow in once.
   useState(() => {
     openedAt = Date.now();
   });
+  const [activeTab, setActiveTabState] = useState<StatsTab>(() => {
+    const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    return statsTabFromParam(params?.get('tab') ?? null, params?.get('by') ?? null) ?? rememberedStatsTab(navStorage());
+  });
+  const setActiveTab = (next: StatsTab) => {
+    setActiveTabState(next);
+    rememberStatsTab(next, navStorage());
+    if (typeof window === 'undefined') return;
+    const url =
+      next === 'overview'
+        ? `${window.location.pathname}?view=stats`
+        : `${window.location.pathname}?view=stats&tab=${next}`;
+    window.history.replaceState(null, '', url);
+  };
+  useEffect(() => {
+    const onPop = () => {
+      const params = new URLSearchParams(window.location.search);
+      setActiveTabState(statsTabFromParam(params.get('tab'), params.get('by')) ?? rememberedStatsTab(navStorage()));
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
   const today = new Date().toISOString().slice(0, 10);
   const past = useMemo(() => pastEvents(events, today), [events, today]);
   const portraits = useMemberPortraits(past.length);
@@ -451,11 +438,6 @@ export const StatsView: React.FC<StatsViewProps> = ({ events, onOpen, onOpenTabl
     () => genresByArtist(genreData.genres, genreData.vocabulary, genreData.map),
     [genreData],
   );
-  // The scene families of the vocabulary when it has a taxonomy, else the genre map's parents.
-  const mapGroups = useMemo(() => {
-    const families = (genreData.vocabulary?.genres ?? []).filter((g) => levelOf(g) === 'family').map((g) => g.name);
-    return families.length ? families : [...new Set((genreData.map ?? []).map((m) => m.parent).filter(Boolean))];
-  }, [genreData.map, genreData.vocabulary]);
   const { years, undated } = useMemo(() => perYear(past), [past]);
   const [pickedYear, setPickedYear] = useState<number | null>(null);
   const reviewYears = years.filter((y) => y.events > 0).map((y) => y.year).reverse();
@@ -463,18 +445,13 @@ export const StatsView: React.FC<StatsViewProps> = ({ events, onOpen, onOpenTabl
   const review = useMemo(() => (year ? yearInReview(past, year) : null), [past, year]);
   // "Play your year" (docs/specs/artist-photo-showcase.md §7): built only when opened.
   const [storyOpen, setStoryOpen] = useState(false);
-  const [forcedPosterYear, setForcedPosterYear] = useState<number | null>(null);
-  const posterRef = useRef<HTMLElement>(null);
   const story = useMemo(
     () => (storyOpen && year ? yearStory(past, year, portraits, { includePoster: true }) : []),
     [storyOpen, past, year, portraits],
   );
   const openPosterFromStory = () => {
     setStoryOpen(false);
-    if (year) setForcedPosterYear(year);
-    requestAnimationFrame(() => {
-      posterRef.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
-    });
+    onOpenPoster?.(year ?? null);
   };
   const prevEvents = useMemo(
     () => (year && years.some((y) => y.year === year - 1 && y.events > 0) ? yearInReview(past, year - 1).events : undefined),
@@ -531,29 +508,80 @@ export const StatsView: React.FC<StatsViewProps> = ({ events, onOpen, onOpenTabl
 
   return (
     <div className="space-y-6">
-      <AllTimeStrip t={totals} />
-      {heldNote}
-      <LatelyCard
-        events={events}
-        byArtist={byArtist}
-        vocabulary={genreData.vocabulary}
-        today={today}
-        onOpenEvent={onOpen}
-        portraits={portraits}
+      <Tabs
+        label="Stats sections"
+        variant="underline"
+        wrap
+        items={STATS_TAB_ITEMS}
+        value={activeTab}
+        onChange={setActiveTab}
       />
-      {years.length > 0 && (
-        <section className={`${card} space-y-2`}>
-          <h2 className={title}>Events per year</h2>
-          <YearChart years={years} onPick={(y) => onOpenTable(`from=${y}&to=${y}`)} />
-          {undated > 0 && (
-            <button onClick={() => onOpenTable('needs=date')} className="text-xs text-text-muted hover:text-text-muted">
-              {plural(undated, 'event')} without a year not shown
-            </button>
+
+      {activeTab === 'overview' && (
+        <>
+          <AllTimeStrip t={totals} />
+          {heldNote}
+          <LatelyCard
+            events={events}
+            byArtist={byArtist}
+            vocabulary={genreData.vocabulary}
+            today={today}
+            onOpenEvent={onOpen}
+            portraits={portraits}
+          />
+          {years.length > 0 && (
+            <section className={`${card} space-y-2`}>
+              <h2 className={title}>Events per year</h2>
+              <YearChart years={years} onPick={(y) => onOpenTable(`from=${y}&to=${y}`)} />
+              {undated > 0 && (
+                <button onClick={() => onOpenTable('needs=date')} className="text-xs text-text-muted hover:text-text-muted">
+                  {plural(undated, 'event')} without a year not shown
+                </button>
+              )}
+            </section>
           )}
-        </section>
+          <section className={`${card} space-y-2`}>
+            <h2 className={title}>Fun facts</h2>
+            <ul className="space-y-1.5 text-sm text-text-muted">
+              {f.first && (
+                <li>
+                  <span className="text-text-muted">First event logged: </span>
+                  <button onClick={() => onOpen(f.first!.id)} className="hover:text-accent hover:underline">
+                    <EventTitle event={f.first} />, {whenLabel(f.first)}
+                  </button>
+                </li>
+              )}
+              {f.mostSeen && (
+                <li>
+                  <span className="text-text-muted">Seen most: </span>
+                  {f.mostSeen.label}, {f.mostSeen.count} times
+                </li>
+              )}
+              {f.busiestStretch && (
+                <li>
+                  <span className="text-text-muted">Busiest stretch: </span>
+                  {f.busiestStretch.events} events within 30 days ({whenLabel({ startDate: f.busiestStretch.from })} to{' '}
+                  {whenLabel({ startDate: f.busiestStretch.to })})
+                </li>
+              )}
+              {f.longestGap && (
+                <li>
+                  <span className="text-text-muted">Longest break: </span>
+                  {plural(f.longestGap.days, 'day')}, between <EventTitle event={f.longestGap.from} /> and <EventTitle event={f.longestGap.to} />
+                </li>
+              )}
+              {f.actsPerEvent && (
+                <li>
+                  <span className="text-text-muted">Acts per event: </span>
+                  {f.actsPerEvent.average} on average ({plural(f.actsPerEvent.events, 'event')} with acts marked)
+                </li>
+              )}
+            </ul>
+          </section>
+        </>
       )}
 
-      {review && (
+      {activeTab === 'year' && review && (
         <section className={`${card} space-y-4`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className={title}>Year in review</h2>
@@ -674,87 +702,30 @@ export const StatsView: React.FC<StatsViewProps> = ({ events, onOpen, onOpenTabl
         </section>
       )}
 
-      <section ref={posterRef} className={`${card} space-y-3`} aria-label="Gig Poster Studio">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <h2 className={title}>Gig Poster Studio</h2>
-            <p className="text-xs text-text-muted">
-              Interactive concert posters built from your attended log. Click any artist or show to inspect.
-            </p>
-          </div>
-        </div>
-        <GigPosterStudio
-          events={events}
-          portraits={portraits}
-          today={today}
-          years={reviewYears}
-          defaultYear={year ?? null}
-          forcedYear={forcedPosterYear}
-          sample={sample}
-          onOpenEvent={onOpen}
-        />
-      </section>
+      {activeTab === 'year' && !review && (
+        <p className="rounded-card border border-dashed border-line p-6 text-center text-sm text-text-muted">
+          Add dates to your attended events to unlock Year in review.
+        </p>
+      )}
 
-      <section className="grid gap-3 sm:grid-cols-2">
-        <Ranking name="Top artists" rows={ranks.artist} empty="Mark who you saw on an event to rank artists." portraits={portraits} onPick={(r) => filter('artist', r.key)} />
-        <Ranking name="Top venues" rows={ranks.venue} empty="No venues yet." onPick={(r) => filter('venue', r.key)} />
-        <Ranking name="Top cities" rows={ranks.city} empty="No cities yet." onPick={(r) => filter('city', r.key)} />
-        <Ranking name="Went with most" rows={ranks.companion} empty="Add who you went with on an event to see this." onPick={(r) => filter('with', r.key)} />
-      </section>
+      {activeTab === 'rankings' && (
+        <>
+          <section className="grid gap-3 sm:grid-cols-2">
+            <Ranking name="Top artists" rows={ranks.artist} empty="Mark who you saw on an event to rank artists." portraits={portraits} onPick={(r) => filter('artist', r.key)} />
+            <Ranking name="Top venues" rows={ranks.venue} empty="No venues yet." onPick={(r) => filter('venue', r.key)} />
+            <Ranking name="Top cities" rows={ranks.city} empty="No cities yet." onPick={(r) => filter('city', r.key)} />
+            <Ranking name="Went with most" rows={ranks.companion} empty="Add who you went with on an event to see this." onPick={(r) => filter('with', r.key)} />
+          </section>
 
-      <GenreCard events={past} data={genreData} />
+          {series.length > 0 && <SeriesCard rows={series} onPick={(name) => filter('series', name)} />}
 
-      <GenreStory
-        events={past}
-        byArtist={byArtist}
-        vocabulary={genreData.vocabulary}
-        mapGroups={mapGroups}
-        today={today}
-        onOpenEvent={onOpen}
-      />
+          <PeopleRanking events={past} byArtist={byArtist} vocabulary={genreData.vocabulary} onOpenTable={onOpenTable} />
+        </>
+      )}
 
-      {series.length > 0 && <SeriesCard rows={series} onPick={(name) => filter('series', name)} />}
-
-      <PatternsCard past={past} today={today} />
-
-      <section className={`${card} space-y-2`}>
-        <h2 className={title}>Fun facts</h2>
-        <ul className="space-y-1.5 text-sm text-text-muted">
-          {f.first && (
-            <li>
-              <span className="text-text-muted">First event logged: </span>
-              <button onClick={() => onOpen(f.first!.id)} className="hover:text-accent hover:underline">
-                <EventTitle event={f.first} />, {whenLabel(f.first)}
-              </button>
-            </li>
-          )}
-          {f.mostSeen && (
-            <li>
-              <span className="text-text-muted">Seen most: </span>
-              {f.mostSeen.label}, {f.mostSeen.count} times
-            </li>
-          )}
-          {f.busiestStretch && (
-            <li>
-              <span className="text-text-muted">Busiest stretch: </span>
-              {f.busiestStretch.events} events within 30 days ({whenLabel({ startDate: f.busiestStretch.from })} to{' '}
-              {whenLabel({ startDate: f.busiestStretch.to })})
-            </li>
-          )}
-          {f.longestGap && (
-            <li>
-              <span className="text-text-muted">Longest break: </span>
-              {plural(f.longestGap.days, 'day')}, between <EventTitle event={f.longestGap.from} /> and <EventTitle event={f.longestGap.to} />
-            </li>
-          )}
-          {f.actsPerEvent && (
-            <li>
-              <span className="text-text-muted">Acts per event: </span>
-              {f.actsPerEvent.average} on average ({plural(f.actsPerEvent.events, 'event')} with acts marked)
-            </li>
-          )}
-        </ul>
-      </section>
+      {activeTab === 'patterns' && (
+        <PatternsCard past={past} today={today} />
+      )}
     </div>
   );
 };

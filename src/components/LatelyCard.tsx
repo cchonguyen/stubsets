@@ -150,16 +150,16 @@ export const LatelyCard: React.FC<LatelyCardProps> = ({
                   Your last one was {quiet.lastAct} at {quiet.lastEvent}. You&apos;d seen {quiet.sets} before that.
                 </p>
                 <a
-                  href="?view=ranking&by=genres"
+                  href="?view=genres"
                   onClick={(e) => {
                     if (isModifiedClick(e)) return;
                     e.preventDefault();
-                    window.history.pushState(null, '', '?view=ranking&by=genres');
+                    window.history.pushState(null, '', '?view=genres');
                     window.dispatchEvent(new PopStateEvent('popstate'));
                   }}
                   className="inline-flex min-h-11 items-center text-xs font-medium text-accent hover:underline sm:min-h-9"
                 >
-                  See {quiet.name.toLowerCase()} in Ranking
+                  See {quiet.name.toLowerCase()} in Genres
                 </a>
               </div>
             )}

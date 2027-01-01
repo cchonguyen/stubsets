@@ -43,12 +43,11 @@ test('yearStory appends poster finale card when includePoster is set and omits o
   assert.deepEqual(yearStory([], 2026, undefined, { includePoster: true }), []);
 });
 
-test('ShareCards hard-locks shareSafe and forwards sample gate to GigPosterStudio', () => {
-  const shareCardsSrc = readFileSync(path.join(root, 'src/components/ShareCards.tsx'), 'utf8');
-  const match = shareCardsSrc.match(/<GigPosterStudio[\s\S]*?\/>/);
-  assert.ok(match, 'ShareCards must render GigPosterStudio');
-  assert.ok(match[0].includes('lockShareSafe'), 'ShareCards must hard-lock shareSafe on GigPosterStudio');
-  assert.ok(match[0].includes('sample={sample}'), 'ShareCards must forward sample gate to GigPosterStudio');
+test('SharePage renders canonical GigPosterStudio on poster tab and forwards sample gate', () => {
+  const sharePageSrc = readFileSync(path.join(root, 'src/components/SharePage.tsx'), 'utf8');
+  const match = sharePageSrc.match(/<GigPosterStudio[\s\S]*?\/>/);
+  assert.ok(match, 'SharePage must render GigPosterStudio');
+  assert.ok(match[0].includes('sample={sample}'), 'SharePage must forward sample gate to GigPosterStudio');
 
   const studioSrc = readFileSync(path.join(root, 'src/components/gigPoster/GigPosterStudio.tsx'), 'utf8');
   assert.ok(
@@ -61,12 +60,15 @@ test('ShareCards hard-locks shareSafe and forwards sample gate to GigPosterStudi
   );
 });
 
-test('YearStory wires onOpenPoster callback on the poster finale CTA', () => {
+test('YearStory wires onOpenPoster callback on the poster finale CTA to Share > Gig Poster', () => {
   const storySrc = readFileSync(path.join(root, 'src/components/YearStory.tsx'), 'utf8');
   assert.ok(storySrc.includes("case 'poster':"), 'YearStory must handle poster finale card');
   assert.ok(storySrc.includes('onClick={onOpenPoster}'), 'YearStory poster CTA must invoke onOpenPoster');
 
   const statsSrc = readFileSync(path.join(root, 'src/components/StatsView.tsx'), 'utf8');
-  assert.ok(statsSrc.includes('scrollBehavior()'), 'StatsView must scroll to Gig Poster Studio via scrollBehavior()');
   assert.ok(statsSrc.includes('onOpenPoster={openPosterFromStory}'), 'StatsView must wire onOpenPoster into YearStory');
+  assert.ok(statsSrc.includes('onOpenPoster?.(year ?? null)'), 'StatsView must forward year to onOpenPoster');
+
+  const appSrc = readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+  assert.ok(appSrc.includes("openTab('poster')"), 'App must route onOpenPoster to Share > Gig Poster');
 });

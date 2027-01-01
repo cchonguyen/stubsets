@@ -18,10 +18,10 @@ import { CaptureBar } from './components/CaptureBar';
 import { EventsHome } from './components/EventsHome';
 import { EventDetail } from './components/EventDetail';
 import { ArtistsView } from './components/ArtistsView';
+import { GenresView } from './components/GenresView';
 import { ImportReview } from './components/ImportReview';
 import { TableView } from './components/TableView';
 import { StatsView } from './components/StatsView';
-import { MapView } from './components/MapView';
 import { TimelineTab } from './components/timeline/TimelineTab';
 import { useTheme } from './components/ThemePicker';
 import { AppHeaderMenu } from './components/AppHeaderMenu';
@@ -49,7 +49,7 @@ import { AccountPanel } from './components/AccountPanel';
 import { VaultProvider } from './components/VaultContext';
 import { PeopleProvider } from './components/PersonName';
 import { wentTo } from './server/events/attendance';
-import { hintSeen, markHintSeen, NavStorage, openStripTab, Page, PAGE_BLURB, SubPage, PAGE_LABELS, pageFromView, rememberedPage, rememberedTimelinePage, rememberPage, sectionOf, SECTIONS, STRIP_LABELS, stripTabFor, stripTabsFor, TIMELINE_PAGES, viewFor, buildManageSearch, rememberManageSearch, rememberedManageSearch } from './services/nav';
+import { hintSeen, isSharePage, markHintSeen, NavStorage, openStripTab, Page, PAGE_BLURB, SubPage, PAGE_LABELS, pageFromView, rememberedPage, rememberedTimelinePage, rememberPage, sectionOf, SECTIONS, STRIP_LABELS, stripTabFor, stripTabsFor, TIMELINE_PAGES, viewFor, buildManageSearch, rememberManageSearch, rememberedManageSearch } from './services/nav';
 import { PAGE_ICON, SECTION_ICON } from './components/pageIcons';
 import { HomePage } from './components/HomePage';
 import { BackToTop } from './components/ui/BackToTop';
@@ -72,11 +72,11 @@ import { AppBackdrop } from './components/ui/AppBackdrop';
 import { Logo, Wordmark } from './components/ui/Logo';
 import { Notice } from './components/ui/Notice';
 
-// The Table, the four timeline views and the Map keep their filters in the address (?view=table&...).
+// The Table and the five Journey views (Agenda, Month, Heatmap, River, Map) keep their filters in the address.
 const FILTERED: Page[] = ['table', 'agenda', 'month', 'heatmap', 'river', 'map'];
 // Pages with a title line, and long pages that get Back to top (Agenda and Table have their own).
-const HEADED: Page[] = ['stats', 'map', 'ranking', 'share'];
-const BACK_TO_TOP: Page[] = ['summary', 'month', 'heatmap', 'stats', 'map', 'ranking', 'manage'];
+const HEADED: Page[] = ['stats', 'artists', 'genres', 'log', 'poster', 'event-card', 'year-genres', 'most-seen', 'public-link'];
+const BACK_TO_TOP: Page[] = ['summary', 'month', 'heatmap', 'map', 'stats', 'artists', 'genres', 'manage'];
 
 // Remembered subtabs live on this device; a browser that blocks storage just forgets them.
 const navStorage = (): NavStorage | null => {
@@ -87,7 +87,10 @@ const navStorage = (): NavStorage | null => {
   }
 };
 
-const initialPage = (): Page => pageFromView(new URLSearchParams(window.location.search).get('view'), { canManage: true });
+const initialPage = (): Page => {
+  const params = new URLSearchParams(window.location.search);
+  return pageFromView(params.get('view'), { canManage: true }, params.get('by'));
+};
 
 export default function App({ initialMe }: { initialMe?: Me }) {
   // In sample mode (src/services/sampleMode.ts) the sample's "who am I" stands in for the server's.
@@ -121,6 +124,10 @@ export default function App({ initialMe }: { initialMe?: Me }) {
   const [manageTarget, setManageTarget] = useState<ManageTarget | null>(null);
   // An event the "to confirm" chip sent Agenda to, opened as Agenda mounts.
   const [agendaFocus, setAgendaFocus] = useState<string | null>(null);
+  // Year passed from YearStory ("Open poster") into Share -> Gig Poster.
+  const [posterYear, setPosterYear] = useState<number | null>(null);
+  // Genre filter passed from Genres -> Breakdown into Explore -> Artists.
+  const [artistGenreFilter, setArtistGenreFilter] = useState<string | null>(null);
   // The one-line icon-tabs hint shows on a phone's first visit to a section, then never again.
   const [hintDue, setHintDue] = useState(() => !hintSeen(navStorage()));
   // Single-owner installs answer owner; until /api/me answers, assume owner so nothing flickers away.
@@ -508,7 +515,8 @@ export default function App({ initialMe }: { initialMe?: Me }) {
   useEffect(() => {
     const onPop = () => {
       setSelectedId(eventParam(window.location.search));
-      const nextTab = pageFromView(new URLSearchParams(window.location.search).get('view'), { canManage: me.role === 'owner' });
+      const params = new URLSearchParams(window.location.search);
+      const nextTab = pageFromView(params.get('view'), { canManage: me.role === 'owner' }, params.get('by'));
       setTab(nextTab);
     };
     window.addEventListener('popstate', onPop);
@@ -589,7 +597,7 @@ export default function App({ initialMe }: { initialMe?: Me }) {
             className="self-end"
             value={section ?? 'home'}
             onChange={(id) => openTab(id === 'home' ? 'home' : rememberedPage(id, { canManage }, navStorage()))}
-            items={(['home', 'library', 'explore'] as const).map((id) => ({
+            items={(['home', 'library', 'explore', 'share'] as const).map((id) => ({
               value: id,
               label: id === 'home' ? PAGE_LABELS.home : SECTIONS[id].label,
               icon: id === 'home' ? House : SECTION_ICON[id],
@@ -610,6 +618,7 @@ export default function App({ initialMe }: { initialMe?: Me }) {
               onImport={openImport}
               onExport={() => exportCsv(events, editions)}
               onSheets={openSheets}
+              onLog={() => openTab('log')}
             />
           </div>
         </div>
@@ -625,7 +634,7 @@ export default function App({ initialMe }: { initialMe?: Me }) {
               items={stripTabsFor(section, { canManage }).map((t) => ({
                 value: t,
                 label: STRIP_LABELS[t],
-                icon: PAGE_ICON[t === 'timeline' ? 'agenda' : t],
+                icon: PAGE_ICON[t === 'journey' ? 'map' : t],
                 count: t === 'summary' ? events.length : undefined,
                 compact: true,
               }))}
@@ -648,7 +657,7 @@ export default function App({ initialMe }: { initialMe?: Me }) {
         {HEADED.includes(shown) && (
           <div>
             <h1 className="poster-head text-4xl text-text">{PAGE_LABELS[shown]}</h1>
-            <p className="text-xs text-text-muted">{PAGE_BLURB[shown as SubPage]}</p>
+            <p className="text-xs text-text-muted">{PAGE_BLURB[shown as Exclude<Page, 'home'>]}</p>
           </div>
         )}
         {error && <Notice tone="error">{error}</Notice>}
@@ -705,10 +714,11 @@ export default function App({ initialMe }: { initialMe?: Me }) {
         )}
         {TIMELINE_PAGES.includes(shown as (typeof TIMELINE_PAGES)[number]) && (
           <TimelineTab
-            mode={shown as 'agenda' | 'month' | 'heatmap' | 'river'}
+            mode={shown as 'agenda' | 'month' | 'heatmap' | 'river' | 'map'}
             onModeChange={openTab}
             focusEventId={agendaFocus}
             events={events}
+            went={went}
             lineups={lineups}
             editions={editions}
             onOpen={openEvent}
@@ -719,21 +729,47 @@ export default function App({ initialMe }: { initialMe?: Me }) {
             }}
           />
         )}
-        {shown === 'map' && <MapView events={went} lineups={lineups} editions={editions} onOpen={openEvent} onOpenTable={openTable} />}
         {shown === 'stats' && (
           <StatsView
             events={events}
             onOpen={openEvent}
             onOpenTable={openTable}
-            sample={readOnly ? () => askSample('share') : undefined}
+            onOpenPoster={(year) => {
+              setPosterYear(year);
+              openTab('poster');
+            }}
           />
         )}
-        {shown === 'ranking' && (
-          <ArtistsView events={went} onOpenEvent={openEvent} onOpenTable={openTable} onManage={(key) => openManage({ kind: 'artist', name: key })} />
+        {shown === 'artists' && (
+          <ArtistsView
+            events={went}
+            initialGenre={artistGenreFilter}
+            onInitialGenreConsumed={() => setArtistGenreFilter(null)}
+            onOpenEvent={openEvent}
+            onOpenTable={openTable}
+            onManage={(key) => openManage({ kind: 'artist', name: key })}
+          />
+        )}
+        {shown === 'genres' && (
+          <GenresView
+            events={went}
+            onOpenEvent={openEvent}
+            onOpenArtistsWithGenre={(f) => {
+              setArtistGenreFilter(f);
+              openTab('artists');
+            }}
+          />
         )}
         {shown === 'log' && <LogView eventId={logFor} onShowAll={() => setLogFor(null)} />}
-        {shown === 'share' && (
-          <SharePage events={events} today={today} sample={readOnly ? () => askSample('share') : undefined} />
+        {isSharePage(shown) && (
+          <SharePage
+            page={shown}
+            events={events}
+            today={today}
+            forcedPosterYear={posterYear}
+            onOpenEvent={openEvent}
+            sample={readOnly ? () => askSample('share') : undefined}
+          />
         )}
         {shown === 'manage' && (
           <ManageView
@@ -865,7 +901,7 @@ export default function App({ initialMe }: { initialMe?: Me }) {
           actionLabel={milestone.kind === 'shows' ? 'See your year' : 'See your artists'}
           onAction={() => {
             setMilestone(null);
-            openTab(milestone.kind === 'shows' ? 'agenda' : 'ranking');
+            openTab(milestone.kind === 'shows' ? 'agenda' : 'artists');
           }}
           onClose={() => setMilestone(null)}
         />
