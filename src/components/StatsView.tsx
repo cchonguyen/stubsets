@@ -98,29 +98,48 @@ const AllTimeStrip: React.FC<{ t: AllTime }> = ({ t }) => {
   );
 };
 
-// Events per year as bars; empty years stay as gaps. A bar opens that year in the Table.
+// Events per year as square graphic bars; empty years stay as gaps. Peak year pops in --la-second.
 const YearChart: React.FC<{ years: ReturnType<typeof perYear>['years']; onPick: (year: number) => void }> = ({ years, onPick }) => {
   const growY = useGrow('y');
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...years.map((y) => y.events));
+  const peakYear = years.reduce<number | null>((best, y) => (y.events === max && max > 0 ? y.year : best), null);
   const showLabel = (i: number) => years.length <= 12 || i === 0 || i === years.length - 1 || years[i].year % 5 === 0;
   const h = years.find((y) => y.year === hover);
   const thisYear = new Date().getFullYear();
   return (
-    <div className="space-y-2">
-      <div className="flex h-5 items-baseline justify-between text-xs">
-        <span className="text-text-muted">
+    <div className="space-y-2.5">
+      <div className="flex min-h-7 flex-wrap items-baseline justify-between gap-2">
+        <div className="flex items-baseline gap-2.5 text-xs">
           {h ? (
             <>
-              <span className="font-semibold text-text">{h.year}</span>: {plural(h.events, 'event')}
-              {h.newArtists > 0 && `, ${plural(h.newArtists, 'new artist')}`}
+              <span className="poster-head text-2xl leading-none text-text">{h.year}</span>
+              <span className="font-mono tabular-nums text-text-muted">
+                <strong className="text-text">{plural(h.events, 'show')}</strong>
+                {h.newArtists > 0 && ` · ${plural(h.newArtists, 'new act')}`}
+              </span>
             </>
           ) : (
-            <span className="text-text-muted">Most in a year: {max}</span>
+            <span className="font-mono text-xs tabular-nums text-text-muted">
+              Peak year:{' '}
+              <strong className="text-second">
+                {peakYear ?? '–'} ({max})
+              </strong>
+            </span>
           )}
-        </span>
+        </div>
+        <div className="flex items-center gap-3 font-mono text-[10px] uppercase tracking-wider text-text-faint">
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 bg-second" aria-hidden="true" />
+            Peak
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 bg-accent-fill" aria-hidden="true" />
+            Shows
+          </span>
+        </div>
       </div>
-      <div className="relative flex h-40 items-end gap-[2px] border-b border-line-strong" onMouseLeave={() => setHover(null)}>
+      <div className="relative flex h-40 items-end gap-[3px] border-b-2 border-line-strong" onMouseLeave={() => setHover(null)}>
         {/* Dashed guides at half and the full maximum, labelled in mono. */}
         {[1, 0.5].map((f) => (
           <div key={f} aria-hidden="true" className="pointer-events-none absolute inset-x-0 border-t border-dashed border-line" style={{ bottom: `${f * 100}%` }}>
@@ -129,6 +148,7 @@ const YearChart: React.FC<{ years: ReturnType<typeof perYear>['years']; onPick: 
         ))}
         {years.map((y, i) => {
           const now = y.year === thisYear;
+          const isPeak = y.year === peakYear && y.events > 0;
           const isLast = i === years.length - 1;
           return (
             <button
@@ -142,18 +162,18 @@ const YearChart: React.FC<{ years: ReturnType<typeof perYear>['years']; onPick: 
               {now && y.events > 0 && (
                 <span
                   aria-hidden="true"
-                  className={`absolute z-10 -translate-y-full whitespace-nowrap rounded-control border border-accent-tint-line bg-accent-tint px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-text ${
+                  className={`absolute z-10 -translate-y-full whitespace-nowrap rounded-control bg-accent-tint px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-accent ${
                     isLast ? 'right-0' : 'left-1/2 -translate-x-1/2'
                   }`}
-                  style={{ bottom: `${(y.events / max) * 100}%` }}
+                  style={{ bottom: `calc(${(y.events / max) * 100}% + 3px)` }}
                 >
-                  {y.events} this year
+                  {y.events} this yr
                 </span>
               )}
               <motion.span
                 {...growY}
-                className={`mx-auto block w-full max-w-12 rounded-t-[3px] bg-gradient-to-b transition-[filter] ${
-                  now ? 'from-accent-fill to-accent-fill/70' : 'from-accent-fill/85 to-accent-fill/20'
+                className={`mx-auto block w-full max-w-12 transition-[filter] ${
+                  isPeak ? 'bg-second' : now ? 'bg-accent-fill' : 'bg-accent-fill/75'
                 } ${hover === y.year ? 'brightness-125' : 'group-hover:brightness-125'}`}
                 style={{ ...growY.style, height: y.events ? `${(y.events / max) * 100}%` : 0 }}
               />
@@ -161,9 +181,9 @@ const YearChart: React.FC<{ years: ReturnType<typeof perYear>['years']; onPick: 
           );
         })}
       </div>
-      <div className="flex gap-[2px] font-mono text-[10px] tabular-nums text-text-muted">
+      <div className="flex gap-[3px] font-mono text-[10px] tabular-nums text-text-muted">
         {years.map((y, i) => (
-          <span key={y.year} className="min-w-0 flex-1 text-center">
+          <span key={y.year} className={`min-w-0 flex-1 text-center ${y.year === peakYear ? 'font-bold text-second' : ''}`}>
             {showLabel(i) ? (years.length > 12 ? `'${String(y.year).slice(2)}` : y.year) : ''}
           </span>
         ))}
@@ -191,24 +211,35 @@ const Ranking: React.FC<{
         {rows.length === 0 ? (
           <p className="text-sm text-text-muted">{empty}</p>
         ) : (
-          <ol className="space-y-1.5">
-            {rows.map((r, i) => (
-              <li key={r.key}>
-                <button onClick={() => onPick(r)} className="group block min-h-11 w-full space-y-0.5 py-1 text-left sm:min-h-9" title={`${r.label}: ${plural(r.count, 'event')}`}>
-                  <span className={`flex ${portraits ? 'items-center' : 'items-baseline'} justify-between gap-2 text-sm`}>
-                    <span className={`flex min-w-0 ${portraits ? 'items-center' : 'items-baseline'} gap-2`}>
-                      <span className="shrink-0 font-mono text-xs font-bold text-accent">{String(i + 1).padStart(2, '0')}</span>
-                      {portraits && <ArtistAvatar name={r.label} artistKey={r.key} portraits={portraits} size="sm" />}
-                      <span className="truncate text-text group-hover:text-accent">{r.label}</span>
+          <ol className="space-y-2">
+            {rows.map((r, i) => {
+              const first = i === 0;
+              return (
+                <li key={r.key}>
+                  <button onClick={() => onPick(r)} className="group block min-h-11 w-full space-y-1 py-1 text-left sm:min-h-9" title={`${r.label}: ${plural(r.count, 'event')}`}>
+                    <span className={`flex ${portraits ? 'items-center' : 'items-baseline'} justify-between gap-2 text-sm`}>
+                      <span className={`flex min-w-0 ${portraits ? 'items-center' : 'items-baseline'} gap-2`}>
+                        <span className={`shrink-0 font-mono text-xs font-bold tabular-nums ${first ? 'text-second' : 'text-accent'}`}>
+                          {String(i + 1).padStart(2, '0')}
+                        </span>
+                        {portraits && <ArtistAvatar name={r.label} artistKey={r.key} portraits={portraits} size="sm" />}
+                        <span className="truncate font-display text-[15px] font-semibold text-text group-hover:text-accent">{r.label}</span>
+                      </span>
+                      <span className={`shrink-0 tabular-nums ${first ? 'poster-head text-xl leading-none text-second' : 'font-mono text-xs font-bold text-text-muted'}`}>
+                        {r.count}
+                      </span>
                     </span>
-                    <span className="shrink-0 text-xs text-text-muted">{r.count}</span>
-                  </span>
-                  <span className="block h-1.5 w-full rounded-full bg-surface-2">
-                    <motion.span {...growX} className="block h-full rounded-full bg-accent-fill group-hover:brightness-125" style={{ ...growX.style, width: `${(r.count / max) * 100}%` }} />
-                  </span>
-                </button>
-              </li>
-            ))}
+                    <span className="block h-2 w-full bg-surface-2">
+                      <motion.span
+                        {...growX}
+                        className={`block h-full group-hover:brightness-125 ${first ? 'bg-second' : 'bg-accent-fill'}`}
+                        style={{ ...growX.style, width: `${(r.count / max) * 100}%` }}
+                      />
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ol>
         )}
       </div>
@@ -308,36 +339,65 @@ const SeriesCard: React.FC<{ rows: SeriesStat[]; onPick: (name: string) => void 
           </span>
         )}
       </div>
-      <ol className="space-y-3">
-        {rows.slice(0, 8).map((r) => (
-          <li key={r.name}>
-            <button onClick={() => onPick(r.name)} className="group block min-h-11 w-full space-y-1 py-1 text-left sm:min-h-9">
-              <span className="flex items-baseline justify-between gap-2 text-sm">
-                <span className="truncate font-medium text-text group-hover:text-accent">{r.name}</span>
-                <span className="shrink-0 tabular-nums text-text-muted">{plural(r.editions, 'edition')}</span>
-              </span>
-              <span className="block h-1.5 rounded-full bg-surface-3">
-                <motion.span {...growX} className="block h-1.5 rounded-full bg-accent-fill group-hover:brightness-125" style={{ ...growX.style, width: `${(r.editions / max) * 100}%` }} />
-              </span>
-              <span className="block text-xs text-text-muted">
-                {[
-                  r.years.length ? (r.years.length === 1 ? String(r.years[0]) : `${r.years[0]} to ${r.years[r.years.length - 1]}`) : null,
-                  r.streak ? `${r.streak.years} years in a row` : null,
-                  r.cities.length > 1 ? `${r.cities.length} cities` : r.cities[0] ?? null,
-                  r.acts ? plural(r.acts, 'act') + ' seen' : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
-              {r.regulars.length > 0 && (
-                <span className="block text-xs text-text-muted">
-                  <span className="text-text-muted">Regulars: </span>
-                  {r.regulars.map((a) => `${a.label} ×${a.count}`).join(', ')}
+      <ol className="space-y-3.5">
+        {rows.slice(0, 8).map((r) => {
+          const isBest = Boolean(best && best.name === r.name && r.streak);
+          return (
+            <li key={r.name}>
+              <button onClick={() => onPick(r.name)} className="group block min-h-11 w-full space-y-1.5 py-1 text-left sm:min-h-9">
+                <span className="flex items-baseline justify-between gap-2 text-sm">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="truncate font-display text-base font-semibold text-text group-hover:text-accent">{r.name}</span>
+                    {isBest && (
+                      <span className="shrink-0 rounded-control bg-accent-tint px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase tracking-wider text-accent">
+                        Longest run
+                      </span>
+                    )}
+                  </span>
+                  <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-text-muted">
+                    <span className={isBest ? 'text-second' : 'text-text'}>{r.editions}</span>{' '}
+                    {r.editions === 1 ? 'edition' : 'editions'}
+                  </span>
                 </span>
-              )}
-            </button>
-          </li>
-        ))}
+                <span className="block h-2 bg-surface-3">
+                  <motion.span
+                    {...growX}
+                    className={`block h-2 group-hover:brightness-125 ${isBest ? 'bg-second' : 'bg-accent-fill'}`}
+                    style={{ ...growX.style, width: `${(r.editions / max) * 100}%` }}
+                  />
+                </span>
+                {r.years.length > 0 && (
+                  <span className="flex flex-wrap items-center gap-1">
+                    {r.years.slice(-8).map((y) => (
+                      <span key={y} className="rounded-control bg-surface-2 px-1.5 py-px font-mono text-[10px] tabular-nums text-text-muted">
+                        {y}
+                      </span>
+                    ))}
+                    {r.streak && (
+                      <span className="ml-1 font-mono text-[10.5px] font-semibold text-second">
+                        {r.streak.years} yr streak
+                      </span>
+                    )}
+                    {r.cities.length > 0 && (
+                      <span className="text-xs text-text-muted">
+                        · {r.cities.length > 1 ? `${r.cities.length} cities` : r.cities[0]}
+                      </span>
+                    )}
+                    {r.acts > 0 && (
+                      <span className="font-mono text-[11px] text-text-faint">· {plural(r.acts, 'act')}</span>
+                    )}
+                  </span>
+                )}
+                {r.regulars.length > 0 && (
+                  <span className="block text-xs text-text-muted">
+                    <span className="font-mono text-[10.5px] uppercase tracking-wider text-text-faint">Regulars: </span>
+                    {r.regulars.map((a) => `${a.label} ×${a.count}`).join(', ')}
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
       </ol>
     </section>
   );

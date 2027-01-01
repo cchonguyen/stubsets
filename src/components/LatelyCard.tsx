@@ -53,101 +53,156 @@ export const LatelyCard: React.FC<LatelyCardProps> = ({
   if (!hasLeft && !hasRight) return null;
   const top = risingRes.items[0];
   const maxBar = Math.max(1, ...risingRes.items.flatMap((i) => [i.beforeSets, i.recentSets]));
+  const maxCool = Math.max(1, ...coolingItems.flatMap((c) => [c.beforeSets, c.recentSets]));
 
   return (
-    <section className="space-y-4 rounded-card border border-line bg-surface-1 p-4 sm:p-5">
+    <section className="space-y-4 rounded-card border border-line-strong bg-surface-1 p-4 sm:p-5">
       <div className={`grid gap-6 ${hasLeft && hasRight ? 'sm:grid-cols-2' : ''}`}>
         {hasLeft && (
-        <div className="space-y-3">
-          <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-text-muted">Lately</h2>
+          <div className="space-y-3.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-2">
+              <h2 className="poster-head text-2xl leading-none text-text">Lately</h2>
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+                12-mo momentum
+              </span>
+            </div>
 
-          {risingRes.recentKnownSets < RISING_MIN_SETS ? (
-            <p className="text-sm text-text-muted">
-              Not enough shows in the last 12 months to call a trend yet. You&apos;ve logged{' '}
-              {plural(risingRes.recentKnownSets, 'set')} since {formatMonthYear(risingRes.windowStart)}.
-            </p>
-          ) : risingRes.items.length === 0 ? (
-            <p className="text-sm text-text-muted">No genre has really taken off in the last 12 months.</p>
-          ) : (
-            <div className="space-y-3">
-              {top && (
-                <div className="space-y-1">
-                  <p className="font-display text-lg font-normal text-text">
-                    Lately you&apos;re into {top.name.toLowerCase()}.
-                  </p>
-                  <p className="text-xs text-text-muted">
-                    {plural(Math.round(top.recentSets), 'set')} across {plural(top.recentEvents, 'event')} in the last
-                    12 months, up from {Math.round(top.beforeSets)} the 12 months before.
-                    {top.topArtists.length > 0 &&
-                      ` ${top.topArtists.map((a) => a.name).join(' and ')} did most of it.`}
-                  </p>
+            {risingRes.recentKnownSets < RISING_MIN_SETS ? (
+              <p className="text-sm text-text-muted">
+                Not enough shows in the last 12 months to call a trend yet. You&apos;ve logged{' '}
+                {plural(risingRes.recentKnownSets, 'set')} since {formatMonthYear(risingRes.windowStart)}.
+              </p>
+            ) : risingRes.items.length === 0 ? (
+              <p className="text-sm text-text-muted">No genre has really taken off in the last 12 months.</p>
+            ) : (
+              <div className="space-y-3.5">
+                {top && (
+                  <div className="space-y-1">
+                    <p className="font-display text-xl font-semibold leading-snug text-text">
+                      Lately you&apos;re into <span className="text-second">{top.name.toLowerCase()}</span>.
+                    </p>
+                    <p className="text-xs leading-relaxed text-text-muted">
+                      {plural(Math.round(top.recentSets), 'set')} across {plural(top.recentEvents, 'event')} in the last
+                      12 months, up from {Math.round(top.beforeSets)} the 12 months before.
+                      {top.topArtists.length > 0 &&
+                        ` ${top.topArtists.map((a) => a.name).join(' and ')} did most of it.`}
+                    </p>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-3 font-mono text-[10px] uppercase tracking-wider text-text-faint">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 bg-line-strong" aria-hidden="true" />
+                    Prior 12 mo
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 bg-accent-fill" aria-hidden="true" />
+                    Last 12 mo
+                  </span>
                 </div>
-              )}
 
-              <ol className="space-y-2.5">
-                {risingRes.items.map((item) => (
-                  <li key={item.key} className="space-y-1">
-                    <div className="flex items-baseline justify-between gap-2 text-sm">
-                      <span className="truncate font-medium text-text">{item.name}</span>
-                      <span className="shrink-0 font-mono text-xs tabular-nums text-text-muted">
-                        {Math.round(item.beforeSets)} → {Math.round(item.recentSets)}
-                      </span>
-                    </div>
-                    <div className="space-y-1">
-                      <div className="h-1.5 rounded-full bg-surface-3">
-                        <div
-                          className="h-1.5 rounded-full bg-line-strong"
-                          style={{ width: `${Math.min(100, (item.beforeSets / maxBar) * 100)}%` }}
-                        />
-                      </div>
-                      <div className="h-1.5 rounded-full bg-surface-3">
-                        <div
-                          className="h-1.5 rounded-full bg-accent-fill"
-                          style={{ width: `${Math.min(100, (item.recentSets / maxBar) * 100)}%` }}
-                        />
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          )}
+                <ol className="space-y-3">
+                  {risingRes.items.map((item, idx) => {
+                    const before = Math.round(item.beforeSets);
+                    const recent = Math.round(item.recentSets);
+                    const delta = recent - before;
+                    const lead = idx === 0;
+                    return (
+                      <li key={item.key} className="space-y-1.5">
+                        <div className="flex items-baseline justify-between gap-2 text-sm">
+                          <span className="truncate font-display text-[15px] font-semibold text-text">{item.name}</span>
+                          <span className="flex shrink-0 items-center gap-1.5 font-mono text-xs tabular-nums">
+                            <span className="text-text-muted">
+                              {before} → <strong className="text-text">{recent}</strong>
+                            </span>
+                            {delta > 0 && (
+                              <span className="rounded-control bg-good-soft px-1.5 py-px text-[10px] font-bold text-good">
+                                +{delta}
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                        <div className="space-y-1">
+                          <div className="h-1.5 bg-surface-3">
+                            <div
+                              className="h-1.5 bg-line-strong"
+                              style={{ width: `${Math.min(100, (item.beforeSets / maxBar) * 100)}%` }}
+                            />
+                          </div>
+                          <div className="h-2 bg-surface-3">
+                            <div
+                              className={`h-2 ${lead ? 'bg-second' : 'bg-accent-fill'}`}
+                              style={{ width: `${Math.min(100, (item.recentSets / maxBar) * 100)}%` }}
+                            />
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            )}
 
-          {coolingItems.length > 0 && (
-            <div className="space-y-1.5 border-t border-line pt-3">
-              <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-muted">
-                Cooling off
-              </h3>
-              <ul className="space-y-1 text-xs">
-                {coolingItems.map((c) => (
-                  <li key={c.key} className="flex items-baseline justify-between gap-2">
-                    <span className="truncate text-text">{c.name}</span>
-                    <span className="shrink-0 font-mono tabular-nums text-text-muted">
-                      {Math.round(c.beforeSets)} → {plural(Math.round(c.recentSets), 'set')}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+            {coolingItems.length > 0 && (
+              <div className="space-y-2 border-t border-dashed border-perf pt-3">
+                <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                  Cooling off
+                </h3>
+                <ul className="space-y-2 text-xs">
+                  {coolingItems.map((c) => {
+                    const before = Math.round(c.beforeSets);
+                    const recent = Math.round(c.recentSets);
+                    const delta = recent - before;
+                    return (
+                      <li key={c.key} className="space-y-1">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="truncate font-medium text-text">{c.name}</span>
+                          <span className="flex shrink-0 items-center gap-1.5 font-mono tabular-nums text-text-muted">
+                            <span>
+                              {before} → {recent}
+                            </span>
+                            {delta < 0 && (
+                              <span className="rounded-control bg-surface-3 px-1 py-px text-[10px] font-semibold text-text-muted">
+                                −{Math.abs(delta)}
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                        <div className="flex h-1.5 items-center gap-0.5 bg-surface-3">
+                          <span
+                            className="block h-full bg-accent-fill/55"
+                            style={{ width: `${Math.min(100, (c.recentSets / maxCool) * 100)}%` }}
+                          />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
 
-          <p className="text-[11px] text-text-faint">
-            A genre shows here only with at least 5 sets across 3 events in the last 12 months.
-          </p>
-        </div>
+            <p className="text-[11px] text-text-faint">
+              A genre shows here only with at least 5 sets across 3 events in the last 12 months.
+            </p>
+          </div>
         )}
 
         {hasRight && (
           <div className={`space-y-4 ${hasLeft ? 'sm:border-l sm:border-line sm:pl-6' : ''}`}>
             {quiet && (
-              <div className="space-y-1.5">
-                <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-text-muted">Gone quiet</h3>
-                <p className="text-sm font-medium text-text">
-                  You haven&apos;t seen a {quiet.name.toLowerCase()} set since{' '}
-                  {formatMonthYear(quiet.lastDate ?? quiet.lastSortDate)}.
+              <div className="hatch space-y-2 rounded-card border border-line-strong bg-surface-2/60 p-3.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="poster-head text-lg leading-none text-text">Gone quiet</h3>
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-text-muted">
+                    Since {formatMonthYear(quiet.lastDate ?? quiet.lastSortDate)}
+                  </span>
+                </div>
+                <p className="font-display text-base font-semibold leading-snug text-text">
+                  No {quiet.name.toLowerCase()} set since {formatMonthYear(quiet.lastDate ?? quiet.lastSortDate)}.
                 </p>
                 <p className="text-xs text-text-muted">
-                  Your last one was {quiet.lastAct} at {quiet.lastEvent}. You&apos;d seen {quiet.sets} before that.
+                  Last one: <strong className="text-text">{quiet.lastAct}</strong> at {quiet.lastEvent} ({quiet.sets}{' '}
+                  before that).
                 </p>
                 <a
                   href="?view=genres"
@@ -157,15 +212,15 @@ export const LatelyCard: React.FC<LatelyCardProps> = ({
                     window.history.pushState(null, '', '?view=genres');
                     window.dispatchEvent(new PopStateEvent('popstate'));
                   }}
-                  className="inline-flex min-h-11 items-center text-xs font-medium text-accent hover:underline sm:min-h-9"
+                  className="inline-flex min-h-9 items-center font-mono text-[11px] font-semibold uppercase tracking-wider text-accent hover:underline"
                 >
-                  See {quiet.name.toLowerCase()} in Genres
+                  Open {quiet.name} in Genres →
                 </a>
               </div>
             )}
 
             {cards.length > 0 && (
-              <div className={quiet ? 'border-t border-line pt-3' : ''}>
+              <div className={quiet ? 'border-t border-line pt-3.5' : ''}>
                 <SpotlightPanel cards={cards} onOpenEvent={onOpenEvent} portraits={portraits} />
               </div>
             )}
