@@ -28,3 +28,8 @@ test('no component asks for a smooth scroll directly', () => {
   const files = ['ui/BackToTop.tsx', 'timeline/AgendaView.tsx', 'ArtistsView.tsx', 'EventDetail.tsx'];
   for (const f of files) assert.ok(!readFileSync(path.join(root, f), 'utf8').includes("behavior: 'smooth'"), f);
 });
+
+test('motion.css excludes svg elements from [role=button] active scale bounce', () => {
+  const css = readFileSync(path.join(import.meta.dirname, '..', 'src', 'styles', 'motion.css'), 'utf8');
+  assert.match(css, /:where\(button,\s*\[role='button'\]\)[^{]*:not\(svg \*\):active\s*\{/);
+});

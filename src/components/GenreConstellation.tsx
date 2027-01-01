@@ -3,6 +3,7 @@ import { RotateCcw, Search, X, ZoomIn, ZoomOut } from 'lucide-react';
 import type { LoggedEvent } from '../services/lineupApi';
 import type { ArtistGenres } from '../services/genres';
 import { formatSets } from '../services/genres';
+import { scrollBehavior } from '../services/motion';
 import type { GenreVocabulary } from '../server/events/genreTypes';
 import { levelOf } from '../server/events/genreVocabulary';
 import {
@@ -158,6 +159,7 @@ export const GenreConstellation: React.FC<GenreConstellationProps> = ({
 
   const shellRef = useRef<HTMLDivElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
+  const inspectorMobileRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{
     active: boolean;
     moved: boolean;
@@ -335,9 +337,19 @@ export const GenreConstellation: React.FC<GenreConstellationProps> = ({
     });
   };
 
+  // On mobile viewports, scroll the pinned inspector into view when a node is tapped.
+  useEffect(() => {
+    if (!pinnedKey || typeof window === 'undefined') return;
+    if (window.matchMedia && window.matchMedia('(min-width: 768px)').matches) return;
+    inspectorMobileRef.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'nearest' });
+  }, [pinnedKey]);
+
   const endDrag = (): void => {
     dragRef.current.active = false;
     setIsDragging(false);
+    window.setTimeout(() => {
+      dragRef.current.moved = false;
+    }, 0);
   };
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>): void => {
@@ -391,6 +403,208 @@ export const GenreConstellation: React.FC<GenreConstellationProps> = ({
   const pinnedNeighbors = pinnedNode ? model.neighborsByKey.get(pinnedNode.key) ?? [] : [];
   const intraNeighbors = pinnedNeighbors.filter((nb) => nb.kind === 'intra');
   const bridgeNeighbors = pinnedNeighbors.filter((nb) => nb.kind === 'bridge');
+
+  const inspectorHeader = pinnedNode ? (
+    <div
+      className="flex flex-wrap items-start justify-between gap-2 border-b pb-2.5"
+      style={{ borderColor: tokens.legendBorder }}
+    >
+      <div className="min-w-0 space-y-0.5">
+        <div className="flex items-center gap-2">
+          <span
+            className="inline-block h-3 w-3 shrink-0 rounded-full"
+            style={{ backgroundColor: pinnedNode.color }}
+          />
+          <h4 className="truncate text-sm font-semibold capitalize sm:text-base" style={{ color: tokens.title }}>
+            {pinnedNode.name}
+          </h4>
+        </div>
+        <p className="text-xs" style={{ color: tokens.mutedText }}>
+          {pinnedNode.familyName} &middot; {pinnedNode.macroName}
+          {pinnedNode.unseenBridge
+            ? ' · Unseen bridge genre'
+            : ` · ${pinnedNode.artistCount} ${pinnedNode.artistCount === 1 ? 'artist' : 'artists'} seen · ${formatSets(
+                pinnedNode.sets,
+              )} ${Math.round(pinnedNode.sets) === 1 ? 'set' : 'sets'}`}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {!pinnedNode.unseenBridge && onOpenArtistsWithGenre && (
+          <button
+            type="button"
+            onClick={() => onOpenArtistsWithGenre(`s:${pinnedNode.key}`)}
+            className="min-h-11 rounded-control border px-2 py-1 text-xs font-medium hover:opacity-85 sm:min-h-7"
+            style={{
+              borderColor: tokens.controlBorder,
+              backgroundColor: tokens.controlBg,
+              color: tokens.title,
+            }}
+          >
+            See all in Artists &rarr;
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setPinnedKey(null)}
+          aria-label="Close inspector"
+          className="inline-flex min-h-11 items-center gap-1 rounded-control border px-2 py-1 text-xs font-medium hover:opacity-85 sm:min-h-7"
+          style={{ borderColor: tokens.controlBorder, color: tokens.mutedText }}
+        >
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+          Close
+        </button>
+      </div>
+    </div>
+  ) : null;
+
+  const inspectorBody = pinnedNode ? (
+    <div className="space-y-4">
+      {/* Artists List */}
+      <div className="space-y-2">
+        <h5 className="font-mono text-xs font-semibold uppercase tracking-wider" style={{ color: tokens.mutedText }}>
+          {pinnedNode.unseenBridge ? 'Artists' : `Artists you've seen (${pinnedNode.artistCount})`}
+        </h5>
+        {pinnedNode.unseenBridge ? (
+          <p className="text-xs" style={{ color: tokens.mutedText }}>
+            You haven&apos;t seen an artist in this genre live yet. Explore connected genres to bridge into it.
+          </p>
+        ) : (
+          <ul className="space-y-2 pr-1">
+            {pinnedNode.artists.map((artist) => (
+              <li
+                key={artist.key}
+                className="flex flex-col gap-1 border-b pb-2 last:border-b-0"
+                style={{ borderColor: tokens.legendBorder }}
+              >
+                <div className="flex items-baseline justify-between gap-2 text-xs">
+                  <span className="font-medium" style={{ color: tokens.title }}>
+                    {artist.name}
+                  </span>
+                  <span className="shrink-0 font-mono tabular-nums" style={{ color: tokens.mutedText }}>
+                    {artist.sets} {artist.sets === 1 ? 'set' : 'sets'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {artist.events.map((ev) =>
+                    onOpenEvent ? (
+                      <button
+                        key={ev.id}
+                        type="button"
+                        onClick={() => onOpenEvent(ev.id)}
+                        className="inline-flex items-center rounded-control border px-1.5 py-0.5 text-left text-xs hover:opacity-85"
+                        style={{
+                          borderColor: tokens.controlBorder,
+                          backgroundColor: tokens.controlBg,
+                          color: tokens.mutedText,
+                        }}
+                      >
+                        {ev.name} &middot; {fmtDate(ev.date)}
+                      </button>
+                    ) : (
+                      <span
+                        key={ev.id}
+                        className="inline-flex items-center rounded-control border px-1.5 py-0.5 text-xs"
+                        style={{
+                          borderColor: tokens.controlBorder,
+                          backgroundColor: tokens.controlBg,
+                          color: tokens.mutedText,
+                        }}
+                      >
+                        {ev.name} &middot; {fmtDate(ev.date)}
+                      </span>
+                    ),
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* Connected Genres */}
+      <div className="space-y-3">
+        <div className="space-y-1.5">
+          <h5 className="font-mono text-xs font-semibold uppercase tracking-wider" style={{ color: tokens.mutedText }}>
+            Same family ({intraNeighbors.length})
+          </h5>
+          <div className="flex flex-wrap gap-1.5">
+            {intraNeighbors.length === 0 ? (
+              <span className="text-xs" style={{ color: tokens.mutedText }}>
+                None in current view.
+              </span>
+            ) : (
+              intraNeighbors.map((nb) => {
+                const other = model.nodeByKey.get(nb.key);
+                if (!other) return null;
+                return (
+                  <button
+                    key={other.key}
+                    type="button"
+                    onClick={() => setPinnedKey(other.key)}
+                    className="inline-flex items-center gap-1.5 rounded-control border px-2 py-1 text-xs hover:opacity-85"
+                    style={{
+                      borderColor: tokens.controlBorder,
+                      backgroundColor: tokens.controlBg,
+                      color: tokens.title,
+                    }}
+                  >
+                    <span
+                      className="inline-block h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: other.color }}
+                    />
+                    <span className="capitalize">{other.name}</span>
+                    <span className="font-mono tabular-nums" style={{ color: tokens.mutedText }}>
+                      {nb.weight.toFixed(2)}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <h5 className="font-mono text-xs font-semibold uppercase tracking-wider" style={{ color: bridgeColor }}>
+            Cross-family bridges ({bridgeNeighbors.length})
+          </h5>
+          <div className="flex flex-wrap gap-1.5">
+            {bridgeNeighbors.length === 0 ? (
+              <span className="text-xs" style={{ color: tokens.mutedText }}>
+                None &ge; {BRIDGE_MIN_WEIGHT.toFixed(2)} in current view.
+              </span>
+            ) : (
+              bridgeNeighbors.map((nb) => {
+                const other = model.nodeByKey.get(nb.key);
+                if (!other) return null;
+                return (
+                  <button
+                    key={other.key}
+                    type="button"
+                    onClick={() => setPinnedKey(other.key)}
+                    className="inline-flex items-center gap-1.5 rounded-control border px-2 py-1 text-xs hover:opacity-85"
+                    style={{
+                      borderColor: bridgeColor,
+                      backgroundColor: tokens.controlBg,
+                      color: tokens.title,
+                    }}
+                  >
+                    <span
+                      className="inline-block h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: other.color }}
+                    />
+                    <span className="capitalize">{other.name}</span>
+                    <span className="font-mono tabular-nums" style={{ color: tokens.mutedText }}>
+                      {nb.weight.toFixed(2)}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  ) : null;
 
   return (
     <section
@@ -641,7 +855,11 @@ export const GenreConstellation: React.FC<GenreConstellationProps> = ({
                         tabIndex={0}
                         aria-label={label}
                         aria-pressed={pinnedKey === n.key}
+                        style={{ scale: 'none' }}
                         className="cursor-pointer focus:outline-none"
+                        onPointerDown={(ev) => {
+                          ev.stopPropagation();
+                        }}
                         onPointerEnter={() => {
                           if (!isDragging) setHoveredKey(n.key);
                         }}
@@ -650,7 +868,6 @@ export const GenreConstellation: React.FC<GenreConstellationProps> = ({
                         }}
                         onClick={(ev) => {
                           ev.stopPropagation();
-                          if (dragRef.current.moved) return;
                           toggleNodePin(n);
                         }}
                         onKeyDown={(ev) => {
@@ -730,8 +947,8 @@ export const GenreConstellation: React.FC<GenreConstellationProps> = ({
               </g>
             </svg>
 
-            {/* Clamped Hover Tooltip */}
-            {hoveredNode && !isDragging && (
+            {/* Clamped Hover Tooltip (suppressed for already-pinned node) */}
+            {hoveredNode && hoveredNode.key !== pinnedKey && !isDragging && (
               <div
                 ref={tooltipRef}
                 role="status"
@@ -798,7 +1015,45 @@ export const GenreConstellation: React.FC<GenreConstellationProps> = ({
                 )}
               </div>
             )}
+
+            {/* Desktop In-Viewport Inspector Drawer */}
+            {pinnedNode && (
+              <aside
+                role="region"
+                aria-label={`Your artists and shows in ${pinnedNode.name}`}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                onWheel={(e) => e.stopPropagation()}
+                className="hidden md:flex absolute inset-y-3 right-3 z-30 w-[340px] max-w-[44%] flex-col overflow-hidden rounded-control border p-3.5 shadow-2xl select-text cursor-default"
+                style={{
+                  backgroundColor: tokens.tooltipBg,
+                  borderColor: tokens.tooltipBorder,
+                  color: tokens.title,
+                }}
+              >
+                <div className="shrink-0">{inspectorHeader}</div>
+                <div className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1">{inspectorBody}</div>
+              </aside>
+            )}
           </div>
+
+          {/* Mobile Pinned Genre Inspector Panel (above bottom legend) */}
+          {pinnedNode && (
+            <div
+              ref={inspectorMobileRef}
+              role="region"
+              aria-label={`Your artists and shows in ${pinnedNode.name}`}
+              className="space-y-3 rounded-control border p-4 md:hidden"
+              style={{
+                backgroundColor: tokens.legendBg,
+                borderColor: tokens.legendBorder,
+                color: tokens.title,
+              }}
+            >
+              {inspectorHeader}
+              {inspectorBody}
+            </div>
+          )}
 
           {/* Interactive Multi-Column Family Legend */}
           <div
@@ -840,216 +1095,6 @@ export const GenreConstellation: React.FC<GenreConstellationProps> = ({
               </div>
             </div>
           </div>
-
-          {/* Pinned Genre Inspector Panel */}
-          {pinnedNode && (
-            <div
-              role="region"
-              aria-label={`Your artists and shows in ${pinnedNode.name}`}
-              className="space-y-3 rounded-control border p-4"
-              style={{
-                backgroundColor: tokens.legendBg,
-                borderColor: tokens.legendBorder,
-                color: tokens.title,
-              }}
-            >
-              <div
-                className="flex flex-wrap items-start justify-between gap-2 border-b pb-2.5"
-                style={{ borderColor: tokens.legendBorder }}
-              >
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="inline-block h-3 w-3 shrink-0 rounded-full"
-                      style={{ backgroundColor: pinnedNode.color }}
-                    />
-                    <h4 className="text-sm font-semibold capitalize sm:text-base" style={{ color: tokens.title }}>
-                      {pinnedNode.name}
-                    </h4>
-                  </div>
-                  <p className="text-xs" style={{ color: tokens.mutedText }}>
-                    {pinnedNode.familyName} &middot; {pinnedNode.macroName}
-                    {pinnedNode.unseenBridge
-                      ? ' · Unseen bridge genre'
-                      : ` · ${pinnedNode.artistCount} ${pinnedNode.artistCount === 1 ? 'artist' : 'artists'} seen · ${formatSets(
-                          pinnedNode.sets,
-                        )} ${Math.round(pinnedNode.sets) === 1 ? 'set' : 'sets'}`}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {!pinnedNode.unseenBridge && onOpenArtistsWithGenre && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenArtistsWithGenre(`s:${pinnedNode.key}`)}
-                      className="min-h-11 rounded-control border px-2.5 py-1 text-xs font-medium hover:opacity-85 sm:min-h-8"
-                      style={{
-                        borderColor: tokens.controlBorder,
-                        backgroundColor: tokens.controlBg,
-                        color: tokens.title,
-                      }}
-                    >
-                      See all in Artists &rarr;
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setPinnedKey(null)}
-                    className="min-h-11 rounded-control border px-2.5 py-1 text-xs font-medium hover:opacity-85 sm:min-h-8"
-                    style={{ borderColor: tokens.controlBorder, color: tokens.mutedText }}
-                  >
-                    Close
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {/* Artists List */}
-                <div className="space-y-2">
-                  <h5 className="font-mono text-xs font-semibold uppercase tracking-wider" style={{ color: tokens.mutedText }}>
-                    {pinnedNode.unseenBridge ? 'Artists' : `Artists you've seen (${pinnedNode.artistCount})`}
-                  </h5>
-                  {pinnedNode.unseenBridge ? (
-                    <p className="text-xs" style={{ color: tokens.mutedText }}>
-                      You haven&apos;t seen an artist in this genre live yet. Explore connected genres to bridge into it.
-                    </p>
-                  ) : (
-                    <ul className="max-h-[300px] space-y-2 overflow-y-auto pr-1">
-                      {pinnedNode.artists.map((artist) => (
-                        <li
-                          key={artist.key}
-                          className="flex flex-col gap-1 border-b pb-2 last:border-b-0"
-                          style={{ borderColor: tokens.legendBorder }}
-                        >
-                          <div className="flex items-baseline justify-between gap-2 text-xs">
-                            <span className="font-medium" style={{ color: tokens.title }}>
-                              {artist.name}
-                            </span>
-                            <span className="shrink-0 font-mono tabular-nums" style={{ color: tokens.mutedText }}>
-                              {artist.sets} {artist.sets === 1 ? 'set' : 'sets'}
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap gap-1">
-                            {artist.events.map((ev) =>
-                              onOpenEvent ? (
-                                <button
-                                  key={ev.id}
-                                  type="button"
-                                  onClick={() => onOpenEvent(ev.id)}
-                                  className="inline-flex items-center rounded-control border px-1.5 py-0.5 text-left text-xs hover:opacity-85"
-                                  style={{
-                                    borderColor: tokens.controlBorder,
-                                    backgroundColor: tokens.controlBg,
-                                    color: tokens.mutedText,
-                                  }}
-                                >
-                                  {ev.name} &middot; {fmtDate(ev.date)}
-                                </button>
-                              ) : (
-                                <span
-                                  key={ev.id}
-                                  className="inline-flex items-center rounded-control border px-1.5 py-0.5 text-xs"
-                                  style={{
-                                    borderColor: tokens.controlBorder,
-                                    backgroundColor: tokens.controlBg,
-                                    color: tokens.mutedText,
-                                  }}
-                                >
-                                  {ev.name} &middot; {fmtDate(ev.date)}
-                                </span>
-                              ),
-                            )}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-
-                {/* Connected Genres */}
-                <div className="space-y-3">
-                  <div className="space-y-1.5">
-                    <h5 className="font-mono text-xs font-semibold uppercase tracking-wider" style={{ color: tokens.mutedText }}>
-                      Same family ({intraNeighbors.length})
-                    </h5>
-                    <div className="flex flex-wrap gap-1.5">
-                      {intraNeighbors.length === 0 ? (
-                        <span className="text-xs" style={{ color: tokens.mutedText }}>
-                          None in current view.
-                        </span>
-                      ) : (
-                        intraNeighbors.map((nb) => {
-                          const other = model.nodeByKey.get(nb.key);
-                          if (!other) return null;
-                          return (
-                            <button
-                              key={other.key}
-                              type="button"
-                              onClick={() => setPinnedKey(other.key)}
-                              className="inline-flex items-center gap-1.5 rounded-control border px-2 py-1 text-xs hover:opacity-85"
-                              style={{
-                                borderColor: tokens.controlBorder,
-                                backgroundColor: tokens.controlBg,
-                                color: tokens.title,
-                              }}
-                            >
-                              <span
-                                className="inline-block h-2 w-2 shrink-0 rounded-full"
-                                style={{ backgroundColor: other.color }}
-                              />
-                              <span className="capitalize">{other.name}</span>
-                              <span className="font-mono tabular-nums" style={{ color: tokens.mutedText }}>
-                                {nb.weight.toFixed(2)}
-                              </span>
-                            </button>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <h5 className="font-mono text-xs font-semibold uppercase tracking-wider" style={{ color: bridgeColor }}>
-                      Cross-family bridges ({bridgeNeighbors.length})
-                    </h5>
-                    <div className="flex flex-wrap gap-1.5">
-                      {bridgeNeighbors.length === 0 ? (
-                        <span className="text-xs" style={{ color: tokens.mutedText }}>
-                          None &ge; {BRIDGE_MIN_WEIGHT.toFixed(2)} in current view.
-                        </span>
-                      ) : (
-                        bridgeNeighbors.map((nb) => {
-                          const other = model.nodeByKey.get(nb.key);
-                          if (!other) return null;
-                          return (
-                            <button
-                              key={other.key}
-                              type="button"
-                              onClick={() => setPinnedKey(other.key)}
-                              className="inline-flex items-center gap-1.5 rounded-control border px-2 py-1 text-xs hover:opacity-85"
-                              style={{
-                                borderColor: bridgeColor,
-                                backgroundColor: tokens.controlBg,
-                                color: tokens.title,
-                              }}
-                            >
-                              <span
-                                className="inline-block h-2 w-2 shrink-0 rounded-full"
-                                style={{ backgroundColor: other.color }}
-                              />
-                              <span className="capitalize">{other.name}</span>
-                              <span className="font-mono tabular-nums" style={{ color: tokens.mutedText }}>
-                                {nb.weight.toFixed(2)}
-                              </span>
-                            </button>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
         </>
       )}
 
