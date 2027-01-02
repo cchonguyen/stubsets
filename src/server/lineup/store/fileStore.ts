@@ -57,6 +57,7 @@ import type { ActSetRow, AiCallRow, GenreChangeQuery, GenreVocabChangeQuery, Gen
 import type { CanonicalVenue, EditionChange, EditionInference, InferenceStatus, InferenceVote, NewEditionInference, ReviewQueueItem, ReviewQueueKind, VenueAlias, EditionExternalId } from '../types';
 import { ArtistIdTakenError, assertNoPersonalFields, EditionOccurrenceConflictError, ExternalIdConflictError, venueIdFor } from './types';
 import { normalizeName } from '../normalizeName';
+import { cleanSeriesName } from '../seriesResolve';
 import { normalizeCountryDisplay, regionCode, sameCountry } from '../../events/regions';
 import type { CachedResponse } from '../responseCache';
 import type { ArtistCleanupReport, ArtistCleanupRow } from '../../entities/artistCleanupCsv';
@@ -434,6 +435,15 @@ export class FileLineupStore implements LineupStore {
   async getSeries(slug: string) {
     const s = (await this.load()).series[slug];
     return s ? this.normalizeSeriesRecord(s) : null;
+  }
+
+  async findSeriesByNameOrAlias(phrases: string[]): Promise<SeriesRecord[]> {
+    const want = new Set(phrases.map((p) => normalizeName(cleanSeriesName(p))).filter(Boolean));
+    if (!want.size) return [];
+    const state = await this.load();
+    return Object.values(state.series)
+      .filter((s) => [s.name, ...(s.aliases ?? [])].some((n) => want.has(normalizeName(cleanSeriesName(n)))))
+      .map((s) => this.normalizeSeriesRecord(s));
   }
 
   async upsertSeries(series: SeriesRecord) {
@@ -1074,6 +1084,14 @@ export class FileLineupStore implements LineupStore {
       if (uid) ids.add(uid);
     }
     return [...ids];
+  }
+
+  async resolveArtistKey(normalized: string): Promise<string | null> {
+    if (!normalized) return null;
+    const state = await this.load();
+    const alias = state.aliases[normalized];
+    const target = alias ? normalizeName(alias) || normalized : normalized;
+    return state.artists[target]?.key ?? null;
   }
 
   async getArtist(key: string) {
@@ -3143,6 +3161,11 @@ export class FileLineupStore implements LineupStore {
 
   async enqueueReview(i: { kind: ReviewQueueKind; editionId?: string; eventId?: string; payload: Record<string, unknown> }) {
     return this.addReviewItem(i);
+  }
+
+  async getReviewItem(id: string): Promise<ReviewQueueItem | null> {
+    const row = ((await this.load()).reviewQueue ?? []).find((r) => r.id === id);
+    return row ? clone(row) : null;
   }
 
   async listReviewItems(q: { status?: string; kind?: ReviewQueueKind } = {}) {

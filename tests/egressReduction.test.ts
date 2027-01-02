@@ -383,8 +383,8 @@ test('guardrail: no new full-table list().find/filter anti-patterns added in src
     `new listReviewItems().find() added (${reviewListFinds} > 8); query by ID in SQL instead`,
   );
   assert.ok(
-    genreListFilters <= 3,
-    `new listArtistGenres().filter() added (${genreListFilters} > 3); use listArtistGenresByKeys(keys) instead`,
+    genreListFilters <= 1,
+    `new listArtistGenres().filter() added (${genreListFilters} > 1); use listArtistGenresByKeys(keys) instead`,
   );
 });
 
@@ -838,8 +838,6 @@ test('guardrail: full-table catalog list* calls are locked to explicit allowlist
         'src/server/entities/routes.ts',
         'src/server/entities/sameArtist.ts',
         'src/server/events/genreCatalog.ts',
-        'src/server/lineup/pipeline.ts',
-        'src/server/lineup/routes.ts',
         'src/server/tours/dryRun.ts',
         'src/server/tours/routes.ts',
       ],
@@ -893,7 +891,6 @@ test('guardrail: full-table catalog list* calls are locked to explicit allowlist
         'src/server/entities/tourNamesImport.ts',
         'src/server/entities/headlinerFill.ts',
         'src/server/events/formatFill.ts',
-        'src/server/events/routes.ts',
         'src/server/tours/dryRun.ts',
         'src/server/tours/routes.ts',
       ],
@@ -911,7 +908,6 @@ test('guardrail: full-table catalog list* calls are locked to explicit allowlist
         'src/server/entities/tourNames.ts',
         'src/server/entities/tourNamesImport.ts',
         'src/server/festivals/dryRun.ts',
-        'src/server/lineup/seriesResolve.ts',
       ],
       hint: 'Prefer store.getSeries(slug), store.listSeriesByArtistKey(key), or store.listFestivalSeries().',
     },
@@ -1035,6 +1031,116 @@ test('guardrail: SupabaseLineupStore does not add unregistered list* methods', a
       'Prefer targeted get*(keys) / .in() SQL queries; if a new list* method is genuinely needed, ' +
       'add it to KNOWN_SUPABASE_STORE_LIST_METHODS and lock its call sites + prodSupabase() budget test.',
   );
+});
+
+test('hot-path targeted lookups stay bounded on a 500+ row catalog', async () => {
+  const { fake } = recordingDb();
+  const artists = Array.from({ length: 520 }, (_, i) => ({
+    key: i === 0 ? 'zedd' : `artist-${i}`,
+    name: i === 0 ? 'Zedd' : `Artist ${i}`,
+    mbid: null,
+    resolved_at: null,
+  }));
+  const series = Array.from({ length: 520 }, (_, i) => {
+    if (i === 0) return { slug: 'edc-las-vegas', name: 'EDC Las Vegas', kind: 'festival', aliases: ['EDC'] };
+    if (i === 1) return { slug: 'coachella-w1', name: 'Coachella', kind: 'festival', aliases: ['coachella'] };
+    return { slug: `series-${i}`, name: `Series ${i}`, kind: 'concert', aliases: [] };
+  });
+  const editions = Array.from({ length: 520 }, (_, i) => {
+    if (i === 0) {
+      return {
+        id: 'ed-t1', key: 'telos/2026-10-03', series_slug: 'telos-tour', year: 2026,
+        name: 'Telos Tour - LA', start_date: '2026-10-03', venue: 'Shrine', city: 'Los Angeles', status: 'verified',
+        event_series: { kind: 'tour', name: 'Telos Tour' },
+      };
+    }
+    if (i === 1) {
+      return {
+        id: 'ed-t2', key: 'telos/2026-10-04', series_slug: 'telos-tour', year: 2026,
+        name: 'Telos Tour - LA', start_date: '2026-10-04', venue: 'Shrine', city: 'Los Angeles', status: 'verified',
+      };
+    }
+    return {
+      id: `ed-${i}`, key: `other-${i}/2026`, series_slug: `other-${i}`, year: 2026,
+      name: `Other ${i}`, start_date: '2026-05-01', venue: `Venue ${i}`, city: 'NYC', status: 'verified',
+    };
+  });
+  const genres = Array.from({ length: 520 }, (_, i) => ({
+    artist_key: i === 0 ? 'zedd' : `artist-${i}`,
+    name: i === 0 ? 'Zedd' : `Artist ${i}`,
+    source: 'owner',
+    genres: [{ parent: 'Electronic', style: 'House', weight: 1 }],
+    checked_at: NOW.toISOString(),
+  }));
+  fake.seed('canonical_artists', artists);
+  fake.seed('event_series', [...series, { slug: 'telos-tour', name: 'Telos Tour', kind: 'tour', aliases: [] }]);
+  fake.seed('event_editions', editions);
+  fake.seed('performances', [
+    {
+      id: 'p-1', edition_id: 'ed-t1', artist_key: 'zedd', name: 'Zedd', status: 'confirmed', confidence: 1,
+      sources: [{ sourceType: 'promoter', sourceUrl: 'https://example.com/telos', quotedSpan: 'Zedd' }],
+    },
+  ]);
+  fake.seed('artist_genres', genres);
+  fake.seed('logged_events', [
+    {
+      id: 'ev-1', user_id: 'member-1', name: 'Telos Tour - LA', start_date: '2026-10-03',
+      edition_id: 'ed-t1', seen: [{ key: 'zedd', name: 'Zedd', from: 'you' }],
+      captured: {}, details: {}, overrides: {}, updated_at: NOW.toISOString(), created_at: NOW.toISOString(),
+    },
+  ]);
+
+  const store = new SupabaseLineupStore(fake.db as any);
+
+  // 1. findSeries avoids scanning 520+ event_series rows
+  const { findSeries } = await import('../src/server/lineup/seriesResolve.ts');
+  fake.rowsRead.n = 0;
+  assert.equal((await findSeries(store, '2027 EDC'))?.slug, 'edc-las-vegas');
+  assert.equal((await findSeries(store, 'Coachella 2026'))?.slug, 'coachella-w1');
+  assert.ok(fake.rowsRead.n <= 20, `findSeries read too many rows: ${fake.rowsRead.n}`);
+
+  // 2. typedArtistKey avoids scanning 520+ canonical_artists rows
+  const { typedArtistKey } = await import('../src/server/lineup/routes.ts');
+  fake.rowsRead.n = 0;
+  assert.equal(await typedArtistKey(store, 'Zedd at Shrine Oct 3'), 'zedd');
+  assert.ok(fake.rowsRead.n <= 5, `typedArtistKey read too many rows: ${fake.rowsRead.n}`);
+
+  // 3. findUniverseArtist avoids scanning 520+ canonical_artists rows
+  const { findUniverseArtist } = await import('../src/server/events/genreCatalog.ts');
+  fake.rowsRead.n = 0;
+  assert.equal((await findUniverseArtist(store, 'zedd'))?.key, 'zedd');
+  assert.ok(fake.rowsRead.n <= 5, `findUniverseArtist read too many rows: ${fake.rowsRead.n}`);
+
+  // 4. GET /api/events/:id/tour-nights reads only the matching series_slug
+  const memberStore = store.forUser({ userId: 'member-1', role: 'member' });
+  const app = express();
+  app.use(express.json());
+  app.use((_req, _res, next) => runAsMember({ userId: 'member-1', email: 'm@x', role: 'member' }, memberStore, next));
+  app.use('/api', eventsRouter({ store: memberStore, now: () => NOW } as any, { kick: async () => {} } as any));
+  fake.rowsRead.n = 0;
+  const tourRes = await dispatch(app, { url: '/api/events/ev-1/tour-nights' });
+  assert.equal(tourRes.status, 200);
+  assert.equal(tourRes.json<{ nights: Array<{ editionId: string }> }>().nights.length, 1);
+  assert.equal(tourRes.json<{ nights: Array<{ editionId: string }> }>().nights[0].editionId, 'ed-t2');
+  assert.ok(fake.rowsRead.n <= 10, `tour-nights read too many rows: ${fake.rowsRead.n}`);
+
+  // 5. Member GET /api/artist-genres and GET /api/events/:id/lineup-genres read only matching keys
+  const { genresRouter } = await import('../src/server/events/genreRoutes.ts');
+  const gApp = express();
+  gApp.use(express.json());
+  gApp.use((_req, _res, next) => runAsMember({ userId: 'member-1', email: 'm@x', role: 'member' }, memberStore, next));
+  gApp.use('/api', genresRouter({ store: memberStore, now: () => NOW } as any));
+  fake.rowsRead.n = 0;
+  const gRes = await dispatch(gApp, { url: '/api/artist-genres' });
+  assert.equal(gRes.status, 200);
+  assert.equal(gRes.json<{ genres: Array<{ key: string }> }>().genres.length, 1);
+  assert.ok(fake.rowsRead.n <= 10, `member GET /api/artist-genres read too many rows: ${fake.rowsRead.n}`);
+
+  fake.rowsRead.n = 0;
+  const lgRes = await dispatch(gApp, { url: '/api/events/ev-1/lineup-genres' });
+  assert.equal(lgRes.status, 200);
+  assert.equal(lgRes.json<{ genres: Array<{ key: string }> }>().genres.length, 1);
+  assert.ok(fake.rowsRead.n <= 10, `GET /api/events/:id/lineup-genres read too many rows: ${fake.rowsRead.n}`);
 });
 
 test('guardrail: UI components never attach unconditional Content-Type headers to GET fetch calls', async () => {

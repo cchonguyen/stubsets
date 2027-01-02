@@ -722,6 +722,8 @@ export interface LineupStore {
   listVenuesByAliases?(aliasesNormalized: string[]): Promise<Map<string, CanonicalVenue[]>>;
   // Indexed batched lookup of event_series by derived slugs and aliases (Tier 0 blurb resolution).
   findSeriesByAliases?(phrases: string[]): Promise<Array<{ slug: string; name: string; kind?: string; aliases?: string[]; city?: string; region?: string }>>;
+  // Targeted lookup of event_series records matching cleaned name or alias (avoids full listSeries scan).
+  findSeriesByNameOrAlias?(phrases: string[]): Promise<SeriesRecord[]>;
   // Batched read-only artist key/alias resolution (zero auto-creation).
   resolveArtistKeys?(normalizedNames: string[]): Promise<Map<string, string>>;
   // Tour import (migration 0065, docs/specs/tour-ingestion-v1.md). Writes go through tour_commit in one transaction.

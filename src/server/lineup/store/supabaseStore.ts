@@ -4379,6 +4379,44 @@ export class SupabaseLineupStore implements LineupStore {
     }));
   }
 
+  async findSeriesByNameOrAlias(phrases: string[]): Promise<SeriesRecord[]> {
+    const uniqueRaw = [...new Set(phrases.map((p) => p.trim()).filter(Boolean))];
+    if (!uniqueRaw.length) return [];
+    const cleanedPhrases = [...new Set(uniqueRaw.map((p) => cleanSeriesName(p)).filter(Boolean))];
+    const aliasVariants = [
+      ...new Set(
+        [...uniqueRaw, ...cleanedPhrases].flatMap((p) => [p, p.toLowerCase(), p.toUpperCase()]).filter(Boolean),
+      ),
+    ];
+    const seen = new Map<string, SeriesRecord>();
+    const addRows = (rows: any[] | null) => {
+      for (const r of rows ?? []) {
+        const rec = this.rowToSeries(r);
+        if (!seen.has(rec.slug)) seen.set(rec.slug, rec);
+      }
+    };
+    const queries = [
+      ...cleanedPhrases.slice(0, 2).map(async (phrase) => {
+        const escaped = phrase.replace(/[%_\\]/g, '\\$&');
+        const rows = this.check(
+          await this.db.from('event_series').select('*').ilike('name', `%${escaped}%`).limit(20),
+          'findSeriesByNameOrAlias name',
+        ) as any[] | null;
+        addRows(rows);
+      }),
+      (async () => {
+        if (!aliasVariants.length) return;
+        const rows = this.check(
+          await this.db.from('event_series').select('*').overlaps('aliases', aliasVariants).limit(20),
+          'findSeriesByNameOrAlias aliases',
+        ) as any[] | null;
+        addRows(rows);
+      })(),
+    ];
+    await Promise.all(queries);
+    return [...seen.values()];
+  }
+
   async listEditionsBySeriesSlugs(slugs: string[]) {
     const unique = [...new Set(slugs.filter(Boolean))];
     if (!unique.length) return [];

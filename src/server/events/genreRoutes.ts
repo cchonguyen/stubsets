@@ -175,10 +175,9 @@ async function memberActKeys(store: LineupStore): Promise<Set<string>> {
 }
 
 async function visibleGenres(store: LineupStore): Promise<ArtistGenres[]> {
-  const rows = await store.listArtistGenres();
-  if (!isMember()) return rows;
+  if (!isMember()) return store.listArtistGenres();
   const keys = await memberActKeys(store);
-  return rows.filter((r) => r.source === 'added' || keys.has(r.key));
+  return keys.size ? store.listArtistGenresByKeys!([...keys]) : [];
 }
 
 // Bill links (docs/specs/genre-taxonomy-release-3.md section 7). Learns 'adjacent' links from shared lineups.
@@ -533,9 +532,7 @@ export function genresRouter(deps: PipelineDeps): Router {
     try {
       const key = req.params.key;
       const { restored } = await undoGenreChange(deps.store, key, deps.now());
-      const rows = deps.store.listArtistGenresByKeys
-        ? await deps.store.listArtistGenresByKeys([key])
-        : (await deps.store.listArtistGenres()).filter((r) => r.key === key);
+      const rows = await deps.store.listArtistGenresByKeys!([key]);
       res.json({ restored, rows });
     } catch (err) {
       if (err instanceof InputError && /^Changed since/.test(err.message)) return res.status(409).json({ error: err.message });
@@ -616,11 +613,7 @@ export function genresRouter(deps: PipelineDeps): Router {
       const edition = event.editionId ? await deps.store.getEdition(event.editionId) : null;
       const acts = lineupActs(event, job, edition);
       const keys = new Set(acts.map((a) => a.key));
-      const genres = keys.size
-        ? deps.store.listArtistGenresByKeys
-          ? await deps.store.listArtistGenresByKeys([...keys])
-          : (await deps.store.listArtistGenres()).filter((r) => keys.has(r.key))
-        : [];
+      const genres = keys.size ? await deps.store.listArtistGenresByKeys!([...keys]) : [];
       res.json({ acts, genres });
     } catch (err) {
       fail(res, err);

@@ -5,7 +5,7 @@ import { normalizeName } from '../lineup/text';
 import type { Fetcher } from '../lineup/types';
 import type { LineupStore } from '../lineup/store/types';
 import { currentMember } from '../auth/requestScope';
-import { genreUniverse } from './genreCatalog';
+import { findUniverseArtist, findUniverseArtists, genreUniverse } from './genreCatalog';
 import type { LoggedEvent } from './types';
 import { GENRE_MAP_SETTING, MAX_GENRE_LENGTH, MAX_MUSICBRAINZ_GENRES, MAX_OWN_GENRES, MIN_SHARE, MUSIC_STORY_FORMAT } from './genreTypes';
 import type { ArtistGenres, GenreChange, GenreMapEntry, GenreShare, GenreSource, GenreVocabulary, KnownGenre } from './genreTypes';
@@ -177,7 +177,7 @@ export async function musicBrainzGenres(store: LineupStore, fetcher: Fetcher, ke
   if (keys.length > MAX_MUSICBRAINZ_GENRES) throw new InputError(`At most ${MAX_MUSICBRAINZ_GENRES} artists at a time.`);
   const map = await store.getSetting<GenreMapEntry[]>(GENRE_MAP_SETTING);
   if (!map?.length) throw new InputError('Import your music-story file first: its genre map is used to read MusicBrainz genres.');
-  const universe = new Map((await genreUniverse(store)).map((a) => [a.key, a]));
+  const universe = await findUniverseArtists(store, keys);
   const rows: ArtistGenres[] = [];
   for (const key of keys) {
     const act = universe.get(key);
@@ -294,7 +294,7 @@ async function knownFor(store: LineupStore): Promise<Map<string, KnownGenre>> {
 // list means the owner says it has none; `reset` removes the owner's row so
 // the found genres show again. Logged with actor `owner`.
 export async function setOwnerGenres(store: LineupStore, key: string, styles: unknown, now: Date, reset = false) {
-  const act = (await genreUniverse(store)).find((a) => a.key === key);
+  const act = await findUniverseArtist(store, key);
   if (!act) throw new InputError('Only acts in the catalog, seen by a member or in your records can have genres.');
   if (reset) {
     await store.writeArtistGenres([{ key, source: 'owner', row: null }], { actor: 'owner', reason: 'Reset to found genres' });
@@ -354,7 +354,7 @@ const isUndoReason = (reason: string) => /^undo\b/i.test(reason);
 export async function undoGenreChange(store: LineupStore, key: string, now: Date): Promise<{ change: GenreChange; restored: ArtistGenres | null }> {
   const change = (await store.listGenreChanges({ key })).find((c) => !c.undoneAt && !isUndoReason(c.reason));
   if (!change) throw new InputError('There is no change to undo for this artist.');
-  const genreRows = store.listArtistGenresByKeys ? await store.listArtistGenresByKeys([key]) : await store.listArtistGenres();
+  const genreRows = await store.listArtistGenresByKeys!([key]);
   const current = genreRows.find((r) => r.key === key && r.source === change.source) ?? null;
   if (!sameRow(current, change.after)) throw new InputError('Changed since; nothing undone.');
   const restored = change.before ? { ...change.before, key, source: change.source } : null;
