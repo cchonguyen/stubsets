@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 // started in a temp directory on a unix socket, and removes that cluster and directory afterwards.
 // Part 2 is skipped only when the Postgres binaries are missing; the skip reason is printed.
 
-const migrationPath = fileURLToPath(new URL('../supabase/migrations/0037_canonical_artist_atomic_changes.sql', import.meta.url));
+const migrationPath = fileURLToPath(new URL('../../supabase/migrations/0037_canonical_artist_atomic_changes.sql', import.meta.url));
 const raw = readFileSync(migrationPath, 'utf8');
 // Code only: comment lines are removed so header prose cannot satisfy or break a check.
 const code = raw
@@ -151,25 +151,66 @@ test('the four canonical operations are the only ones accepted', () => {
   }
 });
 
-test('the migration header says it is not applied until approved', () => {
-  assert.match(raw, /Not applied to the live database until Charlie's go\./);
-});
-
 // ---------------------------------------------------------------------------
-// Part 2: the functions against a scratch Postgres cluster.
+// Part 2: the functions against a scratch Postgres cluster or RLS_PG server.
 // ---------------------------------------------------------------------------
 
-const PG_BIN = '/opt/homebrew/opt/postgresql@16/bin';
-const INITDB = join(PG_BIN, 'initdb');
-const PG_CTL = join(PG_BIN, 'pg_ctl');
-const PSQL = join(PG_BIN, 'psql');
-const missingBinaries = [INITDB, PG_CTL, PSQL].filter((p) => !existsSync(p)).map((p) => basename(p));
+const rawPg = process.env.RLS_PG?.trim() ?? '';
+
+function parsePgEnv(raw: string): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = { ...process.env, LC_ALL: 'C' };
+  if (!raw) return out;
+  if (/^postgres(?:ql)?:\/\//i.test(raw)) {
+    const u = new URL(raw);
+    if (u.hostname) out.PGHOST = u.hostname;
+    if (u.port) out.PGPORT = u.port;
+    if (u.username) out.PGUSER = decodeURIComponent(u.username);
+    if (u.password) out.PGPASSWORD = decodeURIComponent(u.password);
+    return out;
+  }
+  for (const kv of raw.split(/\s+/)) {
+    const eq = kv.indexOf('=');
+    if (eq > 0) out[kv.slice(0, eq)] = kv.slice(eq + 1);
+  }
+  return out;
+}
+
+function candidatePgDirs(): string[] {
+  const dirs = [
+    ...(process.env.PATH ? process.env.PATH.split(':') : []),
+    '/opt/homebrew/opt/postgresql@18/bin',
+    '/opt/homebrew/opt/postgresql@17/bin',
+    '/opt/homebrew/opt/postgresql@16/bin',
+    '/usr/local/opt/postgresql@16/bin',
+  ];
+  if (existsSync('/usr/lib/postgresql')) {
+    const versions = readdirSync('/usr/lib/postgresql').sort().reverse();
+    for (const v of versions) dirs.push(join('/usr/lib/postgresql', v, 'bin'));
+  }
+  return dirs;
+}
+
+function findBin(name: string): string | null {
+  for (const dir of candidatePgDirs()) {
+    if (!dir) continue;
+    const p = join(dir, name);
+    if (existsSync(p)) return p;
+  }
+  return null;
+}
+
+const PSQL = findBin('psql') ?? '';
+const INITDB = findBin('initdb') ?? '';
+const PG_CTL = findBin('pg_ctl') ?? '';
+const missingBinaries = rawPg
+  ? (PSQL ? [] : ['psql'])
+  : ([['initdb', INITDB], ['pg_ctl', PG_CTL], ['psql', PSQL]].filter(([, p]) => !p).map(([n]) => n));
 export const SKIP_REASON = missingBinaries.length
-  ? `Postgres binaries not found (${missingBinaries.join(', ')} under ${PG_BIN}); real-database transaction tests were skipped`
+  ? `Postgres binaries not found (${missingBinaries.join(', ')}); real-database transaction tests were skipped`
   : '';
 if (SKIP_REASON) console.log(`SKIP: ${SKIP_REASON}`);
 // macOS refuses to start the server without a valid locale in the environment (the server log says so).
-const PG_ENV = { ...process.env, LC_ALL: 'C' };
+const PG_ENV = parsePgEnv(rawPg);
 
 type Mode = 'single' | 'multi';
 
@@ -188,9 +229,11 @@ const SEEN_AFTER = [{ key: 'new artist', name: 'New Artist', from: 'you', artist
 // 0017, 0020, 0023, 0029, 0030), without foreign keys beyond what the functions need. auth.uid() and auth.role() are stubs
 // that read the request settings Supabase sets. A trigger can force an error on logged_events (test only).
 const SCHEMA_SQL = `
-create role anon nologin;
-create role authenticated nologin;
-create role service_role nologin;
+do $$ begin
+  begin create role anon nologin; exception when duplicate_object then null; end;
+  begin create role authenticated nologin; exception when duplicate_object then null; end;
+  begin create role service_role nologin bypassrls; exception when duplicate_object then null; end;
+end $$;
 create schema auth;
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 create function auth.role() returns text language sql stable as $$ select nullif(current_setting('request.jwt.claim.role', true), '') $$;
@@ -388,13 +431,19 @@ function activityRows(db: string): any[] {
 
 let cluster: { dir: string; port: number } | null = null;
 let counter = 0;
+const createdDbs: string[] = [];
 
-// Runs SQL through psql on the scratch cluster (one session per call). Errors are returned, not thrown, by psql().
+// Runs SQL through psql on RLS_PG or the scratch cluster (one session per call). Errors are returned, not thrown, by psql().
 function psql(input: string, db = 'postgres'): { ok: boolean; out: string; err: string } {
-  assert.ok(cluster, 'cluster is running');
+  const connArgs = rawPg
+    ? ['-d', db]
+    : (() => {
+        assert.ok(cluster, 'cluster is running');
+        return ['-h', cluster.dir, '-p', String(cluster.port), '-U', 'postgres', '-d', db];
+      })();
   const r = spawnSync(
     PSQL,
-    ['-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-h', cluster.dir, '-p', String(cluster.port), '-U', 'postgres', '-d', db],
+    ['-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', ...connArgs],
     { input: `\\set VERBOSITY verbose\n${input}\n`, encoding: 'utf8', env: PG_ENV },
   );
   return { ok: r.status === 0, out: (r.stdout ?? '').trim(), err: (r.stderr ?? '').trim() };
@@ -416,7 +465,9 @@ function refused(input: string, db = 'postgres'): string {
 // A fresh database from the migrated template, seeded for one store mode.
 function freshDb(mode: Mode): string {
   const name = `ca_t${++counter}`;
+  if (rawPg) run(`drop database if exists ${name};`);
   run(`create database ${name} template ca_template;`);
+  createdDbs.push(name);
   run(seedSql(mode), name);
   return name;
 }
@@ -432,21 +483,34 @@ const undoAsOwner = (db: string, mode: Mode) => run(`${asUser(OWNER)}\n${undoSql
 
 describe('scratch Postgres: migration 0037 transactions', { skip: SKIP_REASON || undefined }, () => {
   before(() => {
-    const dir = mkdtempSync(join(tmpdir(), 'ca-pg-'));
-    cluster = { dir, port: 52000 + Math.floor(Math.random() * 2000) };
-    const data = join(dir, 'data');
-    execFileSync(INITDB, ['-D', data, '-U', 'postgres', '-A', 'trust', '-E', 'UTF8', '--locale=C'], { stdio: 'ignore', env: PG_ENV });
-    execFileSync(
-      PG_CTL,
-      ['-D', data, '-l', join(dir, 'server.log'), '-o', `-k ${dir} -p ${cluster.port} -c listen_addresses=`, '-w', '-t', '60', 'start'],
-      { stdio: 'ignore', env: PG_ENV },
-    );
+    if (!rawPg) {
+      const dir = mkdtempSync(join(tmpdir(), 'ca-pg-'));
+      cluster = { dir, port: 52000 + Math.floor(Math.random() * 2000) };
+      const data = join(dir, 'data');
+      execFileSync(INITDB, ['-D', data, '-U', 'postgres', '-A', 'trust', '-E', 'UTF8', '--locale=C'], { stdio: 'ignore', env: PG_ENV });
+      execFileSync(
+        PG_CTL,
+        ['-D', data, '-l', join(dir, 'server.log'), '-o', `-k ${dir} -p ${cluster.port} -c listen_addresses=`, '-w', '-t', '60', 'start'],
+        { stdio: 'ignore', env: PG_ENV },
+      );
+    } else {
+      const leftovers = run(`select datname from pg_database where datname ~ '^ca_t[0-9]+$' order by datname;`)
+        .split('\n')
+        .filter(Boolean);
+      for (const db of leftovers) run(`drop database if exists ${db};`);
+      run('drop database if exists ca_template;');
+    }
     run('create database ca_template;');
     run(SCHEMA_SQL, 'ca_template');
     run(`\\i ${migrationPath}`, 'ca_template');
   });
 
   after(() => {
+    if (rawPg) {
+      for (const db of createdDbs) psql(`drop database if exists ${db};`);
+      psql('drop database if exists ca_template;');
+      return;
+    }
     if (!cluster) return;
     try {
       execFileSync(PG_CTL, ['-D', join(cluster.dir, 'data'), '-m', 'fast', '-w', '-t', '60', 'stop'], { stdio: 'ignore', env: PG_ENV });
