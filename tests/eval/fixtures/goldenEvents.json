@@ -52,7 +52,24 @@
           "description": "<strong>May 23, 2025</strong> to May 23, 2025 map-Moxy <strong>Seattle Downtown Museum of History &amp; Industry (MOHAI), 860 Terry Avenue North,, King County, Washington, United States, 98109</strong>"
         }
       ],
-      "structured": []
+      "structured": [],
+      "geminiPages": {
+        "https://shotgun.live/en/events/oliver-smith-footprints-afterparty-seattle": {
+          "text": "Oliver Smith Footprints Album Tour Afterparty on May 23, 2025 at Substation, Seattle, WA. Doors 10pm. Support TBA.",
+          "dateQuote": "May 23, 2025",
+          "placeQuote": "Substation, Seattle, WA",
+          "venue": "Substation",
+          "city": "Seattle",
+          "region": "WA",
+          "country": "US",
+          "performers": [
+            "Oliver Smith"
+          ],
+          "eventTypeHints": [
+            "afterparty"
+          ]
+        }
+      }
     }
   },
   {
@@ -122,7 +139,21 @@
             "Seven Lions"
           ]
         }
-      ]
+      ],
+      "geminiPages": {
+        "https://www.tacomadome.org/events/detail/seven-lions-2023": {
+          "text": "Seven Lions presents Beyond the Veil - The Journey III Tour live on April 1, 2023 at Tacoma Dome, Tacoma, WA.",
+          "dateQuote": "April 1, 2023",
+          "placeQuote": "Tacoma Dome, Tacoma, WA",
+          "venue": "Tacoma Dome",
+          "city": "Tacoma",
+          "region": "WA",
+          "country": "US",
+          "performers": [
+            "Seven Lions"
+          ]
+        }
+      }
     }
   },
   {
@@ -511,7 +542,18 @@
           "description": "Masterbeat Presents Wednesday <strong>January 1, 2025 LOS GLOBOS Wednesday January 1st 2025 4 am - 10 am Los Globos 3040 Sunset Blvd, Los Angeles 90026</strong> Your journey into the next…"
         }
       ],
-      "structured": []
+      "structured": [],
+      "geminiPages": {
+        "https://example.org/events/bellwether-afterhours-2025": {
+          "text": "Afterhours returns Saturday, May 3, 2025 at The Bellwether, Los Angeles, CA.",
+          "dateQuote": "May 3, 2025",
+          "placeQuote": "The Bellwether, Los Angeles, CA",
+          "venue": "The Bellwether",
+          "city": "Los Angeles",
+          "region": "CA",
+          "country": "US"
+        }
+      }
     }
   },
   {
@@ -567,7 +609,25 @@
           "description": "<strong>Los Angeles, CA</strong> · Get tickets for Agents of Time, Henri Bergmann at Avalon Hollywood on <strong>Friday, July 3, 2026 at 10:00 PM</strong>."
         }
       ],
-      "structured": []
+      "structured": [],
+      "geminiPages": {
+        "https://ma.to/event/agents-of-time-henri-bergman-avalon-hollywood-03-jul-2026": {
+          "text": "Agents of Time & Henri Bergmann headline Avalon Hollywood, Los Angeles, CA on Fri, Jul 3, 2026.",
+          "dateQuote": "Jul 3, 2026",
+          "placeQuote": "Avalon Hollywood, Los Angeles, CA",
+          "venue": "Avalon Hollywood",
+          "city": "Los Angeles",
+          "region": "CA",
+          "country": "US",
+          "performers": [
+            "Agents of Time",
+            "Henri Bergmann"
+          ],
+          "eventTypeHints": [
+            "club_night"
+          ]
+        }
+      }
     }
   },
   {
@@ -946,7 +1006,21 @@
           "description": "Registration is closedSee other events · <strong>May 14, 2024, 7:00 PM PDT · The Avalon, 1735 Vine St, Los Angeles, CA 90028, USA</strong> · Get ready to turn up the…"
         }
       ],
-      "structured": []
+      "structured": [],
+      "geminiPages": {
+        "https://example.org/events/zedd-park-afterparty-avalon-2024": {
+          "text": "Official After Party at Avalon Hollywood, Los Angeles, CA on Saturday, September 7, 2024 following Zedd in the Park.",
+          "dateQuote": "September 7, 2024",
+          "placeQuote": "Avalon Hollywood, Los Angeles, CA",
+          "venue": "Avalon Hollywood",
+          "city": "Los Angeles",
+          "region": "CA",
+          "country": "US",
+          "eventTypeHints": [
+            "afterparty"
+          ]
+        }
+      }
     }
   },
   {
@@ -1308,7 +1382,24 @@
           "description": "Dates and times: <strong>March 15th, 2026</strong> · Society for Arts and Technology [SAT] · Jeff Mills will stop by the SAT as part of his world tour celebrating the…"
         }
       ],
-      "structured": []
+      "structured": [],
+      "geminiPages": {
+        "https://www.electronicalive.com/events/us/los-angeles/work-presents-jeff-mills-30-year-anniversary-liquid-room-mix-2026-03-07": {
+          "text": "WORK presents [Jeff Mills](https://example.org/artists/jeff-mills) Liquid Room Mix on March 8, 2026 at [Warehouse (6AM)](https://example.org/venues/warehouse-6am), Los Angeles, CA.",
+          "dateQuote": "March 8, 2026",
+          "placeQuote": "Warehouse (6AM), Los Angeles, CA",
+          "venue": "Warehouse (6AM)",
+          "city": "Los Angeles",
+          "region": "CA",
+          "country": "US",
+          "performers": [
+            "Jeff Mills"
+          ],
+          "eventTypeHints": [
+            "club_night"
+          ]
+        }
+      }
     }
   },
   {
@@ -1683,7 +1774,19 @@
           "description": "The electronica producer hits the road on his brand new tour! <strong>Seven Lions at the Exchange Los Angeles, CA</strong>. <strong>Finished Jul 13, 2024</strong>."
         }
       ],
-      "structured": []
+      "structured": [],
+      "geminiPages": {
+        "https://example.org/traps/hallucinated-quote-seven-lions-2024": {
+          "text": "Global Dance Presents Seven Lions live at Red Rocks Amphitheatre in Morrison, Colorado. Date to be announced soon.",
+          "dateQuote": "September 27, 2024",
+          "placeQuote": "Red Rocks Amphitheatre, Morrison, CO",
+          "venue": "Red Rocks Amphitheatre",
+          "city": "Morrison",
+          "region": "CO",
+          "country": "US",
+          "expectRejected": true
+        }
+      }
     }
   },
   {
@@ -1728,7 +1831,19 @@
           "description": "Porter Robinson — SMILE! :D <strong>World Tour at Hollywood Bowl, Los Angeles, CA on Oct 11, 2024</strong>."
         }
       ],
-      "structured": []
+      "structured": [],
+      "geminiPages": {
+        "https://example.org/traps/wrong-year-porter-robinson-2021": {
+          "text": "Porter Robinson live at Hollywood Bowl, Los Angeles, CA on October 11, 2021.",
+          "dateQuote": "October 11, 2021",
+          "placeQuote": "Hollywood Bowl, Los Angeles, CA",
+          "venue": "Hollywood Bowl",
+          "city": "Los Angeles",
+          "region": "CA",
+          "country": "US",
+          "expectRejected": true
+        }
+      }
     }
   },
   {
