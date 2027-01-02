@@ -6,11 +6,13 @@ import { test } from 'node:test';
 import {
   BRAVE_MONTHLY_CAP,
   RESEARCH_BATCH_SIZE,
+  RESEARCH_BUDGET_USED_CEILING,
   braveUsed,
   runResearchBackfill,
   takeBrave,
   yearOnlyEvents,
 } from '../src/server/events/backfillResearch.ts';
+import { makeBudget, runWithBudget } from '../src/server/lineup/budget.ts';
 import type { DetailFinder } from '../src/server/events/details.ts';
 import { newEvent } from '../src/server/events/service.ts';
 import { FileLineupStore } from '../src/server/lineup/store/fileStore.ts';
@@ -191,4 +193,48 @@ test('Slice 3.4: the member batch is off unless its setting says on', async () =
   assert.equal(membersResearchOn({ on: false }), false);
   assert.equal(membersResearchOn({ on: 'yes' as unknown as boolean }), false);
   assert.equal(membersResearchOn({ on: true }), true);
+});
+
+test('runResearchBackfill enforces subrequest headroom ceiling to protect downstream cron steps', async () => {
+  await withStore(async (store) => {
+    for (let i = 0; i < 4; i++) await store.putEvent(dated(i));
+
+    // When the invocation has already spent 25 subrequests, skip immediately even if budgetLeft looks large.
+    const alreadySpent = makeBudget();
+    alreadySpent.limit = 45;
+    alreadySpent.used = RESEARCH_BUDGET_USED_CEILING;
+    const callsSkipped: string[] = [];
+    const skipped = await runWithBudget(alreadySpent, () =>
+      runResearchBackfill(store, [finder('ticketmaster', callsSkipped)], fetcher, NOW, {
+        budgetLeft: () => 1000,
+        role: 'owner',
+      }),
+    );
+    assert.equal(skipped, null);
+    assert.equal(callsSkipped.length, 0);
+    assert.equal(alreadySpent.used, RESEARCH_BUDGET_USED_CEILING);
+
+    // Stop starting new events once budget.used reaches the ceiling inside the loop.
+    const midBudget = makeBudget();
+    midBudget.limit = 45;
+    midBudget.used = RESEARCH_BUDGET_USED_CEILING - 2;
+    const spendingFinder: DetailFinder = {
+      id: 'ticketmaster',
+      enabled: () => true,
+      withoutYear: true,
+      find: async (q, f, n) => {
+        midBudget.take(3);
+        return finder('ticketmaster', []).find(q, f, n);
+      },
+    };
+    const report = await runWithBudget(midBudget, () =>
+      runResearchBackfill(store, [spendingFinder], fetcher, NOW, {
+        budgetLeft: () => 1000,
+        role: 'owner',
+      }),
+    );
+    assert.equal(report?.researched, 1, 'should halt before starting a second event once used >= 25');
+    assert.ok(midBudget.used >= RESEARCH_BUDGET_USED_CEILING);
+    assert.ok(midBudget.limit - midBudget.used >= 19, `expected ample headroom remaining, left ${midBudget.limit - midBudget.used}`);
+  });
 });

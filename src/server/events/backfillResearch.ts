@@ -34,6 +34,7 @@ export { BRAVE_INTERACTIVE_RESERVE, BRAVE_MONTHLY_CAP, BRAVE_SETTING, braveBatch
 export type { BraveCount } from './braveBudget';
 
 export const RESEARCH_BATCH_SIZE = 5;
+export const RESEARCH_BUDGET_USED_CEILING = 25;
 export const RESEARCH_SETTING = 'research_backfill';
 // The batch runs for members too once this app setting is { "on": true }. Off by default, so the owner
 // batch runs alone until it has worked in production.
@@ -73,6 +74,9 @@ interface Attempts {
 export interface ResearchBackfillOptions {
   batchSize?: number;
   budgetLeft?: () => number;
+  // Stop starting new events once the active invocation's subrequest count reaches this ceiling,
+  // preserving headroom for downstream cron steps (member loop, trace finish, dueJobs).
+  maxBudgetUsed?: number;
   role?: 'owner' | 'member';
   userId?: string;
   // The unscoped store the shared catalog lives in (as the queue consumer passes); defaults to `store`.
@@ -98,7 +102,9 @@ export async function runResearchBackfill(
   opts: ResearchBackfillOptions = {},
 ): Promise<ResearchBackfillReport | null> {
   const budgetLeft = opts.budgetLeft ?? defaultBudgetLeft;
-  if (budgetLeft() < FIXED_COST + ITEM_COST) return null;
+  const maxUsed = opts.maxBudgetUsed ?? RESEARCH_BUDGET_USED_CEILING;
+  const budgetUsed = () => currentBudget()?.used ?? 0;
+  if (budgetUsed() >= maxUsed || budgetLeft() < FIXED_COST + ITEM_COST) return null;
   const pending: LoggedEvent[] =
     'listPendingResearchEvents' in store && typeof (store as any).listPendingResearchEvents === 'function'
       ? await (store as any).listPendingResearchEvents()
@@ -124,7 +130,7 @@ export async function runResearchBackfill(
   const refusals = { ...refusedBefore };
   const guarded = tagBraveFetcher(refusalFetcher(fetcher, refusals, now), 'stage1_batch');
   for (const e of pending) {
-    if (report.researched >= batch || !room(1)) break;
+    if (report.researched >= batch || budgetUsed() >= maxUsed || !room(1)) break;
     if (!batchable(e)) continue; // a year with no city, or no year: listed, never researched
     if (recent(next.at[e.id]) || recent(e.details.checkedAt)) {
       report.skipped_recent++;

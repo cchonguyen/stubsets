@@ -25,7 +25,7 @@ import { unsubscribeSecretFromEnv } from '../src/server/email/unsubscribe';
 import { redactSecrets } from '../src/server/lineup/http';
 import type { EventsRunner } from '../src/server/events/routes';
 import { defaultFinders } from '../src/server/events/details';
-import { membersResearchOn, RESEARCH_MEMBERS_SETTING, runResearchBackfill } from '../src/server/events/backfillResearch';
+import { membersResearchOn, RESEARCH_BUDGET_USED_CEILING, RESEARCH_MEMBERS_SETTING, runResearchBackfill } from '../src/server/events/backfillResearch';
 import { currentBudget, makeBudget, runReserved, runWithBudget } from '../src/server/lineup/budget';
 import { runAutoLink } from '../src/server/canon/autoLink';
 import { handlePortraitAssetRequest } from '../src/server/portraits/routes';
@@ -319,7 +319,12 @@ async function runCron(env: Env): Promise<void> {
         store = null;
       }
       const researched = store
-        ? await runResearchBackfill(store, defaultFinders(), deps.fetcher, now, { role: ownerId ? 'owner' : undefined, userId: ownerId, catalogStore: deps.store })
+        ? await runResearchBackfill(store, defaultFinders(), deps.fetcher, now, {
+            role: ownerId ? 'owner' : undefined,
+            userId: ownerId,
+            catalogStore: deps.store,
+            maxBudgetUsed: RESEARCH_BUDGET_USED_CEILING,
+          })
         : null;
       if (researched?.researched) {
         console.log(`Research backfill: ${JSON.stringify(researched)}`);
@@ -343,11 +348,17 @@ async function runCron(env: Env): Promise<void> {
         const db = getSupabaseClient();
         const members = db ? await supabaseMemberDirectory(db).listMembers() : [];
         for (const m of members) {
+          if ((currentBudget()?.used ?? 0) >= RESEARCH_BUDGET_USED_CEILING) break;
           if (m.role === 'owner' || m.blocked || !m.userId) continue;
           if (pendingUsers && !pendingUsers.has(m.userId)) continue;
           const scoped = deps.store.forUser?.({ userId: m.userId, role: 'member' });
           if (!scoped) continue;
-          const r = await runResearchBackfill(scoped, defaultFinders(), deps.fetcher, now, { role: 'member', userId: m.userId, catalogStore: deps.store });
+          const r = await runResearchBackfill(scoped, defaultFinders(), deps.fetcher, now, {
+            role: 'member',
+            userId: m.userId,
+            catalogStore: deps.store,
+            maxBudgetUsed: RESEARCH_BUDGET_USED_CEILING,
+          });
           if (r?.researched) console.log(`Member research backfill: ${JSON.stringify(r)}`);
         }
       }
