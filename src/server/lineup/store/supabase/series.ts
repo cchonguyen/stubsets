@@ -1,19 +1,16 @@
 import type { SeriesKind, SeriesRecord, SeriesSummary } from '../../types';
 import type { MergeSummary, TaxonomyArtistKeySnapshot, TourStopSibling } from '../types';
-import { EditionOccurrenceConflictError } from '../types';
 import { dbError } from '../../budget';
 import { normalizeName } from '../../normalizeName';
 import { seriesSlugFor } from '../../text';
 import { cleanSeriesName } from '../../seriesResolve';
 import { brandKey } from '../../../brands/plan';
 import { findOrCreateBrandId } from '../../../brands/store';
-import type { SeriesArtistRow, TourCommitBatch, TourCommitCounts, TourLinkRow } from '../../../tours/types';
-import type { TourStopCandidate, TourStopQuery } from '../../../tours/match';
+import type { SeriesArtistRow } from '../../../tours/types';
 import {
   isMissingArtistKeys,
   isMissingLogoCols,
   SupabaseRepoBase,
-  tourMigrationHint,
   validLogoTreatment,
 } from './shared';
 
@@ -471,64 +468,6 @@ export class SupabaseSeriesRepo extends SupabaseRepoBase {
       }
     }
     return out;
-  }
-
-  // One transaction: tour_commit (migration 0065) writes the batch, links, artists and change rows together.
-  async commitTourBatch(batch: TourCommitBatch): Promise<TourCommitCounts> {
-    const { data, error } = await this.db.rpc('tour_commit', { p_batch: batch });
-    if (error) throw dbError(error, `commitTourBatch${tourMigrationHint(error.message)}: ${error.message}`);
-    const r = (data ?? {}) as { links?: number; artists?: number; changes?: number };
-    return { links: r.links ?? 0, artists: r.artists ?? 0, changes: r.changes ?? 0 };
-  }
-
-  async listTourLinks(seriesSlug: string): Promise<TourLinkRow[]> {
-    return this.paginate<TourLinkRow>(
-      (from, to) => this.db.from('tour_edition_links').select('*').eq('series_slug', seriesSlug).order('id').range(from, to),
-      'listTourLinks',
-    );
-  }
-
-  // Only an open placeholder can be linked; the update matches nothing when the link is already linked.
-  async linkTourPlaceholder(linkId: string, editionId: string): Promise<TourLinkRow> {
-    const rows = this.check(
-      await this.db
-        .from('tour_edition_links')
-        .update({ edition_id: editionId })
-        .eq('id', linkId)
-        .is('edition_id', null)
-        .select('*'),
-      'linkTourPlaceholder',
-    ) as TourLinkRow[];
-    if (!rows.length) throw new EditionOccurrenceConflictError('That night is not an open placeholder.');
-    return rows[0];
-  }
-
-  // tour_suggest (migration 0065): a year is the whole year; the function never offers a draft.
-  async tourSuggest(q: TourStopQuery): Promise<TourStopCandidate[]> {
-    const from = q.startDate ?? `${q.year}-01-01`;
-    const to = q.startDate ?? `${q.year}-12-31`;
-    const { data, error } = await this.db.rpc('tour_suggest', {
-      p_artist_keys: q.artistKeys,
-      p_place: q.place,
-      p_from: from,
-      p_to: to,
-      p_exclude: q.exclude,
-      p_limit: q.limit,
-    });
-    if (error) throw dbError(error, `tourSuggest${tourMigrationHint(error.message)}: ${error.message}`);
-    return ((data ?? []) as any[]).map((r) => ({
-      editionId: r.edition_id,
-      name: r.name,
-      ...(r.series_slug ? { seriesSlug: r.series_slug } : {}),
-      ...(r.start_date ? { startDate: r.start_date } : {}),
-      ...(r.end_date ? { endDate: r.end_date } : {}),
-      ...(r.venue ? { venue: r.venue } : {}),
-      ...(r.city ? { city: r.city } : {}),
-      ...(r.region ? { region: r.region } : {}),
-      ...(r.country ? { country: r.country } : {}),
-      ...(r.subject_key ? { subjectKey: r.subject_key } : {}),
-      placeScore: Number(r.place_score),
-    }));
   }
 
   async listSeriesArtists(seriesSlug: string): Promise<SeriesArtistRow[]> {
