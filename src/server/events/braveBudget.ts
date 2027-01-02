@@ -81,6 +81,7 @@ function isBraveUrl(url: string): boolean {
   try {
     return new URL(url).hostname === BRAVE_HOST;
   } catch {
+    // Best-effort: malformed URL is not a Brave API endpoint.
     return false;
   }
 }

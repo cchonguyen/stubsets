@@ -388,7 +388,8 @@ export function portraitAdminRouter(deps: PortraitAdminDeps): Router {
               ? bin
               : await binaryFetcher(sp.largeImage.url, deps.waitTurn ? { waitTurn: deps.waitTurn } : undefined);
           large = await storeLargeVariant(largeBin.bytes, largeBin.contentType, 'spotify', deps);
-        } catch {
+        } catch (err) {
+          console.warn('portraitsAdmin: large variant failed:', redactSecrets(err instanceof Error ? err.message : String(err)));
           large = {};
         }
       }

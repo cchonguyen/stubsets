@@ -23,6 +23,7 @@ const isTimeZone = (tz: string) => {
     new Intl.DateTimeFormat('en-US', { timeZone: tz });
     return true;
   } catch {
+    // Best-effort: Intl throws RangeError for invalid IANA time zone strings.
     return false;
   }
 };

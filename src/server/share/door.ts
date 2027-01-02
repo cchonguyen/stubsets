@@ -1,4 +1,5 @@
 import type { LineupStore } from '../lineup/store/types';
+import { redactSecrets } from '../lineup/http';
 import { type AccessConfig, verifyAccessToken } from './access';
 import { findShareLink } from './links';
 import { NOT_ACTIVE_HTML, renderSharePage, SHARE_HEADERS, UNAVAILABLE_HTML } from './page';
@@ -78,7 +79,8 @@ export async function withCollagePhotos(store: LineupStore, view: ShareView): Pr
         return photo ? { ...r, photo } : r;
       }),
     };
-  } catch {
+  } catch (err) {
+    console.warn('shareDoor: portrait enrichment failed:', redactSecrets(err instanceof Error ? err.message : String(err)));
     return view;
   }
 }

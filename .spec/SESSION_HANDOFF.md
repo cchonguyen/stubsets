@@ -3,7 +3,7 @@
 - **Last Active Platform:** Antigravity
 - **Active Slice:** none
 - **Active Branch / State:** `main`; clean working tree after documentation hygiene pass.
-- **Verification Status:** Verified via finish-slice.mjs (Slice 88.50)
+- **Verification Status:** Verified via finish-slice.mjs (Slice 88.51)
 - **Immediate Next Step:** No urgent blocker queued. Optional future candidates: Slice `85.16` (in-isolate `artist_aliases`/`organizations` cache), parked R2 snapshot specs (`docs/specs/r2-egress-snapshots.md`), or any live polish Charlie spots on the new Map Atlas / Agenda / Stats / Home surfaces.
 - **Last updated:** 2027-01-02, documentation hygiene pass (212 completed slices archived into `.spec/archive/HISTORY-2026-12.md` and `.spec/archive/HISTORY-2027-01.md`, missing `.spec/plans/*` indexed in `.spec/ATLAS.md`, migrations `0086` and `0088`–`0104` recorded in `docs/architecture/12-data-model.md`, `07-artist-genres.md` & `docs/README.md` statuses synced, and `ARCHITECTURE.md` graphic-wave bullets consolidated).
 

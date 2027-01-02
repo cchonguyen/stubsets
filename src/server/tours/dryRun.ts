@@ -3,6 +3,7 @@
 // editionCoversDate; names map by exact or alias first, then show as a check list at 0.60 similarity, else new.
 import type { CanonicalVenue, Edition, EditionHeader } from '../lineup/types';
 import type { LineupStore } from '../lineup/store/types';
+import { redactSecrets } from '../lineup/http';
 import { normalizeName } from '../lineup/normalizeName';
 import { venuesClose } from '../canon/venueResolve';
 import { editionCoversDate, matchEdition, type MatchResult } from '../canon/match';
@@ -556,7 +557,8 @@ export async function dryRunTourImport(
       for (const ref of await store.listEditionArtistRefs({ editionIds: candidateIds })) {
         actCount.set(ref.editionId, (actCount.get(ref.editionId) ?? 0) + 1);
       }
-    } catch {
+    } catch (err) {
+      console.warn('toursDryRun: act count read failed:', redactSecrets(err instanceof Error ? err.message : String(err)));
       actCount.clear();
     }
   }

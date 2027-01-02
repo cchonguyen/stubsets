@@ -7,7 +7,7 @@ import { fixSeriesIssue, seriesHealth } from './seriesHealth';
 import { applyArtistBrandCleanup, previewArtistBrandCleanup } from './artistBrandCleanup';
 import { applyHeadlinerFill, previewHeadlinerFill, type HeadlinerFillApplyItem } from './headlinerFill';
 import { InputError, PipelineDeps } from '../lineup/pipeline';
-import { logServerError } from '../lineup/http';
+import { logServerError, redactSecrets } from '../lineup/http';
 import { defaultFinders, DetailFinder, researchEditionFacts } from '../events/details';
 import { isLinking } from './linkingStore';
 import { nameIndex, possibleDuplicates } from './link';
@@ -1482,7 +1482,8 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
         if (typeof store.getArtistPortrait !== 'function') return null;
         try {
           return await store.getArtistPortrait(key);
-        } catch {
+        } catch (err) {
+          console.warn('entitiesRouter: getArtistPortrait failed:', redactSecrets(err instanceof Error ? err.message : String(err)));
           return null;
         }
       };
@@ -1491,7 +1492,8 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
         try {
           const list = await store.listSeriesByArtistKey(key);
           return list.map((s) => ({ slug: s.slug, name: s.name, kind: s.kind, qualifier: s.qualifier }));
-        } catch {
+        } catch (err) {
+          console.warn('entitiesRouter: listSeriesByArtistKey failed:', redactSecrets(err instanceof Error ? err.message : String(err)));
           return [];
         }
       };
@@ -1503,7 +1505,8 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
           if (typeof bStore.listBrandsByArtistKey !== 'function') return [];
           const list = await bStore.listBrandsByArtistKey(key);
           return list.map((b) => ({ id: b.id, name: b.name }));
-        } catch {
+        } catch (err) {
+          console.warn('entitiesRouter: listBrandsByArtistKey failed:', redactSecrets(err instanceof Error ? err.message : String(err)));
           return [];
         }
       };
@@ -1598,7 +1601,8 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
         if (typeof store.listArtistPortraits !== 'function') return [];
         try {
           return await store.listArtistPortraits();
-        } catch {
+        } catch (err) {
+          console.warn('entitiesRouter: listArtistPortraits failed:', redactSecrets(err instanceof Error ? err.message : String(err)));
           return [];
         }
       };

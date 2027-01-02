@@ -86,7 +86,8 @@ export async function readerStatus(
   const used = async (key: string): Promise<number> => {
     try {
       return (await deps.store.getQuota(key))?.used ?? 0;
-    } catch {
+    } catch (err) {
+      console.warn('readerStatus: quota read failed:', redactSecrets(err instanceof Error ? err.message : String(err)));
       return 0;
     }
   };
@@ -96,7 +97,8 @@ export async function readerStatus(
       const b = await deps.store.getQuota(BREAKER_KEY);
       const open = Boolean(b?.exhaustedUntil && new Date(b.exhaustedUntil) > now);
       breaker = { open, ...(open ? { until: b!.exhaustedUntil } : {}), failures: b?.used ?? 0 };
-    } catch {
+    } catch (err) {
+      console.warn('readerStatus: breaker read failed:', redactSecrets(err instanceof Error ? err.message : String(err)));
       // unreadable: report closed
     }
     return breaker;
