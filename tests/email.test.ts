@@ -402,6 +402,8 @@ test('import routes: posting mail needs the import token', async (t) => {
   process.env.IMPORT_TOKEN = 'right-token';
   assert.equal((await call('/imports/email', { emails: [] })).status, 401);
   assert.equal((await call('/imports/email', { emails: [] }, 'wrong-token')).status, 401);
+  assert.equal((await call('/imports/email', { emails: [] }, 'short')).status, 401);
+  assert.equal((await call('/imports/email', { emails: [] }, 'way-longer-wrong-token-value')).status, 401);
   assert.equal((await call('/imports/email', { emails: [{ id: 'x' }] }, 'right-token')).status, 400);
   const ok = await call('/imports/email', { emails: [ticketmaster, dice] }, 'right-token');
   assert.deepEqual(await ok.json(), { read: 2, unreadable: 0, ignored: 0, changed: 2 });

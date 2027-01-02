@@ -146,7 +146,8 @@ function cachedEditions(store: LineupStore, initial: EditionHeader[]): LineupSto
       }
       if (prop === 'mergeEditions') {
         return async (keepId: string, dropId: string, actor: string, reason?: string) => {
-          const res = await (target.mergeEditions as any)(keepId, dropId, actor, reason);
+          if (!target.mergeEditions) throw new Error('Store does not support mergeEditions.');
+          const res = await target.mergeEditions(keepId, dropId, actor, reason);
           fullCache.delete(dropId);
           headerCache.delete(dropId);
           const updated = await target.getEdition(keepId);
@@ -246,9 +247,10 @@ export async function runCanonBackfill(store: LineupStore, opts: BackfillOptions
 
         if (!merged && clashId && item.kind === 'edition') {
           try {
+            const enqueueable = store as LineupStore & { enqueueReview?: LineupStore['addReviewItem'] };
             const enqueue =
-              typeof (store as any).enqueueReview === 'function'
-                ? (store as any).enqueueReview.bind(store)
+              typeof enqueueable.enqueueReview === 'function'
+                ? enqueueable.enqueueReview.bind(store)
                 : typeof store.addReviewItem === 'function'
                   ? store.addReviewItem.bind(store)
                   : undefined;

@@ -255,7 +255,32 @@ export function createSupabaseBrandStore(db: SupabaseClient): BrandStore {
   // organization_ids (migration 0080) holds every organizer; a row with an empty list and an organization_id
   // reads as that one organizer. artist_keys (migration 0087) holds optional curating/founding artist keys.
   // logo_* (migration 0103) holds optional festival/brand logo metadata.
-  const toRow = (r: any): BrandRow => ({
+  interface RawBrandRow {
+    id: string;
+    name: string;
+    aliases?: string[] | null;
+    organization_id?: string | null;
+    organization_ids?: string[] | null;
+    artist_keys?: string[] | null;
+    logo_key?: string | null;
+    logo_width?: number | null;
+    logo_height?: number | null;
+    logo_treatment?: string | null;
+  }
+  interface RawSeriesLinkRow {
+    slug: string;
+    brand_id?: string | null;
+    name?: string | null;
+  }
+  interface RawSeriesEditionRow {
+    id: string;
+    series_slug: string;
+    name?: string | null;
+    year?: number | null;
+    start_date?: string | null;
+    status?: string | null;
+  }
+  const toRow = (r: RawBrandRow): BrandRow => ({
     id: r.id,
     name: r.name,
     aliases: r.aliases ?? [],
@@ -278,7 +303,7 @@ export function createSupabaseBrandStore(db: SupabaseClient): BrandStore {
   const COLUMNS = 'id, name, aliases, organization_id, organization_ids, artist_keys, logo_key, logo_width, logo_height, logo_treatment';
   const NO_LOGO_COLUMNS = 'id, name, aliases, organization_id, organization_ids, artist_keys';
   const LEGACY_COLUMNS = 'id, name, aliases, organization_id, organization_ids';
-  const selectBrands = async <T extends { error: any }>(run: (cols: string) => Promise<T>): Promise<T> => {
+  const selectBrands = async <T extends { error: { code?: string; message: string } | null }>(run: (cols: string) => Promise<T>): Promise<T> => {
     let res = await run(COLUMNS);
     if (isMissingLogoCols(res.error)) res = await run(NO_LOGO_COLUMNS);
     if (isMissingArtistKeys(res.error)) res = await run(LEGACY_COLUMNS);
@@ -286,29 +311,39 @@ export function createSupabaseBrandStore(db: SupabaseClient): BrandStore {
   };
   return {
     async listBrands() {
-      const rows = await fetchAllPages<any>(
-        async (from, to) => await selectBrands(async (cols) => await db.from('brands').select(cols).order('id').range(from, to)),
+      const rows = await fetchAllPages<RawBrandRow>(
+        async (from, to) =>
+          (await selectBrands(async (cols) => await db.from('brands').select(cols).order('id').range(from, to))) as {
+            data: RawBrandRow[] | null;
+            error: { code?: string; message: string } | null;
+          },
         { onError: (error) => { throw dbError(error, `listBrands: ${error.message}`); } },
       );
       return rows.map(toRow);
     },
     async getBrand(id) {
-      const res = await selectBrands(async (cols) => await db.from('brands').select(cols).eq('id', id).maybeSingle());
+      const res = (await selectBrands(async (cols) => await db.from('brands').select(cols).eq('id', id).maybeSingle())) as {
+        data: RawBrandRow | null;
+        error: { code?: string; message: string } | null;
+      };
       fail('getBrand', res.error);
       return res.data ? toRow(res.data) : null;
     },
     async listBrandsByArtistKey(artistKey) {
-      const res = await selectBrands(async (cols) => await db.from('brands').select(cols).contains('artist_keys', [artistKey]).order('id').limit(200));
+      const res = (await selectBrands(async (cols) => await db.from('brands').select(cols).contains('artist_keys', [artistKey]).order('id').limit(200))) as {
+        data: RawBrandRow[] | null;
+        error: { code?: string; message: string } | null;
+      };
       if (isMissingArtistKeys(res.error)) return [];
       fail('listBrandsByArtistKey', res.error);
       return (res.data ?? []).map(toRow);
     },
     async listSeriesLinks() {
-      const rows = await fetchAllPages<any>(
+      const rows = await fetchAllPages<RawSeriesLinkRow>(
         (from, to) => db.from('event_series').select('slug, brand_id, name').order('slug').range(from, to),
         { onError: (error) => { throw dbError(error, `listSeriesLinks: ${error.message}`); } },
       );
-      return rows.map((r: any) => ({ slug: r.slug, brandId: r.brand_id ?? null, name: r.name ?? undefined }));
+      return rows.map((r) => ({ slug: r.slug, brandId: r.brand_id ?? null, name: r.name ?? undefined }));
     },
     async listSeriesEditions() {
       // Pages of 1000 so a large catalog is read whole. Shared columns only.
@@ -321,8 +356,8 @@ export function createSupabaseBrandStore(db: SupabaseClient): BrandStore {
           .order('id')
           .range(from, from + 999);
         fail('listSeriesEditions', res.error);
-        const rows = res.data ?? [];
-        for (const r of rows as any[]) {
+        const rows = (res.data ?? []) as RawSeriesEditionRow[];
+        for (const r of rows) {
           out.push({ id: r.id, seriesSlug: r.series_slug, name: r.name ?? '', year: r.year ?? null, startDate: r.start_date ?? null, status: r.status ?? null });
         }
         if (rows.length < 1000) return out;

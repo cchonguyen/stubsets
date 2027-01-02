@@ -1,4 +1,4 @@
-import { Response, Router } from 'express';
+import { RequestHandler, Response, Router } from 'express';
 import { getSupabaseClient } from '../supabase';
 import { createSupabaseBrandStore } from '../brands/store';
 import { runSeriesCleanup } from './seriesCleanup';
@@ -213,8 +213,13 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   const store = deps.store;
 
   // Owner-only canonical archive (spec Phase 1). Members get 403.
-  const ownerOnly = (_req: any, res: Response, next: () => void) =>
-    isOwner(currentMember()) ? next() : res.status(403).json({ error: 'Only the owner can do this.' });
+  const ownerOnly: RequestHandler = (_req, res, next) => {
+    if (isOwner(currentMember())) {
+      next();
+      return;
+    }
+    res.status(403).json({ error: 'Only the owner can do this.' });
+  };
   // Helper to return HTTP 409 with conflict details on edition occurrence collisions.
   function sendOccurrenceConflict(res: Response, err: unknown): boolean {
     if (err instanceof EditionOccurrenceConflictError || (err instanceof Error && err.name === 'EditionOccurrenceConflictError')) {
@@ -226,7 +231,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   }
 
   // Canonical confirm (Phase 2a). Preview by default; { apply: true } writes.
-  router.post('/manage/canonical/confirm', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/confirm', ownerOnly, async (req, res) => {
     try {
       const input = parseCanonicalInput(req.body);
       res.json(await confirmCanonicalEdition(store, input));
@@ -240,7 +245,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   });
 
   // Edition facts (GA4): name, dates, venue, city with a required source note. Owner only; catalog only.
-  router.patch('/manage/canonical/editions/:id/facts', ownerOnly as any, async (req, res) => {
+  router.patch('/manage/canonical/editions/:id/facts', ownerOnly, async (req, res) => {
     try {
       const input = parseEditionFacts(req.body);
       res.json({ edition: await editEditionFacts(store, String(req.params.id), input) });
@@ -255,7 +260,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   });
 
   // Check details for canonical edition facts (draft or stored). Owner only.
-  router.post('/manage/canonical/editions/:id/details', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/editions/:id/details', ownerOnly, async (req, res) => {
     try {
       const edition = await store.getEdition(String(req.params.id));
       if (!edition) return res.status(404).json({ error: 'Edition not found.' });
@@ -318,7 +323,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   const dismissKey = (editionId: string, artistKey: string) => JSON.stringify([editionId, artistKey]);
   router.get(
     '/manage/canonical/name-matches',
-    ownerOnly as any,
+    ownerOnly,
     manage(async () => {
       // Headers only (one query), then the lineups of the few editions whose name matched. Loading every
       // edition in full cost a round trip per 100 editions and hit the Worker's subrequest budget.
@@ -349,7 +354,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
 
   // The owner dismisses a gap: that act is not offered for that edition again. Kept in the owner's own settings; no
   // shared record changes, so there is nothing to undo on the edition.
-  router.post('/manage/canonical/name-matches/dismiss', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/name-matches/dismiss', ownerOnly, async (req, res) => {
     try {
       const editionId = String(req.body?.editionId ?? '');
       const artistKey = String(req.body?.artistKey ?? '');
@@ -470,7 +475,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   });
 
   // Owner approves a member's lineup proposal. The match is re-checked, the act goes through addEditionAct.
-  router.post('/manage/canonical/proposals/:id/approve', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/proposals/:id/approve', ownerOnly, async (req, res) => {
     try {
       const rawItem = store.getReviewItem
         ? await store.getReviewItem(String(req.params.id))
@@ -508,7 +513,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   });
 
   // Owner taps an artist named in the edition's name onto its lineup. The server re-checks the match.
-  router.post('/manage/canonical/editions/:id/lineup', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/editions/:id/lineup', ownerOnly, async (req, res) => {
     try {
       const edition = await store.getEdition(String(req.params.id));
       if (!edition) return res.status(404).json({ error: 'Edition not found.' });
@@ -535,7 +540,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.post('/manage/canonical/editions/:id/verify', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/editions/:id/verify', ownerOnly, async (req, res) => {
     try {
       const result = await ownerVerifyEdition(store, {
         editionId: String(req.params.id),
@@ -561,7 +566,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   });
 
   // Marks an edition as announced but not held, or clears the mark (0084). Logged and undoable.
-  router.post('/manage/canonical/editions/:id/cancelled', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/editions/:id/cancelled', ownerOnly, async (req, res) => {
     try {
       const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? (req.body as Record<string, unknown>) : null;
       if (!body || typeof body.cancelled !== 'boolean') return res.status(400).json({ error: 'Send { cancelled: true } or { cancelled: false }.' });
@@ -575,7 +580,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.post('/manage/canonical/editions/:id/merge', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/editions/:id/merge', ownerOnly, async (req, res) => {
     try {
       const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? (req.body as Record<string, unknown>) : null;
       if (!body) return res.status(400).json({ error: 'Send a JSON body.' });
@@ -606,7 +611,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   });
 
   // Canonical series management (owner only).
-  router.get('/manage/canonical/series', ownerOnly as any, async (req, res) => {
+  router.get('/manage/canonical/series', ownerOnly, async (req, res) => {
     try {
       const query = typeof req.query.query === 'string' ? req.query.query : undefined;
       const brand = typeof req.query.brand === 'string' ? req.query.brand : undefined;
@@ -621,7 +626,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.post('/manage/canonical/series', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/series', ownerOnly, async (req, res) => {
     try {
       const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? (req.body as Record<string, unknown>) : null;
       if (!body) throw new ManageError('Send a JSON body.', 400);
@@ -673,7 +678,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.patch('/manage/canonical/series/:slug', ownerOnly as any, async (req, res) => {
+  router.patch('/manage/canonical/series/:slug', ownerOnly, async (req, res) => {
     try {
       const slug = String(req.params.slug);
       const existing = await store.getSeries(slug);
@@ -758,7 +763,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.post('/manage/canonical/series/:slug/merge', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/series/:slug/merge', ownerOnly, async (req, res) => {
     try {
       const keepSlug = String(req.params.slug);
       const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? (req.body as Record<string, unknown>) : null;
@@ -785,7 +790,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     if (raw.length > MAX_CLEANUP_ROWS) throw new ManageError(`At most ${MAX_CLEANUP_ROWS} rows per upload.`, 400);
     return raw as ArtistCleanupRow[];
   };
-  router.post('/manage/canonical/artist-cleanup/preview', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/artist-cleanup/preview', ownerOnly, async (req, res) => {
     try {
       const rows = readCleanupRows(req.body);
       res.json(await runGuardedArtistCleanup(store, rows, { dryRun: true, ...ARTIST_CLEANUP_BY }));
@@ -796,7 +801,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
-  router.post('/manage/canonical/artist-cleanup/apply', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/artist-cleanup/apply', ownerOnly, async (req, res) => {
     try {
       const rows = readCleanupRows(req.body);
       res.json(await runGuardedArtistCleanup(store, rows, { dryRun: false, ...ARTIST_CLEANUP_BY }));
@@ -830,7 +835,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   // Lightweight Manage "Needs you" badge counts (head-only SQL counts; never downloads full artist/portrait/entity tables).
   router.get(
     '/manage/needs-you',
-    ownerOnly as any,
+    ownerOnly,
     async (_req, res) => {
       try {
         const [inbox, lookups, sameArtist] = await Promise.all([
@@ -854,7 +859,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
       }
     },
   );
-  router.get('/manage/canonical/same-artist', ownerOnly as any, async (_req, res) => {
+  router.get('/manage/canonical/same-artist', ownerOnly, async (_req, res) => {
     try {
       const [artists, notSame, idCollisions, portraits] = await Promise.all([
         store.listArtists(),
@@ -868,7 +873,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
       sameArtistError(res, err);
     }
   });
-  router.post('/manage/canonical/same-artist/merge', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/same-artist/merge', ownerOnly, async (req, res) => {
     try {
       const fromKey = keyParam(req.body, 'from');
       const intoKey = keyParam(req.body, 'into');
@@ -880,7 +885,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
       sameArtistError(res, err);
     }
   });
-  router.post('/manage/canonical/same-artist/split', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/same-artist/split', ownerOnly, async (req, res) => {
     try {
       const combo = await store.getArtist(keyParam(req.body, 'key'));
       if (!combo) throw new ManageError('This artist no longer exists. Refresh the list.', 404);
@@ -893,7 +898,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
       sameArtistError(res, err);
     }
   });
-  router.post('/manage/canonical/same-artist/different', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/same-artist/different', ownerOnly, async (req, res) => {
     try {
       const body = (req.body ?? {}) as { kind?: unknown; keys?: unknown };
       const kinds: SameArtistKind[] = ['id_collision', 'near_name', 'x_name'];
@@ -919,7 +924,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     };
   };
   const CLEANUP_BY = { actor: 'system:series-cleanup', reason: 'Series cleanup approved by Charlie (docs/archive/series-cleanup.md, seriesCleanupPlan.ts)' };
-  router.get('/manage/canonical/series-cleanup', ownerOnly as any, async (req, res) => {
+  router.get('/manage/canonical/series-cleanup', ownerOnly, async (req, res) => {
     try {
       const batch = cleanupBatch(req.query as Record<string, unknown>, 20);
       const results = await runSeriesCleanup(store, SERIES_CLEANUP_PLAN, { ...CLEANUP_BY, apply: false, ...batch });
@@ -929,7 +934,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
-  router.post('/manage/canonical/series-cleanup', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/series-cleanup', ownerOnly, async (req, res) => {
     try {
       const batch = cleanupBatch((req.body ?? {}) as Record<string, unknown>, 3);
       const results = await runSeriesCleanup(store, SERIES_CLEANUP_PLAN, { ...CLEANUP_BY, apply: true, ...batch });
@@ -942,7 +947,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
 
   // Series health (docs/specs/series-sync.md, Rule 2): issues with one offer each, read-only; a fix is the owner's tap.
   // Editions that look like one night stored twice (same day, same venue). Read only; the merge is a separate tap.
-  router.get('/manage/canonical/edition-duplicates', ownerOnly as any, async (_req, res) => {
+  router.get('/manage/canonical/edition-duplicates', ownerOnly, async (_req, res) => {
     try {
       const { editionDuplicates } = await import('./editionHealth');
       res.json({ groups: await editionDuplicates(store) });
@@ -954,7 +959,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
 
   // Shows that name a venue but are not tied to its venue record. GET lists them; POST ties each one that matches an
   // existing venue (logged, undoable) and lists the rest. With create, the named shows get new venue records.
-  router.get('/manage/canonical/venue-ties', ownerOnly as any, async (_req, res) => {
+  router.get('/manage/canonical/venue-ties', ownerOnly, async (_req, res) => {
     try {
       const { untiedEditions } = await import('./editionHealth');
       res.json({ editions: await untiedEditions(store) });
@@ -964,7 +969,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.post('/manage/canonical/venue-ties', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/venue-ties', ownerOnly, async (req, res) => {
     try {
       const { tieUntiedEditions } = await import('./editionHealth');
       const body = (req.body ?? {}) as { create?: unknown; ids?: unknown };
@@ -978,7 +983,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
 
   // Set notes that name no set type (docs/specs/special-set-types.md). GET lists them; POST fixes one act:
   // fix 'clear' removes the note, 'show' keeps it as a Named show. Logged and undoable.
-  router.get('/manage/canonical/set-notes', ownerOnly as any, async (_req, res) => {
+  router.get('/manage/canonical/set-notes', ownerOnly, async (_req, res) => {
     try {
       const { setNotesToFix } = await import('./setHealth');
       res.json({ notes: await setNotesToFix(store) });
@@ -988,7 +993,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.post('/manage/canonical/set-notes/fix', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/set-notes/fix', ownerOnly, async (req, res) => {
     try {
       const fix = req.body?.fix === 'show' ? 'show' : req.body?.fix === 'clear' ? 'clear' : null;
       const editionId = String(req.body?.editionId ?? '');
@@ -1007,7 +1012,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
 
   // Tour nights named after the tour (docs/specs/tour-names.md). GET previews; POST renames the ones the app made,
   // a budget's worth per request (logged, undoable), and says how many are left.
-  router.get('/manage/canonical/tour-night-names', ownerOnly as any, async (_req, res) => {
+  router.get('/manage/canonical/tour-night-names', ownerOnly, async (_req, res) => {
     try {
       const { tourNightRenames } = await import('./tourNames');
       res.json(await tourNightRenames(store));
@@ -1017,7 +1022,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.post('/manage/canonical/tour-night-names', ownerOnly as any, async (_req, res) => {
+  router.post('/manage/canonical/tour-night-names', ownerOnly, async (_req, res) => {
     try {
       const { renameTourNights } = await import('./tourNames');
       res.json(await renameTourNights(store));
@@ -1029,7 +1034,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
 
   // Tour list upload (docs/specs/tour-names.md): { text, apply? }. Without apply, a preview; with it, moves and renames
   // a budget's worth of nights and hands back the lines left to send again.
-  router.post('/manage/canonical/tour-list', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/tour-list', ownerOnly, async (req, res) => {
     try {
       const text = typeof req.body?.text === 'string' ? req.body.text : '';
       if (!text.trim()) return res.status(400).json({ error: 'Pick a tour list file first.' });
@@ -1042,7 +1047,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   });
 
   // Preview & apply cleanup for artist-named brands (docs/specs/event-taxonomy-and-hierarchy.md).
-  router.get('/manage/canonical/artist-brand-cleanup', ownerOnly as any, async (_req, res) => {
+  router.get('/manage/canonical/artist-brand-cleanup', ownerOnly, async (_req, res) => {
     try {
       const db = getSupabaseClient();
       if (!db) return res.status(503).json({ error: 'Brands need the database to be configured.' });
@@ -1053,7 +1058,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.post('/manage/canonical/artist-brand-cleanup', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/artist-brand-cleanup', ownerOnly, async (req, res) => {
     try {
       const db = getSupabaseClient();
       if (!db) return res.status(503).json({ error: 'Brands need the database to be configured.' });
@@ -1068,7 +1073,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   });
 
   // Chunked, undoable Fill Headliners backfill for standalone event_editions (Manage > Tools, owner only).
-  router.get('/manage/canonical/headliner-fill', ownerOnly as any, async (_req, res) => {
+  router.get('/manage/canonical/headliner-fill', ownerOnly, async (_req, res) => {
     try {
       res.json(await previewHeadlinerFill(store));
     } catch (err) {
@@ -1077,7 +1082,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.post('/manage/canonical/headliner-fill', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/headliner-fill', ownerOnly, async (req, res) => {
     try {
       const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
       const items: HeadlinerFillApplyItem[] = rawItems
@@ -1093,7 +1098,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.get('/manage/canonical/series-health', ownerOnly as any, async (_req, res) => {
+  router.get('/manage/canonical/series-health', ownerOnly, async (_req, res) => {
     try {
       res.json({ issues: await seriesHealth(store) });
     } catch (err) {
@@ -1101,7 +1106,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
-  router.post('/manage/canonical/series-health/fix', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/series-health/fix', ownerOnly, async (req, res) => {
     try {
       const id = (req.body ?? {}).id;
       if (typeof id !== 'string' || !id) return res.status(400).json({ error: 'Which issue?' });
@@ -1116,7 +1121,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
 
   // Fill Formats (docs/specs/format-and-badges.md): preview the code-rule guesses for editions with an empty
   // Format, then apply a few per request (FORMAT_FILL_BATCH) so each stays inside the Workers Free budget.
-  router.get('/manage/canonical/format-fill', ownerOnly as any, async (_req, res) => {
+  router.get('/manage/canonical/format-fill', ownerOnly, async (_req, res) => {
     try {
       const { planFormatFill } = await import('../events/formatFill');
       res.json(await planFormatFill(store));
@@ -1126,7 +1131,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.post('/manage/canonical/format-fill', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/format-fill', ownerOnly, async (req, res) => {
     try {
       const { applyFormatFill, FORMAT_FILL_BATCH } = await import('../events/formatFill');
       const raw = (req.body ?? {}).editionIds;
@@ -1140,7 +1145,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   });
 
   // Shared venue default Format and Setting (0086, docs/specs/format-and-badges.md).
-  router.get('/manage/canonical/venue-format', ownerOnly as any, async (req, res) => {
+  router.get('/manage/canonical/venue-format', ownerOnly, async (req, res) => {
     try {
       const name = typeof req.query.name === 'string' ? req.query.name.trim() : '';
       if (!name) return res.status(400).json({ error: 'name is required.' });
@@ -1156,7 +1161,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   });
 
   // Owner-only shared editions for any Manage record (venue, place, artist, series).
-  router.get('/manage/canonical/entity-editions', ownerOnly as any, async (req, res) => {
+  router.get('/manage/canonical/entity-editions', ownerOnly, async (req, res) => {
     try {
       const kind = typeof req.query.kind === 'string' ? req.query.kind.trim() : '';
       const name = typeof req.query.name === 'string' ? req.query.name.trim() : '';
@@ -1199,7 +1204,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   });
 
   // Owner-only catalog summaries for merging Global Editions into Manage > Places and Manage > Venues.
-  router.get('/manage/canonical/places-and-venues', ownerOnly as any, async (_req, res) => {
+  router.get('/manage/canonical/places-and-venues', ownerOnly, async (_req, res) => {
     try {
       const combined = (store as { listCatalogPlacesAndVenues?: () => Promise<{ places: unknown[]; venues: unknown[] }> }).listCatalogPlacesAndVenues;
       const payload = combined
@@ -1217,7 +1222,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   });
 
   // Owner-only Place cleanup & merge across canonical event_editions (logged, undoable).
-  router.get('/manage/canonical/place-cleanup', ownerOnly as any, async (_req, res) => {
+  router.get('/manage/canonical/place-cleanup', ownerOnly, async (_req, res) => {
     try {
       const { planPlaceCleanup } = await import('../canon/placeCleanup');
       res.json(await planPlaceCleanup(store));
@@ -1227,7 +1232,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.post('/manage/canonical/place-cleanup', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/place-cleanup', ownerOnly, async (req, res) => {
     try {
       const { applyPlaceCleanup } = await import('../canon/placeCleanup');
       const ids = Array.isArray(req.body?.editionIds)
@@ -1240,7 +1245,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.post('/manage/canonical/place-merge', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/place-merge', ownerOnly, async (req, res) => {
     try {
       const { applyPlaceMerge } = await import('../canon/placeCleanup');
       const from = req.body?.from;
@@ -1253,7 +1258,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.post('/manage/canonical/venue-format', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/venue-format', ownerOnly, async (req, res) => {
     try {
       const b = (req.body ?? {}) as Record<string, unknown>;
       const venueId = typeof b.venueId === 'string' ? b.venueId.trim() : '';
@@ -1290,7 +1295,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.get('/manage/canonical/venue-format-seed', ownerOnly as any, async (_req, res) => {
+  router.get('/manage/canonical/venue-format-seed', ownerOnly, async (_req, res) => {
     try {
       const { planVenueFormatSeed } = await import('../canon/venueFormatSeed');
       res.json(await planVenueFormatSeed(store));
@@ -1300,7 +1305,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.post('/manage/canonical/venue-format-seed', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/venue-format-seed', ownerOnly, async (req, res) => {
     try {
       const { applyVenueFormatSeed } = await import('../canon/venueFormatSeed');
       const b = (req.body ?? {}) as { venueIds?: unknown; cleanupStandaloneSettingLabels?: unknown };
@@ -1314,7 +1319,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
 
   // Bulk fill of editions' empty city, state and country from their own "City, ST" text and their venue's one known
   // location (docs/specs/venue-location-fill.md). Preview, then apply; each write is logged and can be undone.
-  router.get('/manage/canonical/venue-fill', ownerOnly as any, async (_req, res) => {
+  router.get('/manage/canonical/venue-fill', ownerOnly, async (_req, res) => {
     try {
       res.json(await planVenueFill(store));
     } catch (err) {
@@ -1323,7 +1328,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.post('/manage/canonical/venue-fill', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/venue-fill', ownerOnly, async (req, res) => {
     try {
       const body = (req.body ?? {}) as { editionIds?: unknown; picks?: unknown };
       const editionIds = Array.isArray(body.editionIds) ? body.editionIds.filter((x): x is string => typeof x === 'string').slice(0, 500) : [];
@@ -1358,7 +1363,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
 
   // Duplicate shared venues (plan 73.2, venueMerge.ts): the groups, then a merge of one group per request. Each
   // edition move goes through writeEdition, so it is logged and can be undone. `left` > 0 means ask again.
-  router.get('/manage/canonical/venue-merges', ownerOnly as any, async (_req, res) => {
+  router.get('/manage/canonical/venue-merges', ownerOnly, async (_req, res) => {
     try {
       res.json({ groups: await planVenueMerges(store) });
     } catch (err) {
@@ -1367,7 +1372,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.post('/manage/canonical/venue-merges', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/venue-merges', ownerOnly, async (req, res) => {
     try {
       const body = (req.body ?? {}) as { keepId?: unknown; dropIds?: unknown };
       const keepId = typeof body.keepId === 'string' ? body.keepId : '';
@@ -1382,7 +1387,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   });
 
   // Owner-only canonical sync when a personal venue is merged into another venue (personal or catalog-only).
-  router.post('/manage/canonical/venue-merges/sync', ownerOnly as any, async (req, res) => {
+  router.post('/manage/canonical/venue-merges/sync', ownerOnly, async (req, res) => {
     try {
       const body = (req.body ?? {}) as { fromName?: unknown; intoName?: unknown; keepId?: unknown };
       const fromName = typeof body.fromName === 'string' ? body.fromName.trim() : '';
@@ -1398,7 +1403,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   });
 
   // Inferred values on shared editions, for the owner's review in Fill gaps (docs/specs/inferred-values.md).
-  router.get('/manage/inferences', ownerOnly as any, async (_req, res) => {
+  router.get('/manage/inferences', ownerOnly, async (_req, res) => {
     try {
       const rows = await store.listActiveInferences();
       // One edition read and one vote read for the whole list.
@@ -1418,9 +1423,9 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.post('/manage/inferences/:id/confirm', ownerOnly as any, async (req, res) => {
+  router.post('/manage/inferences/:id/confirm', ownerOnly, async (req, res) => {
     try {
-      const r = await confirmInference(store, req.params.id, 'owner');
+      const r = await confirmInference(store, String(req.params.id), 'owner');
       if (!r.ok) return res.status(409).json({ error: r.reason });
       res.json({ inference: r.inference });
     } catch (err) {
@@ -1429,9 +1434,9 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.post('/manage/inferences/:id/reject', ownerOnly as any, async (req, res) => {
+  router.post('/manage/inferences/:id/reject', ownerOnly, async (req, res) => {
     try {
-      const r = await rejectReviewedInference(store, req.params.id, 'owner');
+      const r = await rejectReviewedInference(store, String(req.params.id), 'owner');
       if (!r.ok) return res.status(409).json({ error: r.reason });
       res.json({ rows: r.rows });
     } catch (err) {
@@ -1440,7 +1445,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.get('/manage/canonical/series/:slug/editions', ownerOnly as any, async (req, res) => {
+  router.get('/manage/canonical/series/:slug/editions', ownerOnly, async (req, res) => {
     try {
       const slug = String(req.params.slug);
       const series = await store.getSeries(slug);
@@ -1461,7 +1466,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   // Detail views (owner only): one edition with its acts, one artist with the editions they appear in.
   router.get(
     '/manage/canonical/editions/:id',
-    ownerOnly as any,
+    ownerOnly,
     manage(async (req) => {
       const edition = await store.getEdition(req.params.id);
       if (!edition) throw new ManageError('No such edition.', 404);
@@ -1470,7 +1475,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   );
   router.get(
     '/manage/canonical/artists/:key',
-    ownerOnly as any,
+    ownerOnly,
     manage(async (req) => {
       const key = String(req.params.key);
       const getPortrait = async (): Promise<ArtistPortrait | null> => {
@@ -1534,29 +1539,29 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   // Catalog artists as records (GA3): rename, merge, AKAs. Each one writes a history entry, so Undo works.
   router.patch(
     '/manage/canonical/artists/:key',
-    ownerOnly as any,
+    ownerOnly,
     manage(async (req) => ({ entry: await renameArtist(store, String(req.params.key), req.body?.name) })),
   );
   router.post(
     '/manage/canonical/artists/:key/merge',
-    ownerOnly as any,
+    ownerOnly,
     manage(async (req) => ({ entry: await mergeArtists(store, String(req.params.key), String(req.body?.into ?? '')) })),
   );
   router.post(
     '/manage/canonical/artists/:key/aliases',
-    ownerOnly as any,
+    ownerOnly,
     manage(async (req) => ({ entry: await addArtistAka(store, String(req.params.key), req.body?.name) })),
   );
   // The AKA in the body, or in ?name= for clients that cannot send a body with DELETE.
   router.delete(
     '/manage/canonical/artists/:key/aliases',
-    ownerOnly as any,
+    ownerOnly,
     manage(async (req) => ({ entry: await removeArtistAka(store, String(req.params.key), req.body?.name ?? req.query.name) })),
   );
   // Preview (writes nothing): the plan's operation, impact counts and an opaque fingerprint of the rows it relies on.
   router.post(
     '/manage/canonical/artists/:key/preview',
-    ownerOnly as any,
+    ownerOnly,
     manage(async (req) => {
       const { input } = artistChangeBody(req.body, false);
       const plan = await planArtistChange(store, String(req.params.key), input);
@@ -1568,7 +1573,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   // fingerprint in the same transaction as the write; a mismatch is a 409 and writes nothing.
   router.post(
     '/manage/canonical/artists/:key/apply',
-    ownerOnly as any,
+    ownerOnly,
     manage(async (req) => {
       const { input, previewFingerprint } = artistChangeBody(req.body, true);
       const plan = await planArtistChange(store, String(req.params.key), input);
@@ -1587,7 +1592,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   );
   router.get(
     '/manage/canonical/artists',
-    ownerOnly as any,
+    ownerOnly,
     manage(async () => {
       const listPortraits = async (): Promise<ArtistPortrait[]> => {
         if (typeof store.listArtistPortraits !== 'function') return [];
@@ -1632,7 +1637,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   );
   router.get(
     '/manage/canonical/editions',
-    ownerOnly as any,
+    ownerOnly,
     manage(async (req) => {
       const status = ['all', 'verified', 'confirmed', 'provisional', 'draft'].includes(req.query.status) ? (req.query.status as EditionStatusFilter) : 'all';
       // Paging is opt-in: without offset/limit the response is the first CANONICAL_EDITION_LIMIT rows, as before.
@@ -1656,7 +1661,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   // Owner only. Keyset paging on (createdAt, id) descending; nextCursor is null on the last page.
   router.get(
     '/manage/canonical/changes',
-    ownerOnly as any,
+    ownerOnly,
     manage(async (req) => {
       const cursor = typeof req.query.cursor === 'string' && req.query.cursor !== '' ? req.query.cursor : null;
       try {
@@ -1751,7 +1756,7 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
   });
 
   // Owner approves a member's group project proposal: the existing save runs, then the item closes.
-  router.post('/collaborations/proposals/:id/approve', ownerOnly as any, async (req, res) => {
+  router.post('/collaborations/proposals/:id/approve', ownerOnly, async (req, res) => {
     try {
       const { saveCollaboration } = await import('./collaborations');
       const rawItem = store.getReviewItem
@@ -1773,10 +1778,10 @@ export function entitiesRouter(deps: PipelineDeps, finders: DetailFinder[] = def
     }
   });
 
-  router.delete('/collaborations/:alias', ownerOnly as any, async (req, res) => {
+  router.delete('/collaborations/:alias', ownerOnly, async (req, res) => {
     try {
       const { removeCollaboration } = await import('./collaborations');
-      res.json(await removeCollaboration(store, req.params.alias));
+      res.json(await removeCollaboration(store, String(req.params.alias)));
     } catch (err) {
       logServerError('entitiesRouter', err);
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
