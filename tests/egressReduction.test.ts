@@ -20,6 +20,18 @@ import path from 'node:path';
 
 const NOW = new Date('2026-12-15T12:00:00Z');
 
+async function readSupabaseStoreSources(): Promise<string> {
+  const parts = [await readFile(path.resolve('src/server/lineup/store/supabaseStore.ts'), 'utf8')];
+  const dir = path.resolve('src/server/lineup/store/supabase');
+  const entries = (await readdir(dir, { withFileTypes: true }))
+    .filter((e) => e.isFile() && e.name.endsWith('.ts'))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  for (const e of entries) {
+    parts.push(await readFile(path.join(dir, e.name), 'utf8'));
+  }
+  return parts.join('\n');
+}
+
 function recordingDb() {
   const fake = fakeSupabase();
   const calls: Array<{ table: string; op: string; arg?: unknown }> = [];
@@ -343,18 +355,18 @@ test('bytesRead guardrail: 100 confirmed jobs with 40 KB candidates stay under 2
 });
 
 test('guardrail: supabaseStore does not add new SELECT * queries on lookup_jobs or source_documents', async () => {
-  const src = await readFile(path.resolve('src/server/lineup/store/supabaseStore.ts'), 'utf8');
+  const src = await readSupabaseStoreSources();
   const jobSelectStars = [...src.matchAll(/lookup_jobs'\)\.select\('\*'\)/g)];
   // Allowed existing single-row / explicit callers: getJob, listJobs, getJobs (3 total; listCanonicalJobs now projects).
   assert.ok(
     jobSelectStars.length <= 3,
-    `expected at most 3 lookup_jobs.select('*') occurrences in supabaseStore.ts, found ${jobSelectStars.length}`,
+    `expected at most 3 lookup_jobs.select('*') occurrences in supabaseStore, found ${jobSelectStars.length}`,
   );
   const docSelectStars = [...src.matchAll(/source_documents'\)\.select\('\*'\)/g)];
   // Allowed only in single-row getDocument(id) (1 total).
   assert.ok(
     docSelectStars.length <= 1,
-    `expected at most 1 source_documents.select('*') occurrence in supabaseStore.ts, found ${docSelectStars.length}`,
+    `expected at most 1 source_documents.select('*') occurrence in supabaseStore, found ${docSelectStars.length}`,
   );
 });
 
@@ -629,7 +641,7 @@ test('guardrail: editions/suggest, needsYou, and supabaseStore SELECT * ratchets
   assert.ok(!needsYouText.includes('sameArtistChecks'), 'loadNeedsYou must never download full same-artist catalog for badge counts');
   assert.ok(!needsYouText.includes('entitiesApi.health'), 'loadNeedsYou must never download full entity health graph for badge counts');
 
-  const storeText = await readFile(path.resolve('src/server/lineup/store/supabaseStore.ts'), 'utf8');
+  const storeText = await readSupabaseStoreSources();
   const artistSelectStars = [...storeText.matchAll(/from\('canonical_artists'\)\s*\.select\('\*'\)/g)];
   const portraitSelectStars = [...storeText.matchAll(/from\('canonical_artist_portraits'\)\s*\.select\('\*'\)/g)];
   const perfSelectStars = [...storeText.matchAll(/from\('performances'\)\s*\.select\('\*'\)/g)];
@@ -1021,8 +1033,13 @@ test('guardrail: SupabaseLineupStore does not add unregistered list* methods', a
     'listReviewItems',
   ]);
 
-  const src = await readFile(path.resolve('src/server/lineup/store/supabaseStore.ts'), 'utf8');
-  const found = [...src.matchAll(/^\s*(?:async\s+)?(list[A-Z][A-Za-z0-9_]*)\s*\(/gm)].map((m) => m[1]);
+  const src = await readSupabaseStoreSources();
+  const found = [
+    ...new Set([
+      ...[...src.matchAll(/^\s*(?:async\s+)?(list[A-Z][A-Za-z0-9_]*)\s*\(/gm)].map((m) => m[1]),
+      ...[...src.matchAll(/export\s+(?:async\s+)?function\s+(list[A-Z][A-Za-z0-9_]*)\s*\(/gm)].map((m) => m[1]),
+    ]),
+  ];
   const unregistered = found.filter((name) => !KNOWN_SUPABASE_STORE_LIST_METHODS.has(name));
   assert.deepEqual(
     unregistered,
