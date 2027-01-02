@@ -14,7 +14,13 @@ const BACKFILL_PUT = Symbol('backfill put');
 // Direct putEvent when no entity-linked fields changed (avoids 4-table entity scan per save).
 const UNLINKED_PUT = Symbol('unlinked put');
 
-export const isLinking = (store: LineupStore): boolean => Boolean((store as any)[LINKED]);
+interface LinkingStoreInternals {
+  [LINKED]?: boolean;
+  [UNLINKED_PUT]?: (event: LoggedEvent) => Promise<void>;
+  [BACKFILL_PUT]?: (events: LoggedEvent[]) => Promise<void>;
+}
+
+export const isLinking = (store: LineupStore): boolean => Boolean((store as Partial<LinkingStoreInternals>)[LINKED]);
 
 const cleanOpt = (v: string | null | undefined): string => (v ?? '').trim();
 
@@ -48,7 +54,7 @@ export function needsEntityRelink(before: LoggedEvent, after: LoggedEvent): bool
 }
 
 export async function putEventUnlinked(store: Pick<LineupStore, 'putEvent'>, event: LoggedEvent): Promise<void> {
-  const direct = (store as any)[UNLINKED_PUT] as ((ev: LoggedEvent) => Promise<void>) | undefined;
+  const direct = (store as Partial<LinkingStoreInternals>)[UNLINKED_PUT];
   if (direct) return direct(event);
   await store.putEvent(event);
 }
@@ -137,7 +143,8 @@ export async function backfillEntities(store: LineupStore, now = () => new Date(
   if (await store.getSetting<BackfillResult>(BACKFILL_SETTING)) return null;
   const before = (await store.listEntities()).length;
   const events = await store.listEvents();
-  await (store as any)[BACKFILL_PUT](events);
+  const backfillPut = (store as Partial<LinkingStoreInternals>)[BACKFILL_PUT];
+  if (backfillPut) await backfillPut(events);
 
   const entities = await store.listEntities();
   const artists = new Map(entities.filter((e) => e.kind === 'artist' && !e.mergedIntoId).map((e) => [e.nameNormalized, e]));
