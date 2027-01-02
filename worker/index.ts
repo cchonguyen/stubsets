@@ -1,7 +1,7 @@
 import { handleAsNodeRequest } from 'cloudflare:node';
 import { settledOnce } from '../src/server/settledOnce';
 import { createApiApp, healthStatus } from '../src/server/app';
-import { PipelineDeps, isRequeueTime, requeueFailedResolveArtists, runJob } from '../src/server/lineup/pipeline';
+import { PipelineDeps, isRequeueTime, requeueFailedResolveArtists } from '../src/server/lineup/pipeline';
 import { createDeps, createStore } from '../src/server/lineup/service';
 import { withR2ResponseCache } from '../src/server/lineup/responseCache';
 import { withR2DocumentStorage } from '../src/server/lineup/documentStorage';
@@ -24,20 +24,19 @@ import { supabaseEmailPreferences } from '../src/server/email/store';
 import { unsubscribeSecretFromEnv } from '../src/server/email/unsubscribe';
 import { redactSecrets } from '../src/server/lineup/http';
 import type { EventsRunner } from '../src/server/events/routes';
-import { defaultFinders, researchCatalogFor, runQueuedResearch } from '../src/server/events/details';
+import { defaultFinders } from '../src/server/events/details';
 import { membersResearchOn, RESEARCH_MEMBERS_SETTING, runResearchBackfill } from '../src/server/events/backfillResearch';
-import { loadRefusals, refusalFetcher, saveRefusals } from '../src/server/events/refusedHosts';
-import { rung4Urls, runReaderPage } from '../src/server/events/detailsGemini';
-import { deepSearchWanted, runDeepSearch } from '../src/server/events/deepSearch';
 import { currentBudget, makeBudget, runReserved, runWithBudget } from '../src/server/lineup/budget';
 import { runAutoLink } from '../src/server/canon/autoLink';
-import { handlePortraitAssetRequest, PORTRAITS_ROUTE_PREFIX } from '../src/server/portraits/routes';
+import { handlePortraitAssetRequest } from '../src/server/portraits/routes';
 import { createR2PortraitStorage } from '../src/server/portraits/storage';
-import { handleLogoAssetRequest, LOGOS_ROUTE_PREFIX } from '../src/server/logos/routes';
+import { handleLogoAssetRequest } from '../src/server/logos/routes';
 import { createR2LogoStorage } from '../src/server/logos/storage';
 import { enqueuePortraitResolution } from '../src/server/portraits/job';
 import { parseDailyBudget } from '../src/server/portraits/spotify';
 import type { PortraitImagesBinding } from '../src/server/portraits/resize';
+import { handleWorkerFetch } from '../src/server/worker/fetchHandler';
+import { handleQueueMessage, type LookupMessage } from '../src/server/worker/queueHandler';
 
 // Cloudflare Worker entry. Static files are served from ./dist by Workers
 // static assets (wrangler.jsonc); only /api/*, the share page (/s/*) and the
@@ -55,15 +54,6 @@ import type { PortraitImagesBinding } from '../src/server/portraits/resize';
 //   queued or waiting.
 // Each message runs one stage and sends the job back to the queue for the
 // next, so every invocation stays within the Workers subrequest limit.
-
-// type is absent on messages queued before research moved to the queue: they are lookups.
-type LookupMessage =
-  | { type?: 'lookup'; jobId: string; force?: boolean }
-  | { type: 'research'; eventId: string; userId?: string; role?: 'owner' | 'member' }
-  // Rung 4: the reader reads ONE page for the event, after rung 1 to 3 research.
-  | { type: 'research_reader'; eventId: string; url: string; userId?: string; role?: 'owner' | 'member' }
-  // Deep search (Stage 4b): up to 2 more web searches and 2 reader pages, once per event, after research found nothing usable.
-  | { type: 'research_deep'; eventId: string; userId?: string; role?: 'owner' | 'member' };
 
 interface Env {
   LOOKUP_QUEUE?: Queue<LookupMessage>;
@@ -395,60 +385,40 @@ async function runCron(env: Env): Promise<void> {
 
 export default {
   async fetch(request, env, ctx) {
-    // Old addresses forward to stubsets.com before anything else runs.
-    const forwarded = movedHostRedirect(new URL(request.url), request.method);
-    if (forwarded) return forwarded;
     const settings = workerSettings(env as unknown as Record<string, unknown>, process.env);
     const access = accessConfigFromEnv(settings);
-    const answered = await frontDoor(request, {
-      store: () => getDeps(env).then((d) => d.store),
-      access,
-      emailPrefs: async () => {
-        await getDeps(env);
-        const db = getSupabaseClient();
-        return db ? supabaseEmailPreferences(db) : null;
-      },
-      unsubscribeSecret: unsubscribeSecretFromEnv(settings),
-      shareCards: () => (env.PORTRAITS_BUCKET ? createR2PortraitStorage(env.PORTRAITS_BUCKET) : null),
+    return handleWorkerFetch(request, {
+      movedHostRedirect: (url, method) => movedHostRedirect(new URL(request.url), request.method),
+      frontDoor: (req) =>
+        frontDoor(req, {
+          store: () => getDeps(env).then((d) => d.store),
+          access,
+          emailPrefs: async () => {
+            await getDeps(env);
+            const db = getSupabaseClient();
+            return db ? supabaseEmailPreferences(db) : null;
+          },
+          unsubscribeSecret: unsubscribeSecretFromEnv(settings),
+          shareCards: () => (env.PORTRAITS_BUCKET ? createR2PortraitStorage(env.PORTRAITS_BUCKET) : null),
+        }),
+      handlePortraitAsset: (req) =>
+        handlePortraitAssetRequest(req, env.PORTRAITS_BUCKET ? createR2PortraitStorage(env.PORTRAITS_BUCKET) : null),
+      handleLogoAsset: (req) =>
+        handleLogoAssetRequest(req, env.PORTRAITS_BUCKET ? createR2LogoStorage(env.PORTRAITS_BUCKET) : null),
+      isSignedIn: (req) => isSignedIn(req, access),
+      markSignedInHtml: (page) =>
+        new HTMLRewriter()
+          .on('html', {
+            element: (el) => {
+              el.setAttribute('data-signed-in', '');
+            },
+          })
+          .transform(page),
+      assetsFetch: (req) => env.ASSETS.fetch(req),
+      healthStatus,
+      ensureServer: () => ensureServer(env),
+      handleNodeApi: (req) => handleAsNodeRequest(PORT, req, env, ctx),
     });
-    if (answered) return answered;
-    const path = new URL(request.url).pathname;
-    if (path.startsWith(PORTRAITS_ROUTE_PREFIX)) {
-      const storage = env.PORTRAITS_BUCKET ? createR2PortraitStorage(env.PORTRAITS_BUCKET) : null;
-      return handlePortraitAssetRequest(request, storage);
-    }
-    if (path.startsWith(LOGOS_ROUTE_PREFIX)) {
-      const storage = env.PORTRAITS_BUCKET ? createR2LogoStorage(env.PORTRAITS_BUCKET) : null;
-      return handleLogoAssetRequest(request, storage);
-    }
-    if (path === '/demo') {
-      // /demo is the app's page in sample mode (no server call on the page itself).
-      // A signed-in visitor gets a mark on <html>; the banner then offers "Go to
-      // your archive". The page differs by visitor, so it is never cached.
-      const appPage = new Request(new URL('/app', request.url), request);
-      if (!(await isSignedIn(request, access))) return env.ASSETS.fetch(appPage);
-      const page = await env.ASSETS.fetch(appPage);
-      const marked = new HTMLRewriter().on('html', {
-        element: (el) => {
-          el.setAttribute('data-signed-in', '');
-        },
-      }).transform(page);
-      const headers = new Headers(marked.headers);
-      headers.set('Cache-Control', 'private, no-store');
-      headers.append('Vary', 'Cookie');
-      return new Response(marked.body, { status: marked.status, headers });
-    }
-    if (path !== '/api' && !path.startsWith('/api/')) return env.ASSETS.fetch(request);
-    // Health answers even when startup fails: it says only that the server is up.
-    if (path === '/api/health' && request.method === 'GET') return Response.json(healthStatus());
-    try {
-      await ensureServer(env);
-    } catch (err) {
-      const message = redactSecrets(err instanceof Error ? err.message : String(err));
-      console.error('Startup failed:', message);
-      return Response.json({ error: `Server is not configured: ${message}` }, { status: 503 });
-    }
-    return handleAsNodeRequest(PORT, request, env, ctx);
   },
 
   async scheduled(_controller, env) {
@@ -461,152 +431,14 @@ export default {
   async queue(batch, env) {
     const deps = await getDeps(env);
     for (const message of batch.messages) {
-      if (message.body.type === 'research') {
-        const { eventId, userId, role } = message.body;
-        // One research message: at most 27 subrequests (13 + catalog rungs 1 and 2; 1 over the plan's 26; details.ts, runQueuedResearch), in its own budget.
-        const budget = makeBudget();
-        await runWithBudget(budget, async () => {
-          const trace = startTrace('research', { eventId });
-          try {
-            const store = userId && deps.store.forUser ? deps.store.forUser({ userId, role: role ?? 'member' }) : deps.store;
-            // A host that refused in the last 30 days is skipped; a new refusal is saved for later runs.
-            const nowQ = deps.now();
-            const refusedBefore = await loadRefusals(deps.store, nowQ);
-            const refusals = { ...refusedBefore };
-            const done = await runQueuedResearch(store, eventId, defaultFinders(), refusalFetcher(deps.fetcher, refusals, nowQ), nowQ, researchCatalogFor(role, userId, deps.store));
-            await saveRefusals(deps.store, refusedBefore, refusals, nowQ).catch(() => undefined);
-            // Rung 4: only with the reader set up, a full date and a gap left; at most 2 pages, one message each (+2 sends).
-            trace.step('research_done', { ran: !!done });
-            if (done && deps.reader) {
-              const urls = rung4Urls(done);
-              trace.step('rung4_queued', { pages: urls.length });
-              for (const url of urls) await env.LOOKUP_QUEUE?.send({ type: 'research_reader', eventId, url, userId, role });
-              // Deep search (Stage 4b): only when rung 4 has no page to read and research left nothing usable (+1 send).
-              if (!urls.length && process.env.BRAVE_SEARCH_API_KEY && deepSearchWanted(done)) {
-                trace.step('deep_queued');
-                await env.LOOKUP_QUEUE?.send({ type: 'research_deep', eventId, userId, role });
-              }
+      await handleQueueMessage(message, {
+        pipelineDeps: deps,
+        send: env.LOOKUP_QUEUE
+          ? async (msg) => {
+              await env.LOOKUP_QUEUE!.send(msg);
             }
-          } catch (err) {
-            trace.step('research_failed');
-            // The event stays as typed and 'pending'; "Look again" can run it. No retry, no fallback.
-            console.error(`Queue research ${eventId} failed:`, redactSecrets(err instanceof Error ? err.message : String(err)));
-          }
-          trace.subrequests(budget.used);
-          await trace.finish(deps.store); // +1 subrequest (one trace row per message)
-          message.ack();
-        });
-        continue;
-      }
-      if (message.body.type === 'research_reader') {
-        const { eventId, url, userId, role } = message.body;
-        // One page per message. Worst case: getEvent 1 + page fetch 1 + one guarded model call (guard and ledger
-        // store calls, ai_calls row, the model itself; about 8) + putEvent 1 = about 11 of 50. No retry, no fallback.
-        const budget = makeBudget();
-        await runWithBudget(budget, async () => {
-          const trace = startTrace('research_reader', { eventId });
-          try {
-            if (deps.reader) {
-              const store = userId && deps.store.forUser ? deps.store.forUser({ userId, role: role ?? 'member' }) : deps.store;
-              await runReaderPage(store, deps.reader, eventId, url, deps.fetcher, deps.now(), trace);
-              trace.step('reader_page_done');
-            }
-          } catch (err) {
-            trace.step('reader_failed');
-            console.error(`Queue reader ${eventId} failed:`, redactSecrets(err instanceof Error ? err.message : String(err)));
-          }
-          trace.subrequests(budget.used);
-          await trace.finish(deps.store); // +1 subrequest (one trace row per message)
-          message.ack();
-        });
-        continue;
-      }
-      if (message.body.type === 'research_deep') {
-        const { eventId, userId, role } = message.body;
-        // One deep search per message, in its own budget: about 30 subrequests worst case (deepSearch.ts) + refusals
-        // load and save 2 + trace 1. No retry, no fallback.
-        const budget = makeBudget();
-        await runWithBudget(budget, async () => {
-          // Traced as 'research_reader' (the reader after research): the ingest_traces trigger list is fixed by migration 0043.
-          const trace = startTrace('research_reader', { eventId });
-          try {
-            if (deps.reader && process.env.BRAVE_SEARCH_API_KEY) {
-              const store = userId && deps.store.forUser ? deps.store.forUser({ userId, role: role ?? 'member' }) : deps.store;
-              const nowQ = deps.now();
-              const refusedBefore = await loadRefusals(deps.store, nowQ);
-              const refusals = { ...refusedBefore };
-              const outcome = await runDeepSearch(
-                { store, settings: deps.store, reader: deps.reader, fetcher: refusalFetcher(deps.fetcher, refusals, nowQ), braveKey: process.env.BRAVE_SEARCH_API_KEY, now: nowQ, trace },
-                eventId,
-              );
-              await saveRefusals(deps.store, refusedBefore, refusals, nowQ).catch(() => undefined);
-              trace.step('deep_done', { outcome });
-            }
-          } catch (err) {
-            trace.step('deep_failed');
-            console.error(`Queue deep search ${eventId} failed:`, redactSecrets(err instanceof Error ? err.message : String(err)));
-          }
-          trace.subrequests(budget.used);
-          await trace.finish(deps.store); // +1 subrequest (one trace row per message)
-          message.ack();
-        });
-        continue;
-      }
-      const { jobId, force } = message.body;
-      // Each message has its own subrequest budget (src/server/lineup/budget.ts).
-      const budget = makeBudget();
-      await runWithBudget(budget, async () => {
-        try {
-          // One stage (or one page) per message: a whole lookup in one
-          // invocation went past the 50-subrequest limit and was left "running".
-          const job = await runJob(deps, jobId, { force, oneStep: true });
-          if (job?.status === 'queued' && !job.nextAttemptAt) {
-            if (job.kind === 'resolve_portraits') {
-              await env.LOOKUP_QUEUE?.send({ type: 'lookup', jobId });
-            } else {
-              await env.LOOKUP_QUEUE?.send({ jobId, force });
-            }
-          }
-          const trace = startTrace('lookup', { jobId, eventId: job?.eventId });
-          trace.step('lookup_step', { status: job?.status ?? 'missing' });
-          trace.subrequests(budget.used);
-          await trace.finish(deps.store); // +1 subrequest (one trace row per message)
-          message.ack();
-        } catch (err) {
-          const messageText = redactSecrets(err instanceof Error ? err.message : String(err));
-          console.error(`Queue job ${jobId} unhandled failure (attempt ${message.attempts}):`, messageText);
-          try {
-            // The error path runs inside the budget's reserve, so the job's state can still be saved.
-            const current = await runReserved(() => deps.store.getJob(jobId));
-            if (current && current.status === 'running') {
-              // attempts starts at 1; with max_retries = 3, attempt >= 4 is the final delivery attempt
-              if (message.attempts >= 4) {
-                await runReserved(() =>
-                  deps.store.updateJob({
-                    ...current,
-                    status: 'failed',
-                    lastError: `Queue delivery failed after ${message.attempts} attempts: ${messageText}`,
-                    updatedAt: deps.now().toISOString(),
-                  }),
-                );
-              } else {
-                await runReserved(() =>
-                  deps.store.updateJob({
-                    ...current,
-                    status: 'queued',
-                    nextAttemptAt: new Date(deps.now().getTime() + 60_000).toISOString(),
-                    updatedAt: deps.now().toISOString(),
-                  }),
-                );
-              }
-            }
-          } catch (storeErr) {
-            console.error(`Failed to update job ${jobId} state after queue error:`, storeErr);
-          }
-          // Retry with backoff. Once max_retries (3) is exceeded, Cloudflare Queues automatically
-          // routes the message to the configured dead-letter queue (concert-tracker-lookups-dlq).
-          message.retry({ delaySeconds: 60 });
-        }
+          : undefined,
+        braveSearchApiKey: process.env.BRAVE_SEARCH_API_KEY,
       });
     }
   },
