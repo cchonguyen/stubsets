@@ -601,14 +601,7 @@ async function stageMerge(deps: PipelineDeps, job: LookupJob, now: Date): Promis
     ...new Set(claims.flatMap((c) => [normalizeName(c.name), ...readActName(c.name, { isSolo: () => true }).parts.map(normalizeName)]).filter(Boolean)),
   ];
   const catalogSpellings: Record<string, string> = {};
-  const catalogArtists =
-    typeof deps.store.getArtists === 'function'
-      ? claimKeys.length
-        ? await deps.store.getArtists(claimKeys)
-        : []
-      : typeof deps.store.listArtists === 'function'
-        ? await deps.store.listArtists()
-        : [];
+  const catalogArtists = claimKeys.length ? await deps.store.getArtists(claimKeys) : [];
   for (const artist of catalogArtists) {
     const key = normalizeName(artist.name);
     if (key && artist.name && !(key in catalogSpellings)) catalogSpellings[key] = artist.name;

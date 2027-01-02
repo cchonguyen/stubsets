@@ -748,9 +748,9 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
       const night = event.editionId ? await deps.store.getEdition(event.editionId) : null;
       if (!night || night.seriesKind !== 'tour' || !night.seriesSlug) return res.json({ nights: [] });
       const place = placeKey(night.venue ?? '');
-      const headers = await deps.store.listEditionHeaders({ seriesSlug: night.seriesSlug, year: night.year, limit: 500 });
+      const headers = await deps.store.listEditionsBySeriesSlugs!([night.seriesSlug]);
       const nights = headers
-        .filter((h) => h.id !== night.id && h.status !== 'draft' && h.startDate && (!place || placeKey(h.venue ?? '') === place))
+        .filter((h) => h.year === night.year && h.id !== night.id && h.status !== 'draft' && h.startDate && (!place || placeKey(h.venue ?? '') === place))
         .sort((a, b) => (a.startDate ?? '').localeCompare(b.startDate ?? ''))
         .map((h) => ({ editionId: h.id, name: h.name, startDate: h.startDate!, venue: h.venue ?? null }));
       res.json({ nights });

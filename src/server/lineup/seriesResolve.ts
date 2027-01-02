@@ -55,7 +55,9 @@ export async function findSeries(store: LineupStore, eventName: string): Promise
   }
   const key = normalizeName(cleaned);
   if (!key) return null;
-  const all = await store.listSeries({ limit: 500 });
-  const hits = all.filter((s) => [s.name, ...(s.aliases ?? [])].some((n) => keyOf(n) === key));
+  const candidates = store.findSeriesByNameOrAlias
+    ? await store.findSeriesByNameOrAlias([cleaned, eventName])
+    : [];
+  const hits = candidates.filter((s) => [s.name, ...(s.aliases ?? [])].some((n) => keyOf(n) === key));
   return hits.length === 1 ? hits[0] : null;
 }
