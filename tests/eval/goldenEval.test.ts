@@ -29,6 +29,12 @@ import {
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const NOW = new Date('2026-12-25T12:00:00Z');
 
+type OfflineGeminiPage = NonNullable<NonNullable<GoldenEvalCase['mockUpstream']>['geminiPages']>[string] & {
+  performers?: string[];
+  eventTypeHints?: string[];
+  expectRejected?: boolean;
+};
+
 let originalFetch: typeof globalThis.fetch;
 
 before(() => {
@@ -212,7 +218,7 @@ test('golden dataset offline replay: zero false auto-applies and baseline scorec
           ? {
               async read(q: { name: string; year?: number }) {
                 const out = [];
-                for (const [url, p] of Object.entries(geminiPages)) {
+                for (const [url, p] of Object.entries(geminiPages) as Array<[string, OfflineGeminiPage]>) {
                   pageFixturesExecuted += 1;
                   const text = p.text ?? [p.dateQuote, p.placeQuote].filter(Boolean).join(' ');
                   const cand = checkedCandidate(q, url, text, p);
