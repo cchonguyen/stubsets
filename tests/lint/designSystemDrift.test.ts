@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { ACCENT_KEY, BAR_COLORS, MODE_KEY, STUB_STYLE_KEY } from '../src/services/theme.ts';
+import { ACCENT_KEY, BAR_COLORS, MODE_KEY, STUB_STYLE_KEY } from '../../src/services/theme.ts';
 
-const root = path.resolve(import.meta.dirname, '..');
+const root = path.resolve(import.meta.dirname, '../..');
 const read = (rel: string) => readFileSync(path.join(root, rel), 'utf8');
 
 test('every component in src/components/ui/ is catalogued in design-system.json', () => {
