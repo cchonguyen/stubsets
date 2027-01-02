@@ -250,7 +250,7 @@ test('candidateId is deterministic, strips only tracking params, prefers structu
 test('static ratchet: Stage 1 background consumers must commit only through commitBackgroundEventUpdate', () => {
   const root = process.cwd();
   const checks: Array<{ file: string; fnStart: RegExp }> = [
-    { file: 'src/server/events/details.ts', fnStart: /export async function runQueuedResearch\b/ },
+    { file: 'src/server/events/details/runner.ts', fnStart: /export async function runQueuedResearch\b/ },
     { file: 'src/server/events/detailsGemini.ts', fnStart: /export async function runReaderPage\b/ },
     { file: 'src/server/events/deepSearch.ts', fnStart: /export async function runDeepSearch\b/ },
     { file: 'src/server/events/backfillResearch.ts', fnStart: /export async function runResearchBackfill\b/ },
