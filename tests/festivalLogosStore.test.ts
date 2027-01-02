@@ -144,6 +144,7 @@ test('pre-migration missing logo columns fall back cleanly in BrandStore and Sup
       in: () => b,
       contains: () => b,
       order: () => b,
+      range: () => b,
       limit: () => b,
       maybeSingle: fail,
       single: fail,

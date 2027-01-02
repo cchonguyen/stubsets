@@ -157,7 +157,15 @@ function stubDb(reply: (name: string) => Reply, rows: unknown[] = []) {
       calls.push({ name, args });
       return reply(name);
     },
-    from: () => ({ select: () => ({ in: async () => ({ data: rows, error: null }) }) }),
+    from: () => ({
+      select: () => ({
+        in: () => ({
+          order: () => ({
+            range: async () => ({ data: rows, error: null }),
+          }),
+        }),
+      }),
+    }),
   };
   return { db: db as unknown as SupabaseClient, calls };
 }

@@ -1,4 +1,5 @@
 import { dbError } from '../lineup/budget';
+import { fetchAllPages } from '../supabasePagination';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 // Request access (migration 0024, ARCHITECTURE.md "Request access"). A signed-in
@@ -79,13 +80,33 @@ export function supabaseAccessRequests(db: SupabaseClient): AccessRequestStore {
     view: (email, sub) => rpc<ViewState>('access_request_state', { p_email: email, p_sub: sub }),
     async list() {
       const [rows, members] = await Promise.all([
-        db.from('access_requests').select('email, status, source, requested_at, status_changed_at').order('requested_at', { ascending: false }),
-        db.from('members').select('email, blocked'),
+        fetchAllPages<any>(
+          (from, to) =>
+            db
+              .from('access_requests')
+              .select('email, status, source, requested_at, status_changed_at')
+              .order('requested_at', { ascending: false })
+              .order('email')
+              .range(from, to),
+          {
+            maxPages: 10,
+            onError: (error) => {
+              throw dbError(error, `access_requests: ${error.message} (apply 0024_access_requests.sql)`);
+            },
+          },
+        ),
+        fetchAllPages<any>(
+          (from, to) => db.from('members').select('email, blocked').order('email').range(from, to),
+          {
+            maxPages: 10,
+            onError: (error) => {
+              throw dbError(error, `members: ${error.message}`);
+            },
+          },
+        ),
       ]);
-      if (rows.error) throw dbError(rows.error, `access_requests: ${rows.error.message} (apply 0024_access_requests.sql)`);
-      if (members.error) throw dbError(members.error, `members: ${members.error.message}`);
-      const byEmail = new Map((members.data ?? []).map((m: any) => [m.email, m]));
-      return (rows.data ?? []).map((r: any) => ({
+      const byEmail = new Map(members.map((m: any) => [m.email, m]));
+      return rows.map((r: any) => ({
         email: r.email,
         status: r.status,
         source: r.source,

@@ -147,7 +147,22 @@ test('Tour names preview and apply fit one request on production-sized catalog',
 });
 
 test('Fill Headliners preview and apply stay under Workers Free budget on production-sized catalog', async () => {
-  const fake = prodSupabase();
+  const fake = prodSupabase({
+    rpc: {
+      edition_lineup_facts: (args: { p_ids?: string[] }) => {
+        const want = new Set(args?.p_ids ?? []);
+        const byEd = new Map<string, { act_count: number; has_clashfinder: boolean }>();
+        for (const p of fake.tables.get('performances') ?? []) {
+          if (!want.has(p.edition_id)) continue;
+          const cur = byEd.get(p.edition_id) ?? { act_count: 0, has_clashfinder: false };
+          cur.act_count += 1;
+          if (Array.isArray(p.sources) && p.sources.some((s: any) => s?.sourceType === 'clashfinder')) cur.has_clashfinder = true;
+          byEd.set(p.edition_id, cur);
+        }
+        return [...byEd.entries()].map(([edition_id, v]) => ({ edition_id, ...v }));
+      },
+    },
+  });
   const standaloneRows = Array.from({ length: 15 }, (_, i) => ({
     id: `hf-ed-${i + 1}`,
     key: `hf-ed-${i + 1}/2025`,

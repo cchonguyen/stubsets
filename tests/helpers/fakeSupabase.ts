@@ -182,8 +182,10 @@ export function fakeSupabase(opts: { rpc?: Record<string, (args: any) => any> } 
       const count = out.length;
       const range = ops.find(([o]) => o === 'range');
       const limit = ops.find(([o]) => o === 'limit');
+      const isSingle = ops.some(([o]) => o === 'single' || o === 'maybeSingle');
       if (range) out = out.slice(range[1], range[2] + 1);
       else if (limit) out = out.slice(0, limit[1]);
+      else if (!isSingle && out.length > 1000) out = out.slice(0, 1000);
       const selectOp = ops.find(([o]) => o === 'select');
       const head = selectOp?.[2]?.head;
       if (head) return { data: null, error: null, count };
