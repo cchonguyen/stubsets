@@ -13,6 +13,7 @@ import { useKeptScroll } from '../useKeptScroll';
 import { ManageList } from '../manage/ManageList';
 import { PAGE_SIZE, type SortKey } from '../../services/manageList';
 import { type EditionStatus, editionStatusWords, messageOf } from './types';
+import { EditionDetail } from './EditionDetail';
 
 export interface ArchiveEditionsProps {
   query: string;
@@ -20,12 +21,6 @@ export interface ArchiveEditionsProps {
   onEventsChanged?: () => void;
   sort?: SortKey;
   artistNames?: string[];
-  renderEditionDetail: (args: {
-    edition: Edition;
-    onEditLineup: () => void;
-    onFactsSaved: (next: Edition) => void;
-    onStartMerge: () => void;
-  }) => React.ReactNode;
 }
 
 export const ArchiveEditions: React.FC<ArchiveEditionsProps> = ({
@@ -34,7 +29,6 @@ export const ArchiveEditions: React.FC<ArchiveEditionsProps> = ({
   onEventsChanged,
   artistNames,
   sort,
-  renderEditionDetail,
 }) => {
   // The list kit's sort for editions: A to Z, Z to A, or the newest year (the server's default).
   const serverSort: 'recent' | 'az' | 'za' = sort === 'az' || sort === 'za' ? sort : 'recent';
@@ -182,15 +176,15 @@ export const ArchiveEditions: React.FC<ArchiveEditionsProps> = ({
         >
           ← Back to editions
         </a>
-        {renderEditionDetail({
-          edition: detail,
-          onEditLineup: () => setEditing(true),
-          onFactsSaved: (next) => {
+        <EditionDetail
+          edition={detail}
+          onEditLineup={() => setEditing(true)}
+          onFactsSaved={(next) => {
             setDetail(next);
             onEventsChanged?.();
-          },
-          onStartMerge: () => setMergeEditions([detail]),
-        })}
+          }}
+          onStartMerge={() => setMergeEditions([detail])}
+        />
         {mergeEditions && (
           <MergeEditionModal
             initialEditions={mergeEditions}
