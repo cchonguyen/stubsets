@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { startTrace } from '../telemetry/trace';
 import { InputError, PipelineDeps } from '../lineup/pipeline';
 import { BudgetExhausted, currentBudget, runReserved } from '../lineup/budget';
-import { logServerError } from '../lineup/http';
+import { logServerError, redactSecrets } from '../lineup/http';
 import { MusicBrainzUnavailableError } from '../lineup/musicbrainz';
 import { JobRunner } from '../lineup/service';
 import { DetailFinder, defaultFinders, dismissNearMatches, pickCandidate, researchCatalogFor, researchEvent, type DetailsLookupDiagnostics, type ResolutionOrigin } from './details';
@@ -180,8 +180,9 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
       const linked = await startLineupLookup(deps, { ...seen, year: seen.year ?? edition.year });
       current = await saveEvent({ ...event, lineupJobId: linked.event.lineupJobId, updatedAt: linked.event.updatedAt }, event);
       job = linked.job;
-    } catch {
+    } catch (err) {
       // The plain saved event stands.
+      console.warn('eventsRouter: completeEditionLink lookup failed:', redactSecrets(err instanceof Error ? err.message : String(err)));
     }
     // Weather is one record per edition: copied when the edition has one, otherwise looked up once and
     // kept on the edition. Never re-run from here, and a failure never fails the save.
@@ -190,8 +191,9 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
       if (got.weather) {
         current = await saveEvent({ ...current, weather: got.weather, updatedAt: deps.now().toISOString() }, current);
       }
-    } catch {
+    } catch (err) {
       // No weather is stored.
+      console.warn('eventsRouter: weatherForEdition failed:', redactSecrets(err instanceof Error ? err.message : String(err)));
     }
     const [venueFormats, tourSiblings] = await Promise.all([
       loadVenueFormats(deps.store, [edition]),
@@ -1175,8 +1177,9 @@ export function eventsRouter(deps: PipelineDeps, runner: EventsRunner, finders: 
             member ? { userId: member.userId, role: member.role === 'owner' ? 'owner' : 'member' } : undefined,
           );
           return res.json({ event: saved, research: 'queued' });
-        } catch {
+        } catch (err) {
           // Fall back to inline external research if queue dispatch fails.
+          console.warn('eventsRouter: kickResearch queue fallback:', redactSecrets(err instanceof Error ? err.message : String(err)));
         }
       }
       const catalog = researchCatalogFor(

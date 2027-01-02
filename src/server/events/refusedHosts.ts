@@ -13,6 +13,7 @@ export function hostOf(url: string): string | null {
   try {
     return new URL(url).hostname.toLowerCase().replace(/^www\./, '');
   } catch {
+    // Best-effort: malformed URL yields no host to match or record.
     return null;
   }
 }

@@ -376,7 +376,8 @@ export async function resolveArtistPortraitBatch(
             try {
               largeBin = await binaryFetcher(large.url, opts.waitTurn ? { waitTurn: opts.waitTurn } : undefined);
               downloadCache.set(large.url, largeBin);
-            } catch {
+            } catch (err) {
+              console.warn('portraits: large image download failed:', redactSecrets(err instanceof Error ? err.message : String(err)));
               largeBin = undefined;
             }
           }

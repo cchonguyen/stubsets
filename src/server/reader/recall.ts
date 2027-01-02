@@ -594,6 +594,7 @@ export function parsePerformers(text: string): ReturnedName[] | null {
   try {
     parsed = JSON.parse(text);
   } catch {
+    // Best-effort: invalid JSON from a model response is treated as unparseable output.
     return null;
   }
   const list = (parsed as { performers?: unknown } | null)?.performers;

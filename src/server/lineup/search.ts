@@ -156,6 +156,7 @@ export function isEventDomain(url: string, eventName: string): boolean {
   try {
     return new URL(url).hostname.toLowerCase().replace(/[^a-z0-9.]/g, '').includes(joined);
   } catch {
+    // Best-effort: malformed URL cannot match the event domain.
     return false;
   }
 }

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Fetcher, FetchResponse } from './types';
 import type { LineupStore } from './store/types';
+import { redactSecrets } from './http';
 
 // A 24-hour cache of raw upstream responses, so two people asking about the
 // same event on the same day cost one request. Off unless SOURCE_CACHE=on.
@@ -57,7 +58,8 @@ export function withR2ResponseCache<T extends LineupStore>(store: T, bucket: R2R
         return null;
       }
       return parsed as CachedResponse;
-    } catch {
+    } catch (err) {
+      console.warn('R2 getCachedResponse failed:', redactSecrets(err instanceof Error ? err.message : String(err)));
       return null;
     }
   };
@@ -68,7 +70,7 @@ export function withR2ResponseCache<T extends LineupStore>(store: T, bucket: R2R
         httpMetadata: { contentType: 'application/json' },
       });
     } catch (err) {
-      console.warn('R2 putCachedResponse failed:', err instanceof Error ? err.message : String(err));
+      console.warn('R2 putCachedResponse failed:', redactSecrets(err instanceof Error ? err.message : String(err)));
     }
   };
 
