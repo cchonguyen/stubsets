@@ -1,6 +1,6 @@
 # Tour ingestion v1: tour CSV import, artist and place matching, tour ledger
 
-Status: **draft for Charlie's approval.** Merging `.spec/plans/tour-ingestion-v1.md` approves the slices listed there. Nothing is built yet.
+Status: **Built** (slices 54.1 to 54.17, 54.1276 to 54.1288; migration `0065`), including follow-ups 54.12 to 54.14. See `docs/README.md`.
 
 Source: Charlie's draft "tour-ingestion-v1" (2026-11-28), corrected by the pre-build audit (`/mnt/project-files/audits/tour-ingestion-v1-audit.md`, project files). The audit checked the draft against `main` and, read-only, the live database. Every table and column below is the real one.
 

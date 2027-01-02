@@ -49,13 +49,13 @@ Before choosing between **Slice 4a** (Brave LLM Context `maximum_number_of_token
 - **Supabase `activity_log` scorecard (last 30 days):**
   ```sql
   SELECT
-    COALESCE(metadata->>'resolutionOrigin', 'unknown') AS resolution_origin,
+    COALESCE(after_value->>'resolutionOrigin', 'unknown') AS resolution_origin,
     COUNT(*) AS applies,
-    COUNT(*) FILTER (WHERE metadata->'acceptedFields' ? 'startDate') AS with_date,
-    COUNT(*) FILTER (WHERE metadata->'acceptedFields' ? 'venue') AS with_venue,
-    COUNT(*) FILTER (WHERE metadata->'acceptedFields' ? 'format') AS with_format
-  FROM activity_log
-  WHERE action = 'details_apply'
+    COUNT(*) FILTER (WHERE after_value->'acceptedFields' ? 'date') AS with_date,
+    COUNT(*) FILTER (WHERE after_value->'acceptedFields' ? 'venue') AS with_venue,
+    COUNT(*) FILTER (WHERE after_value->'acceptedFields' ? 'format') AS with_format
+  FROM public.activity_log
+  WHERE field = 'resolutionOrigin'
     AND created_at >= now() - interval '30 days'
   GROUP BY 1
   ORDER BY applies DESC;
