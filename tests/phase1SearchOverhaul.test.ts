@@ -1307,8 +1307,8 @@ test('mergeSlimEvents preserves richer in-memory details across slim GET /api/ev
   assert.equal(mergedTransition[0].details.status, 'choose');
   assert.deepEqual(mergedTransition[0].details.notes, ['found 1']);
 
-  // Guard: EventDetail resets openRow only when event.id changes, never on whole event reference.
-  const src = readFileSync(path.join(process.cwd(), 'src/components/EventDetail.tsx'), 'utf8');
+  // Guard: EventDetail (via useEventDrafts) resets openRow only when event.id changes, never on whole event reference.
+  const src = readFileSync(path.join(process.cwd(), 'src/components/event-detail/useEventDrafts.ts'), 'utf8');
   assert.match(src, /setOpenRow\(null\);\s*\},\s*\[event\.id\]\);/);
 });
 
