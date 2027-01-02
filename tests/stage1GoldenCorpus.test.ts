@@ -189,7 +189,7 @@ test('Golden Corpus #3: "Illenium Red Rocks 2023" (year-only) keeps hydrated set
 });
 
 test('Static ratchet: addPlaces uses rankDiscoveredUrls instead of raw c.sources iteration', () => {
-  const src = readFileSync(path.join(process.cwd(), 'src/server/events/details.ts'), 'utf8');
+  const src = readFileSync(path.join(process.cwd(), 'src/server/events/details/candidates.ts'), 'utf8');
   const match = /export async function addPlaces\b/.exec(src);
   assert.ok(match);
   const body = src.slice(match.index, match.index + 1600);
