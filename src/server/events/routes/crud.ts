@@ -1,0 +1,579 @@
+import { Router } from 'express';
+import { startTrace } from '../../telemetry/trace';
+import { applyLinkedPatch, ensureCaptured, loadTourSiblings, loadVenueFormats, recordOverrides, resetEventOverrides, resolveEvent, resolveEvents, unlinkEvent } from '../inherit';
+import { applyPatch, EventPatch, lineupSummary, newEvent, newEventFromEdition, sortEvents, withTypedArtist } from '../service';
+import { enterTourOutcome, placeKey } from '../../tours/match';
+import { tourStopChoices, typedArtistKey } from '../../lineup/routes';
+import { LineupSummary, LoggedEvent } from '../types';
+import { isVerifiedStatus } from '../../lineup/store/types';
+import { recordWhoISawTicks } from '../../canon/memberTick';
+import { ensureDraftEdition } from '../../canon/draftEdition';
+import type { EditionHeader } from '../../lineup/types';
+import { editionCoversDate, findSeriesEditionMatches, upsertOccurrence } from '../../canon/match';
+import { parseEventInput } from '../parse';
+import { normalizeName } from '../../lineup/normalizeName';
+import { removeUnusedSeries } from '../../entities/manage';
+import { artistSuggestions, eventPerformers } from '../artists';
+import type { LineupFacts } from '../scale';
+import { inferredFieldsFor, type InferredField } from '../../canon/inferences';
+import { inferenceStanding, type InferenceStanding, voteInference } from '../../canon/inferenceReview';
+import type { InferenceVote } from '../../lineup/types';
+import { inferredBillingFor, type InferredBilling } from '../../canon/inferredBilling';
+import { currentMember } from '../../auth/requestScope';
+import { EventRouteContext, buildManualRescueEvent, eventSeriesSlug, tourNightsNote } from './shared';
+
+export function registerCrudRoutes(router: Router, ctx: EventRouteContext): void {
+  const { deps, runner, fail, load, saveEvent, canonicalCandidate, tourCandidates, completeEditionLink } = ctx;
+
+  router.get('/events', async (_req, res) => {
+    try {
+      const bundle = deps.store.getMemberEventsBundle ? await deps.store.getMemberEventsBundle() : null;
+      if (bundle) {
+        const hasLinked = bundle.events.some((e) => Boolean(e.editionId));
+        const events = sortEvents(
+          hasLinked
+            ? resolveEvents(bundle.events, bundle.headers, bundle.venueFormats, bundle.tourSiblings)
+            : bundle.events,
+        );
+        const lineups: Record<string, LineupSummary> = {};
+        for (const s of bundle.jobSummaries) {
+          if (!s.eventId) continue;
+          lineups[s.eventId] = {
+            jobId: s.id,
+            status: s.status,
+            actCount: s.actCount,
+            waitingReason: s.waitingReason,
+            nextAttemptAt: s.nextAttemptAt,
+          };
+        }
+        const editions: Record<string, LineupFacts> = {};
+        for (const e of events) if (e.editionId && bundle.byEdition[e.editionId]) editions[e.id] = bundle.byEdition[e.editionId];
+        return res.json({ events, lineups, editions });
+      }
+      const raw = deps.store.listEventSummaries ? await deps.store.listEventSummaries() : await deps.store.listEvents();
+      // A linked event shows its edition's value unless you overrode that field (inherit.ts).
+      const linkedIds = [...new Set(raw.map((e) => e.editionId).filter((id): id is string => Boolean(id)))];
+      const jobIds = raw.map((e) => e.lineupJobId).filter((id): id is string => Boolean(id));
+      const [headers, summaries, byEdition] = await Promise.all([
+        linkedIds.length ? deps.store.getEditionHeaders(linkedIds) : Promise.resolve([]),
+        deps.store.getJobSummaries
+          ? deps.store.getJobSummaries(jobIds)
+          : deps.store.getJobs(jobIds).then((jobs) =>
+              jobs.map((job) => ({
+                id: job.id,
+                eventId: job.eventId,
+                ...lineupSummary(job),
+              })),
+            ),
+        deps.store.editionLineupFacts(linkedIds),
+      ]);
+      const [venueFormats, tourSiblings] = linkedIds.length
+        ? await Promise.all([
+            loadVenueFormats(deps.store, headers),
+            loadTourSiblings(deps.store, headers),
+          ])
+        : [undefined, undefined];
+      const events = sortEvents(linkedIds.length ? resolveEvents(raw, headers, venueFormats, tourSiblings) : raw);
+      const lineups: Record<string, LineupSummary> = {};
+      for (const s of summaries) {
+        if (!s.eventId) continue;
+        lineups[s.eventId] = {
+          jobId: s.id,
+          status: s.status,
+          actCount: s.actCount,
+          waitingReason: s.waitingReason,
+          nextAttemptAt: s.nextAttemptAt,
+        };
+      }
+      const editions: Record<string, LineupFacts> = {};
+      for (const e of events) if (e.editionId && byEdition[e.editionId]) editions[e.id] = byEdition[e.editionId];
+      res.json({ events, lineups, editions });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  // Saves at once; the client then asks for details research. With { editionId }
+  // (you tapped a canonical edition), the event is copied from that confirmed
+  // edition and its lineup is linked, with no research and no network calls.
+  router.post('/events', async (req, res) => {
+    try {
+      const text = String(req.body?.text ?? '');
+      if (typeof req.body?.editionId !== 'string') {
+        const draft = ensureCaptured(newEvent(text, deps.now()));
+        const parsed = parseEventInput(draft.input);
+        // Tour stops first (docs/specs/tour-ingestion-v1.md): one stop links at once, several are choices, none falls through.
+        const choices = await tourStopChoices(deps.store, draft.input, []);
+        const tourStops = choices.tourStops;
+        const tourOutcome = enterTourOutcome(tourStops);
+        if (tourOutcome === 'link') {
+          const edition = await deps.store.getEdition(tourStops[0].editionId);
+          if (edition) {
+            const inferredWeekend = parsed.weekend ?? (parsed.startDate ? editionCoversDate(edition, parsed.startDate).weekend : undefined);
+            const linked = await saveEvent(
+              withTypedArtist(newEventFromEdition(text, edition, deps.now(), inferredWeekend), edition, choices.artistKey),
+            );
+            const { event: shown, job } = await completeEditionLink(linked, edition);
+            return res.status(201).json(job ? { event: shown, job } : { event: shown });
+          }
+        }
+        if (tourOutcome === 'choose') {
+          const candidates = await tourCandidates(tourStops.map((s) => s.editionId));
+          const event = await saveEvent({
+            ...draft,
+            details: {
+              status: 'candidates',
+              candidates,
+              notes: [tourNightsNote(tourStops.length, null, null, 'Pick yours, or enter your own date.', draft.input)],
+            },
+          });
+          return res.status(201).json({ event });
+        }
+        const rawMatches = await findSeriesEditionMatches(deps.store, parsed);
+        const matches = parsed.month && !parsed.startDate
+          ? rawMatches.filter((m) => {
+              const dates = m.weekends?.length
+                ? m.weekends.flatMap((w) => [w.startDate, w.endDate].filter((d): d is string => Boolean(d)))
+                : [m.startDate, m.endDate].filter((d): d is string => Boolean(d));
+              return !dates.length || dates.some((d) => Number(d.slice(5, 7)) === parsed.month);
+            })
+          : rawMatches;
+
+        if (matches.length === 1) {
+          const edition = await deps.store.getEdition(matches[0].id);
+          if (edition && isVerifiedStatus(edition.status)) {
+            const inferredWeekend = parsed.weekend ?? (parsed.startDate ? editionCoversDate(edition, parsed.startDate).weekend : undefined);
+            const linked = await saveEvent(newEventFromEdition(text, edition, deps.now(), inferredWeekend));
+            const { event: shown, job } = await completeEditionLink(linked, edition);
+            return res.status(201).json(job ? { event: shown, job } : { event: shown });
+          }
+        }
+
+        if (matches.length >= 2) {
+          const canonicalCandidates = matches.map(canonicalCandidate);
+          const event = await saveEvent({
+            ...draft,
+            details: {
+              status: 'candidates',
+              candidates: canonicalCandidates,
+              notes: ['Matched multiple canonical series editions; pick one or dismiss to search web.'],
+            },
+          });
+          return res.status(201).json({ event });
+        }
+
+        const event = await saveEvent(draft);
+        // Stage 1 never waits on research: the save is done, and research runs from the queue. If the
+        // send fails the event stays 'pending' and the save stands. Only when asked (research: true, the capture
+        // bar): list imports do not research. Without a queue, the browser asks.
+        const trace = startTrace('save', { eventId: event.id });
+        if (req.body?.research !== true || !runner.kickResearch) {
+          trace.step('saved', { research: 'not_asked' });
+          await trace.finish(deps.store);
+          return res.status(201).json({ event });
+        }
+        try {
+          const member = currentMember();
+          await runner.kickResearch(event.id, member ? { userId: member.userId, role: member.role === 'owner' ? 'owner' : 'member' } : undefined);
+          trace.step('saved', { research: 'queued' });
+          await trace.finish(deps.store);
+          return res.status(201).json({ event, research: 'queued' });
+        } catch {
+          trace.step('saved', { research: 'pending' });
+          await trace.finish(deps.store);
+          return res.status(201).json({ event, research: 'pending' });
+        }
+      }
+      const edition = await deps.store.getEdition(req.body.editionId);
+      // A tour night is provisional until verified; a picked one links like Enter does (docs/specs/tour-ingestion-v1.md).
+      const pickable = edition && (isVerifiedStatus(edition.status) || (edition.seriesKind === 'tour' && edition.status !== 'draft'));
+      if (!edition || !pickable) return res.status(404).json({ error: 'Edition not found.' });
+      const weekendOpt = typeof req.body?.weekend === 'number' ? req.body.weekend : undefined;
+      const typedKey = edition.seriesKind === 'tour' ? await typedArtistKey(deps.store, text) : null;
+      const event = await saveEvent(withTypedArtist(newEventFromEdition(text, edition, deps.now(), weekendOpt), edition, typedKey));
+      const { event: shown, job } = await completeEditionLink(event, edition);
+      return res.status(201).json(job ? { event: shown, job } : { event: shown });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  // Lightweight poll for a single event's job and research status (never selects candidate JSONB).
+  router.get('/events/:id/poll', async (req, res) => {
+    try {
+      const event = await deps.store.getEvent(req.params.id);
+      if (!event) return res.status(404).json({ error: 'Event not found.' });
+      let job: unknown = null;
+      if (event.lineupJobId) {
+        if (deps.store.getJobSummaries) {
+          const summaries = await deps.store.getJobSummaries([event.lineupJobId]);
+          job = summaries[0] ?? null;
+        } else {
+          job = await deps.store.getJob(event.lineupJobId);
+        }
+      }
+      if (job && !(job as { eventId?: string }).eventId) (job as { eventId?: string }).eventId = event.id;
+      res.json({ job, detailsStatus: event.details?.status });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  router.get('/events/:id', async (req, res) => {
+    try {
+      const event = await load(req.params.id, res);
+      if (!event) return;
+      const job = event.lineupJobId ? await deps.store.getJob(event.lineupJobId) : null;
+      const edition = event.editionId ? await deps.store.getEdition(event.editionId) : null;
+      const seenNames = await deps.store.listSeenArtistNames();
+      const past = seenNames
+        .filter((name) => normalizeName(name).length >= 4)
+        .map((name) => ({ name, sourceType: 'user' as const }));
+      const suggestions = artistSuggestions(event, [...eventPerformers(event, job, edition), ...past]);
+      const [venueFormats, tourSiblings] = edition
+        ? await Promise.all([
+            loadVenueFormats(deps.store, [edition]),
+            loadTourSiblings(deps.store, [edition]),
+          ])
+        : [undefined, undefined];
+      const resolved = resolveEvent(event, edition, venueFormats, tourSiblings);
+      // Inferred values are a display aid: a failed lookup shows none and never fails the request.
+      let inferred: Record<string, InferredField & { votes: number; standing: InferenceStanding }> = {};
+      let inferredBilling: Record<string, InferredBilling> = {};
+      if (edition) {
+        try {
+          const rows = await deps.store.listEditionInferences(edition.id);
+          const shown = Object.entries(inferredFieldsFor(resolved, rows)).flatMap(([field, f]) => {
+            const inf = f ? rows.find((r) => r.id === f.inferenceId) : undefined;
+            return f && inf ? [{ field, f, inf }] : [];
+          });
+          // One read for every shown value. Before migration 0057 the votes table is missing, so they count as 0.
+          let votes: InferenceVote[] = [];
+          try {
+            votes = await deps.store.listInferenceVotesFor(shown.map((s) => s.inf.id));
+          } catch (err) {
+            console.warn('inference votes not loaded', err instanceof Error ? err.name : 'error');
+          }
+          for (const { field, f, inf } of shown) {
+            const own = votes.filter((v) => v.inferenceId === inf.id);
+            inferred[field] = { ...f, votes: new Set(own.map((v) => v.memberId)).size, standing: inferenceStanding(inf, own) };
+          }
+          inferredBilling = inferredBillingFor(rows, edition);
+        } catch (err) {
+          console.warn('inferred values not loaded', err instanceof Error ? err.name : 'error');
+        }
+      }
+      res.json({ event: resolved, job, edition, suggestions, inferred, inferredBilling });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  // Format and house rules on the event's linked edition (docs/specs/format-and-badges.md). The owner writes;
+  // a member fills an empty Format or, when one is set, proposes a change for the owner.
+  router.post('/events/:id/format', async (req, res) => {
+    try {
+      const event = await load(req.params.id, res);
+      if (!event) return;
+      if (!event.editionId) return res.status(409).json({ error: 'Link this event to an edition first.' });
+      const { cleanChoice, setEditionFormat } = await import('../formatWrite');
+      const choice = cleanChoice(req.body);
+      if (typeof choice === 'string') return res.status(400).json({ error: choice });
+      const member = currentMember();
+      const r = await setEditionFormat(deps.store, event.editionId, choice, {
+        role: !member || member.role === 'owner' ? 'owner' : 'member',
+        userId: member?.userId,
+      });
+      if (!r.ok) return res.status(r.status).json({ error: r.error });
+      if (!r.applied) return res.json({ proposed: true });
+      const venueFormats = await loadVenueFormats(deps.store, [r.edition]);
+      res.json({ proposed: false, event: resolveEvent(event, r.edition, venueFormats) });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  // An act's set type on the event's linked edition (docs/specs/special-set-types.md). The owner writes or clears;
+  // a member fills an empty set. A member's different pick is answered with personal: true and kept on their seen act.
+  router.post('/events/:id/set', async (req, res) => {
+    try {
+      const event = await load(req.params.id, res);
+      if (!event) return;
+      if (!event.editionId) return res.status(409).json({ error: 'Link this event to an edition first.' });
+      const { cleanSetChoice, setActSet } = await import('../setWrite');
+      const choice = cleanSetChoice(req.body);
+      if (typeof choice === 'string') return res.status(400).json({ error: choice });
+      const member = currentMember();
+      const r = await setActSet(deps.store, event.editionId, choice, { role: !member || member.role === 'owner' ? 'owner' : 'member' });
+      if (!r.ok) return res.status(r.status).json({ error: r.error });
+      if (!r.applied) return res.json({ personal: true });
+      res.json({ personal: false, edition: r.edition });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  // A member's Verify tap on an inferred value of the event's linked edition. Two different members verify it.
+  router.post('/events/:id/inferences/:inferenceId/verify', async (req, res) => {
+    try {
+      const event = await load(req.params.id, res);
+      if (!event) return;
+      const member = currentMember();
+      if (!member?.userId) return res.status(403).json({ error: 'Sign in to verify a value.' });
+      if (member.role === 'owner') return res.status(400).json({ error: 'The owner confirms an inferred value instead.' });
+      if (!event.editionId) return res.status(400).json({ error: 'That event is not linked to an edition.' });
+      const r = await voteInference(deps.store, req.params.inferenceId, member.userId, event.editionId);
+      if (!r.ok) return res.status(409).json({ error: r.reason });
+      res.json({ votes: r.votes, verified: r.verified });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  router.patch('/events/:id', async (req, res) => {
+    try {
+      const event = await load(req.params.id, res);
+      if (!event) return;
+      let edition: EditionHeader | null = event.editionId
+        ? deps.store.getEditionHeader
+          ? await deps.store.getEditionHeader(event.editionId)
+          : await deps.store.getEdition(event.editionId)
+        : null;
+      const body = (req.body ?? {}) as EventPatch & { import?: boolean };
+      // `import: true` (list import, Sheets): an event not yet edited takes these values as what was first imported.
+      const { event: patched, changes } = applyLinkedPatch(event, edition, body, deps.now(), { recapture: body.import === true });
+      let updated = patched;
+      if (body.seen && event.seen?.length && updated.seen?.length) {
+        const priorIds = new Map(event.seen.filter((s) => s.artistId).map((s) => [`${s.key}\u0000${s.name}`, s.artistId!]));
+        const priorGuestIds = new Map(
+          event.seen.flatMap((s) => (s.guests ?? []).filter((g) => g.artistId).map((g) => [`${g.key}\u0000${g.name}`, g.artistId!] as const)),
+        );
+        updated = {
+          ...updated,
+          seen: updated.seen.map((s) => {
+            const artistId = s.artistId ?? priorIds.get(`${s.key}\u0000${s.name}`);
+            const guests = s.guests?.map((g) => {
+              const gId = g.artistId ?? priorGuestIds.get(`${g.key}\u0000${g.name}`);
+              return gId ? { ...g, artistId: gId } : g;
+            });
+            return {
+              ...s,
+              ...(artistId ? { artistId } : {}),
+              ...(guests ? { guests } : {}),
+            };
+          }),
+        };
+      }
+      if (body.series !== undefined) {
+        const seriesSlug = await eventSeriesSlug(deps.store, patched, edition).catch((err) => {
+          console.warn('shared series not found', err instanceof Error ? err.name : 'error');
+          return patched.seriesSlug;
+        });
+        const { seriesSlug: _old, ...rest } = patched;
+        updated = seriesSlug ? { ...rest, seriesSlug } : rest;
+      }
+      let stored = await saveEvent(updated, event);
+      await recordOverrides(deps.store, stored, changes);
+      // The series it had may now be used by no event (a part-typed name, or a changed one): remove that record, logged and undoable.
+      if (body.series !== undefined && event.series && normalizeName(event.series) !== normalizeName(stored.series ?? '')) {
+        await removeUnusedSeries(deps.store, { names: [event.series] }).catch((err) => console.warn('unused series not removed', err instanceof Error ? err.name : 'error'));
+      }
+      // An unlinked dated event with Who I Saw acts gets a draft shared edition, then links to it.
+      // A failure here never fails the save.
+      if (!edition && body.seen) {
+        try {
+          const d = await ensureDraftEdition(deps.store, stored, deps.now());
+          if (d) {
+            stored = await saveEvent(d.event, stored);
+            edition = d.edition;
+          }
+        } catch (err) {
+          console.warn('draft edition not made', err instanceof Error ? err.name : 'error');
+        }
+      }
+      // The event is already saved; a failed shared write must not fail the save. The tick is retried on the next save.
+      if (edition && body.seen && stored.seen?.some((s) => s.from === 'you' && s.key)) {
+        await recordWhoISawTicks(deps.store, edition, stored.seen ?? []).catch((err) => console.warn('member tick not recorded', err instanceof Error ? err.name : 'error'));
+      }
+      const rescue = buildManualRescueEvent(event, body);
+      if (rescue) console.log(JSON.stringify(rescue));
+      const [venueFormats, tourSiblings] = edition
+        ? await Promise.all([
+            loadVenueFormats(deps.store, [edition]),
+            loadTourSiblings(deps.store, [edition]),
+          ])
+        : [undefined, undefined];
+      res.json({ event: resolveEvent(stored, edition, venueFormats, tourSiblings) });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  // Clear explicit post-link overrides so a linked event inherits canonical edition/series taxonomy again.
+  router.post('/events/:id/reset-canon', async (req, res) => {
+    try {
+      const event = await load(req.params.id, res);
+      if (!event) return;
+      if (!event.editionId) return res.status(400).json({ error: 'That event is not linked to an edition.' });
+      const edition = deps.store.getEditionHeader
+        ? await deps.store.getEditionHeader(event.editionId)
+        : await deps.store.getEdition(event.editionId);
+      const fields = Array.isArray(req.body?.fields) ? req.body.fields : undefined;
+      const updated = resetEventOverrides(event, edition, deps.now(), fields);
+      const stored = await saveEvent(updated, event);
+      const [venueFormats, tourSiblings] = edition
+        ? await Promise.all([
+            loadVenueFormats(deps.store, [edition]),
+            loadTourSiblings(deps.store, [edition]),
+          ])
+        : [undefined, undefined];
+      res.json({ event: resolveEvent(stored, edition, venueFormats, tourSiblings) });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  // Detach from the shared edition. Fields fall back to your override, else what you first typed.
+  router.post('/events/:id/unlink', async (req, res) => {
+    try {
+      const event = await load(req.params.id, res);
+      if (!event) return;
+      if (!event.editionId) return res.status(400).json({ error: 'That event is not linked to an edition.' });
+      const updated = unlinkEvent(event, deps.now());
+      res.json({ event: await saveEvent(updated, event) });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  // Change date (docs/specs/tour-ingestion-v1.md, Feature 2): unlink, never link the same night again on its own,
+  // then link to the other night you pick, or save the date you were there. A date that is not on the tour adds one
+  // owner review row (kind tour_stop) with no member id. An identical open row is not added twice.
+  // The tour's other nights at the same place in the same year, for "Different date" on a linked tour night.
+  // Shared editions only (names, dates, venues); nothing personal.
+  router.get('/events/:id/tour-nights', async (req, res) => {
+    try {
+      const event = await load(req.params.id, res);
+      if (!event) return;
+      const night = event.editionId ? await deps.store.getEdition(event.editionId) : null;
+      if (!night || night.seriesKind !== 'tour' || !night.seriesSlug) return res.json({ nights: [] });
+      const place = placeKey(night.venue ?? '');
+      const headers = await deps.store.listEditionsBySeriesSlugs!([night.seriesSlug]);
+      const nights = headers
+        .filter((h) => h.year === night.year && h.id !== night.id && h.status !== 'draft' && h.startDate && (!place || placeKey(h.venue ?? '') === place))
+        .sort((a, b) => (a.startDate ?? '').localeCompare(b.startDate ?? ''))
+        .map((h) => ({ editionId: h.id, name: h.name, startDate: h.startDate!, venue: h.venue ?? null }));
+      res.json({ nights });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  router.post('/events/:id/change-date', async (req, res) => {
+    try {
+      const event = await load(req.params.id, res);
+      if (!event) return;
+      if (!event.editionId) return res.status(400).json({ error: 'Only a linked event has a night to change.' });
+      const rejectedId = event.editionId;
+      const rejected = await deps.store.getEdition(rejectedId);
+      const date = typeof req.body?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.date) ? req.body.date : undefined;
+      const otherId = typeof req.body?.editionId === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(req.body.editionId) ? req.body.editionId : undefined;
+      if (!date && !otherId) return res.status(400).json({ error: 'Give the new date, or the other night.' });
+      const now = deps.now();
+      const unlinked = unlinkEvent(event, now);
+      const declined = [...new Set([...(unlinked.details?.autoLinkDeclined ?? []), rejectedId])];
+      const base: LoggedEvent = { ...unlinked, details: { ...unlinked.details, autoLinkDeclined: declined } };
+      const onTour = Boolean(rejected && rejected.seriesKind === 'tour' && rejected.seriesSlug);
+
+      let targetId = otherId;
+      if (!targetId && date && onTour && rejected) {
+        const stops = await deps.store.tourSuggest({
+          artistKeys: rejected.subjectKey ? [rejected.subjectKey] : [],
+          place: placeKey(rejected.venue ?? ''),
+          startDate: date,
+          exclude: declined,
+          limit: 5,
+        });
+        if (stops.length === 1) targetId = stops[0].editionId;
+        if (stops.length > 1) {
+          const candidates = await tourCandidates(stops.map((s) => s.editionId));
+          const saved = await saveEvent({ ...base, startDate: date, details: { ...base.details, status: 'candidates', candidates, notes: [tourNightsNote(stops.length, rejected.subjectKey ? (rejected.performances.find((p) => p.artistKey === rejected.subjectKey)?.name ?? null) : null, rejected.venue ?? null, 'Pick yours.')] } }, event);
+          return res.json({ event: saved });
+        }
+        if (stops.length === 0) {
+          // Not on the tour: the correction makes a provisional night from the night left behind (name,
+          // the new date, venue, city, state; nothing personal), the show links to it, and the owner review row points
+          // at it, once per open tour and date. "Add to tour" in the inbox then puts this same night into the tour.
+          const made = await upsertOccurrence(deps.store, {
+            name: rejected.name,
+            startDate: date,
+            venue: rejected.venue,
+            city: rejected.city,
+            region: rejected.region,
+            subjectKey: rejected.subjectKey,
+            externalIds: [],
+            trust: 'provisional',
+            actor: 'member:entry',
+            reason: 'Member correction: a night not on the tour',
+          });
+          const night = made.edition && made.edition.id !== rejectedId && !declined.includes(made.edition.id) ? made.edition : null;
+          const open = await deps.store.listReviewItems({ status: 'open', kind: 'tour_stop' });
+          const seriesSlug = rejected.seriesSlug as string;
+          const already = open.some((r) => (r.payload as Record<string, unknown>)?.seriesSlug === seriesSlug && (r.payload as Record<string, unknown>)?.date === date);
+          if (!already) {
+            await deps.store.addReviewItem({
+              kind: 'tour_stop',
+              eventId: event.id,
+              ...(night ? { editionId: night.id } : {}),
+              payload: { seriesSlug, date, venueText: rejected.venue ?? '' },
+            });
+          }
+          if (night) {
+            const full = (await deps.store.getEdition(night.id)) ?? night;
+            const linkedDraft: LoggedEvent = {
+              ...base,
+              startDate: date,
+              editionId: full.id,
+              overrides: {},
+              details: { ...base.details, status: 'matched', candidates: [] },
+              updatedAt: now.toISOString(),
+            };
+            const saved = await saveEvent(linkedDraft, event);
+            const { event: shown, job } = await completeEditionLink(saved, full);
+            return res.json(job ? { event: shown, job } : { event: shown });
+          }
+        }
+      }
+
+      if (targetId) {
+        const other = await deps.store.getEdition(targetId);
+        if (!other || other.status === 'draft' || (onTour && other.seriesSlug !== rejected?.seriesSlug)) {
+          return res.status(404).json({ error: 'That night is not on this tour.' });
+        }
+        const linkedDraft: LoggedEvent = {
+          ...base,
+          editionId: other.id,
+          overrides: {},
+          details: { ...base.details, status: 'matched', candidates: [] },
+          updatedAt: now.toISOString(),
+        };
+        const saved = await saveEvent(linkedDraft, event);
+        const { event: shown, job } = await completeEditionLink(saved, other);
+        return res.json(job ? { event: shown, job } : { event: shown });
+      }
+
+      res.json({ event: await saveEvent(applyPatch(base, { startDate: date ?? null }, now), event) });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  router.delete('/events/:id', async (req, res) => {
+    try {
+      await deps.store.deleteEvent(req.params.id);
+      res.status(204).end();
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+}

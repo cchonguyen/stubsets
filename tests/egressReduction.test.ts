@@ -535,7 +535,7 @@ test('GET /api/manage/canonical/artists/:key reads only the target artist, its p
 });
 
 test('guardrail: GET /manage/canonical/artists/:key never scans full canonical_artists or unfiltered performances', async () => {
-  const routesText = await readFile(path.resolve('src/server/entities/routes.ts'), 'utf8');
+  const routesText = await readFile(path.resolve('src/server/entities/routes/artistsAndCleanup.ts'), 'utf8');
   const start = routesText.indexOf("'/manage/canonical/artists/:key'");
   const end = routesText.indexOf("router.patch(\n    '/manage/canonical/artists/:key'", start);
   assert.ok(start > 0 && end > start, 'could not locate GET /manage/canonical/artists/:key route block');
@@ -825,21 +825,21 @@ test('guardrail: full-table catalog list* calls are locked to explicit allowlist
     {
       method: 'listCanonicalArtistNames',
       pattern: /\blistCanonicalArtistNames\s*\(/g,
-      allowedFiles: ['src/server/entities/routes.ts'],
+      allowedFiles: ['src/server/entities/routes/artistsAndCleanup.ts'],
       maxTotalCalls: 1,
       hint: 'Reserved exclusively for cached GET /api/canon/artists/suggest; use store.getArtists(keys) for targeted lookups.',
     },
     {
       method: 'listCanonicalVenueNames',
       pattern: /\blistCanonicalVenueNames\s*\(/g,
-      allowedFiles: ['src/server/entities/routes.ts'],
+      allowedFiles: ['src/server/entities/routes/venuesAndPlaces.ts'],
       maxTotalCalls: 1,
       hint: 'Reserved exclusively for cached GET /api/canon/venues/suggest; use store.getCanonicalVenues(ids) or targeted queries.',
     },
     {
       method: 'listArtistNames',
       pattern: /\blistArtistNames\s*\(/g,
-      allowedFiles: ['src/server/entities/routes.ts'],
+      allowedFiles: ['src/server/entities/routes/editions.ts'],
       maxTotalCalls: 1,
       hint: 'Full canonical_artists scan; use store.getArtists(keys) instead.',
     },
@@ -847,7 +847,8 @@ test('guardrail: full-table catalog list* calls are locked to explicit allowlist
       method: 'listArtists',
       pattern: /\blistArtists\s*\(/g,
       allowedFiles: [
-        'src/server/entities/routes.ts',
+        'src/server/entities/routes/artistsAndCleanup.ts',
+        'src/server/entities/routes/editions.ts',
         'src/server/entities/sameArtist.ts',
         'src/server/events/genreCatalog.ts',
         'src/server/tours/dryRun.ts',
@@ -858,7 +859,7 @@ test('guardrail: full-table catalog list* calls are locked to explicit allowlist
     {
       method: 'listArtistPortraits',
       pattern: /\blistArtistPortraits\s*\(/g,
-      allowedFiles: ['src/server/entities/routes.ts', 'src/server/entities/sameArtist.ts'],
+      allowedFiles: ['src/server/entities/routes/artistsAndCleanup.ts', 'src/server/entities/sameArtist.ts'],
       hint: 'Scans all artist portraits; use store.getArtistPortrait(key) or store.getArtistPortraits(keys).',
     },
     {
@@ -867,7 +868,7 @@ test('guardrail: full-table catalog list* calls are locked to explicit allowlist
       allowedFiles: [
         'src/server/canon/venueFormatSeed.ts',
         'src/server/canon/venueMerge.ts',
-        'src/server/entities/routes.ts',
+        'src/server/entities/routes/venuesAndPlaces.ts',
       ],
       hint: 'Full canonical_venues scan; use store.getCanonicalVenue(id) / store.listVenuesByAliases(aliases).',
     },
@@ -897,7 +898,8 @@ test('guardrail: full-table catalog list* calls are locked to explicit allowlist
         'src/server/canon/venueMerge.ts',
         'src/server/entities/canonicalManage.ts',
         'src/server/entities/editionHealth.ts',
-        'src/server/entities/routes.ts',
+        'src/server/entities/routes/editions.ts',
+        'src/server/entities/routes/seriesAndBrands.ts',
         'src/server/entities/seriesHealth.ts',
         'src/server/entities/tourNames.ts',
         'src/server/entities/tourNamesImport.ts',
@@ -914,7 +916,8 @@ test('guardrail: full-table catalog list* calls are locked to explicit allowlist
       allowedFiles: [
         'src/server/canon/autoLink.ts',
         'src/server/entities/artistBrandCleanup.ts',
-        'src/server/entities/routes.ts',
+        'src/server/entities/routes/editions.ts',
+        'src/server/entities/routes/seriesAndBrands.ts',
         'src/server/entities/seriesCleanup.ts',
         'src/server/entities/seriesHealth.ts',
         'src/server/entities/tourNames.ts',
