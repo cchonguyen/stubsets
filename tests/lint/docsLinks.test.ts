@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 // Guards the docs hygiene fixes: no machine-specific file:// links, and every
 // top-level spec in docs/ is listed in the docs index.
-const root = path.resolve(import.meta.dirname, '..');
+const root = path.resolve(import.meta.dirname, '../..');
 const docsDir = path.join(root, 'docs');
 
 function markdownFiles(dir: string): string[] {
