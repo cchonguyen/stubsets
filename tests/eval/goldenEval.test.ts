@@ -29,6 +29,12 @@ import {
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const NOW = new Date('2026-12-25T12:00:00Z');
 
+type OfflineGeminiPage = NonNullable<NonNullable<GoldenEvalCase['mockUpstream']>['geminiPages']>[string] & {
+  performers?: string[];
+  eventTypeHints?: string[];
+  expectRejected?: boolean;
+};
+
 let originalFetch: typeof globalThis.fetch;
 
 before(() => {
@@ -125,6 +131,10 @@ test('invariant: automated Brave eval budget guard enforces 250/month hard cap',
 
 test('golden dataset offline replay: zero false auto-applies and baseline scorecard', async () => {
   const { cases, snapshot } = await loadFixtures();
+  let pageFixturesExecuted = 0;
+  let pageFixturesAccepted = 0;
+  let pageFixturesRejected = 0;
+  const unexpectedAccepts: string[] = [];
   const results: EvalCaseResult[] = [];
   const prevBraveKey = process.env.BRAVE_SEARCH_API_KEY;
   process.env.BRAVE_SEARCH_API_KEY = 'offline-cassette';
@@ -208,10 +218,17 @@ test('golden dataset offline replay: zero false auto-applies and baseline scorec
           ? {
               async read(q: { name: string; year?: number }) {
                 const out = [];
-                for (const [url, p] of Object.entries(geminiPages)) {
+                for (const [url, p] of Object.entries(geminiPages) as Array<[string, OfflineGeminiPage]>) {
+                  pageFixturesExecuted += 1;
                   const text = p.text ?? [p.dateQuote, p.placeQuote].filter(Boolean).join(' ');
                   const cand = checkedCandidate(q, url, text, p);
-                  if (cand) out.push(cand);
+                  if (cand) {
+                    pageFixturesAccepted += 1;
+                    if (p.expectRejected) unexpectedAccepts.push(`${c.id}:${url}`);
+                    out.push(cand);
+                  } else {
+                    pageFixturesRejected += 1;
+                  }
                 }
                 return out;
               },
@@ -310,6 +327,22 @@ test('golden dataset offline replay: zero false auto-applies and baseline scorec
 
   const scorecard = scoreEvalResults(results);
   console.log(`\nGolden Eval Baseline Scorecard (${snapshot.source}):\n${formatScorecardTable(scorecard)}\n`);
+  console.log(
+    `Offline geminiPages replay: executed=${pageFixturesExecuted}, accepted=${pageFixturesAccepted}, rejected=${pageFixturesRejected}\n`,
+  );
+  assert.ok(
+    pageFixturesExecuted >= 6,
+    `expected at least 6 offline geminiPages fixtures executed, got ${pageFixturesExecuted}`,
+  );
+  assert.ok(
+    pageFixturesRejected >= 2,
+    `expected at least 2 rejected adversarial/hallucination geminiPages fixtures, got ${pageFixturesRejected}`,
+  );
+  assert.deepEqual(
+    unexpectedAccepts,
+    [],
+    `hallucinated/ungrounded geminiPages fixtures must be rejected by checkedCandidate/isVerbatim`,
+  );
   const offenders = results.filter((r) => r.falseAutoApply);
   assert.equal(
     scorecard.overall.falseAutoApplyCount,
