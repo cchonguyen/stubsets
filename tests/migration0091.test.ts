@@ -68,8 +68,13 @@ test('SupabaseLineupStore.listEventSummaries falls back to listEvents when view 
   const origFrom = (fake.db as any).from.bind(fake.db);
   (fake.db as any).from = (table: string) => {
     if (table === 'logged_events_slim') {
+      const missingErr = { data: null, error: { code: 'PGRST205', message: "Could not find the table 'public.logged_events_slim'" } };
       return {
-        select: () => Promise.resolve({ data: null, error: { code: 'PGRST205', message: "Could not find the table 'public.logged_events_slim'" } }),
+        select: () => ({
+          order: () => ({
+            range: () => Promise.resolve(missingErr),
+          }),
+        }),
       };
     }
     return origFrom(table);

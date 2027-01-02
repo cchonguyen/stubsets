@@ -2,6 +2,7 @@
 // The plans come from plan.ts; this file loads the rows, writes them and records history.
 // Owner-only callers use these; nothing here writes a personal field.
 import { dbError } from '../lineup/budget';
+import { fetchAllPages } from '../supabasePagination';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   BrandError,
@@ -285,9 +286,11 @@ export function createSupabaseBrandStore(db: SupabaseClient): BrandStore {
   };
   return {
     async listBrands() {
-      const res = await selectBrands(async (cols) => await db.from('brands').select(cols));
-      fail('listBrands', res.error);
-      return (res.data ?? []).map(toRow);
+      const rows = await fetchAllPages<any>(
+        async (from, to) => await selectBrands(async (cols) => await db.from('brands').select(cols).order('id').range(from, to)),
+        { onError: (error) => { throw dbError(error, `listBrands: ${error.message}`); } },
+      );
+      return rows.map(toRow);
     },
     async getBrand(id) {
       const res = await selectBrands(async (cols) => await db.from('brands').select(cols).eq('id', id).maybeSingle());
@@ -295,15 +298,17 @@ export function createSupabaseBrandStore(db: SupabaseClient): BrandStore {
       return res.data ? toRow(res.data) : null;
     },
     async listBrandsByArtistKey(artistKey) {
-      const res = await selectBrands(async (cols) => await db.from('brands').select(cols).contains('artist_keys', [artistKey]));
+      const res = await selectBrands(async (cols) => await db.from('brands').select(cols).contains('artist_keys', [artistKey]).order('id').limit(200));
       if (isMissingArtistKeys(res.error)) return [];
       fail('listBrandsByArtistKey', res.error);
       return (res.data ?? []).map(toRow);
     },
     async listSeriesLinks() {
-      const res = await db.from('event_series').select('slug, brand_id, name');
-      fail('listSeriesLinks', res.error);
-      return (res.data ?? []).map((r: any) => ({ slug: r.slug, brandId: r.brand_id ?? null, name: r.name ?? undefined }));
+      const rows = await fetchAllPages<any>(
+        (from, to) => db.from('event_series').select('slug, brand_id, name').order('slug').range(from, to),
+        { onError: (error) => { throw dbError(error, `listSeriesLinks: ${error.message}`); } },
+      );
+      return rows.map((r: any) => ({ slug: r.slug, brandId: r.brand_id ?? null, name: r.name ?? undefined }));
     },
     async listSeriesEditions() {
       // Pages of 1000 so a large catalog is read whole. Shared columns only.

@@ -1,4 +1,5 @@
 import { dbError } from '../lineup/budget';
+import { fetchAllPages } from '../supabasePagination';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseEmailPreferences, type EmailPreferenceStore } from '../email/store';
 import { supabaseAccessRequests, type AccessRequestStore } from './requests';
@@ -97,9 +98,16 @@ export function supabaseMemberDirectory(db: SupabaseClient): MemberDirectory {
       if (error) throw dbError(error, `members: ${error.message}`);
     },
     async listMembers() {
-      const { data, error } = await db.from('members').select('email, user_id, role, blocked, invited_at').order('invited_at');
-      if (error) throw dbError(error, `members: ${error.message}`);
-      return (data ?? []).map((r: any) => ({ email: r.email, userId: r.user_id ?? null, role: r.role, blocked: Boolean(r.blocked), invitedAt: r.invited_at }));
+      const data = await fetchAllPages<any>(
+        (from, to) => db.from('members').select('email, user_id, role, blocked, invited_at').order('invited_at').order('email').range(from, to),
+        {
+          maxPages: 10,
+          onError: (error) => {
+            throw dbError(error, `members: ${error.message}`);
+          },
+        },
+      );
+      return data.map((r: any) => ({ email: r.email, userId: r.user_id ?? null, role: r.role, blocked: Boolean(r.blocked), invitedAt: r.invited_at }));
     },
     async inviteMember(email) {
       const { error } = await db.rpc('access_request_set', { p_email: email, p_to: 'accepted', p_new_source: 'invited' });

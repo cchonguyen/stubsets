@@ -424,15 +424,19 @@ test('SupabaseLineupStore: upsertEdition skips event_series when seriesSlug is a
   assert.equal(tourUpsert.region, null);
   assert.equal(tourUpsert.country, null);
 
-  // Without rpc(), editionLineupFacts falls back to performances select.
+  // Without rpc(), editionLineupFacts falls back to paginated performances select.
   const dbNoRpc = {
     from: () => ({
       select: () => ({
-        in: () =>
-          Promise.resolve({
-            data: [{ edition_id: 'ed1', status: 'billed', sources: [{ sourceType: 'clashfinder' }] }],
-            error: null,
+        in: () => ({
+          order: () => ({
+            range: () =>
+              Promise.resolve({
+                data: [{ edition_id: 'ed1', status: 'billed', sources: [{ sourceType: 'clashfinder' }] }],
+                error: null,
+              }),
           }),
+        }),
       }),
     }),
   };

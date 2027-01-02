@@ -69,6 +69,7 @@ import { seriesSlugFor } from '../text';
 import { cleanSeriesName } from '../seriesResolve';
 import { normalizeCountryDisplay, regionCode, sameCountry } from '../../events/regions';
 import { runReserved, dbError } from '../budget';
+import { fetchAllPages } from '../../supabasePagination';
 import {
   pickMergedPortrait,
   portraitsForCanonicalApply,
@@ -289,6 +290,19 @@ export class SupabaseLineupStore implements LineupStore {
     return result.data;
   }
 
+  private paginate<T = any>(
+    fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { code?: string; message: string } | null }>,
+    what: string,
+    maxPages?: number,
+  ): Promise<T[]> {
+    return fetchAllPages<T>(fetchPage, {
+      maxPages,
+      onError: (error) => {
+        throw dbError(error, `Supabase ${what} failed: ${error.message}`);
+      },
+    });
+  }
+
   // Jobs ------------------------------------------------------------------
 
   private jobToRow(job: LookupJob) {
@@ -396,24 +410,43 @@ export class SupabaseLineupStore implements LineupStore {
       ) as any[];
       for (const r of rows ?? []) jobs.push({ id: r.id, editionKey: r.edition_key, input: r.input, createdAt: r.created_at });
     }
-    const empty = this.check(
-      await this.db.from('event_editions').select('id, key, name, year, start_date, end_date, venue, city, country').or('has_lineup.is.null,has_lineup.eq.false'),
+    const empty = await this.paginate<any>(
+      (from, to) =>
+        this.db
+          .from('event_editions')
+          .select('id, key, name, year, start_date, end_date, venue, city, country')
+          .or('has_lineup.is.null,has_lineup.eq.false')
+          .order('id')
+          .range(from, to),
       'readerRefreshSources editions',
-    ) as any[];
-    const refresh = this.check(
-      await this.db.from('lookup_jobs').select('id, edition_key, status, mode:input->>readerRefresh').not('input->>readerRefresh', 'is', null),
+    );
+    const refresh = await this.paginate<any>(
+      (from, to) =>
+        this.db
+          .from('lookup_jobs')
+          .select('id, edition_key, status, mode:input->>readerRefresh')
+          .not('input->>readerRefresh', 'is', null)
+          .order('id')
+          .range(from, to),
       'readerRefreshSources refresh jobs',
-    ) as any[];
-    const deep = this.check(
-      await this.db.from('ai_calls').select('event_id').eq('feature', 'details_extract').not('event_id', 'is', null),
+    );
+    const deep = await this.paginate<{ event_id: string }>(
+      (from, to) =>
+        this.db
+          .from('ai_calls')
+          .select('event_id')
+          .eq('feature', 'details_extract')
+          .not('event_id', 'is', null)
+          .order('id')
+          .range(from, to),
       'readerRefreshSources deep searches',
-    ) as Array<{ event_id: string }>;
-    const deepIds = [...new Set((deep ?? []).map((d) => d.event_id))].slice(0, 200);
+    );
+    const deepIds = [...new Set(deep.map((d) => d.event_id))].slice(0, 200);
     const deepEditions = deepIds.length
-      ? ((this.check(await this.db.from('event_editions').select('id, name').in('id', deepIds), 'readerRefreshSources deep editions') as any[]) ?? [])
+      ? ((this.check(await this.db.from('event_editions').select('id, name').in('id', deepIds).limit(200), 'readerRefreshSources deep editions') as any[]) ?? [])
       : [];
     const deepEvents = deepIds.length
-      ? ((this.check(await this.db.from('logged_events').select('id, name').in('id', deepIds).is('deleted_at', null), 'readerRefreshSources deep events') as any[]) ?? [])
+      ? ((this.check(await this.db.from('logged_events').select('id, name').in('id', deepIds).is('deleted_at', null).limit(200), 'readerRefreshSources deep events') as any[]) ?? [])
       : [];
     const opt = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
     return {
@@ -465,8 +498,16 @@ export class SupabaseLineupStore implements LineupStore {
 
   async getJobs(ids: string[]) {
     if (!ids.length) return [];
-    const data = this.check(await this.mine(this.own('lookup_jobs').select('*').in('id', ids)), 'getJobs');
-    return (data ?? []).map((r) => this.rowToJob(r));
+    const out: LookupJob[] = [];
+    for (let i = 0; i < ids.length; i += 100) {
+      const chunk = ids.slice(i, i + 100);
+      const data = this.check(
+        await this.mine(this.own('lookup_jobs').select('*').in('id', chunk).limit(100)),
+        'getJobs',
+      );
+      for (const r of data ?? []) out.push(this.rowToJob(r));
+    }
+    return out;
   }
 
   async getJobSummaries(ids: string[]) {
@@ -626,8 +667,11 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listPerformerClaims(jobId: string) {
-    const data = this.check(await this.db.from('performer_claims').select('*').eq('job_id', jobId), 'listPerformerClaims');
-    return (data ?? []).map(rowToClaim);
+    const data = await this.paginate<any>(
+      (from, to) => this.db.from('performer_claims').select('*').eq('job_id', jobId).order('id').range(from, to),
+      'listPerformerClaims',
+    );
+    return data.map(rowToClaim);
   }
 
   async findExtractedClaims(q: { editionKey: string; documentId: string; extractor: string; extractorVersion: string; excludeJobId: string }) {
@@ -643,17 +687,20 @@ export class SupabaseLineupStore implements LineupStore {
     );
     const jobIds = (jobs ?? []).map((j: { id: string }) => j.id);
     if (!jobIds.length) return [];
-    const data = this.check(
-      await this.db
-        .from('performer_claims')
-        .select('*')
-        .in('job_id', jobIds)
-        .eq('document_id', q.documentId)
-        .eq('extractor', q.extractor)
-        .eq('extractor_version', q.extractorVersion),
+    const data = await this.paginate<any>(
+      (from, to) =>
+        this.db
+          .from('performer_claims')
+          .select('*')
+          .in('job_id', jobIds)
+          .eq('document_id', q.documentId)
+          .eq('extractor', q.extractor)
+          .eq('extractor_version', q.extractorVersion)
+          .order('id')
+          .range(from, to),
       'findExtractedClaims',
     );
-    const claims = (data ?? []).map(rowToClaim);
+    const claims = data.map(rowToClaim);
     // One earlier job's claims, so two cached runs are not added together.
     const first = claims[0]?.jobId;
     return claims.filter((c) => c.jobId === first);
@@ -883,25 +930,31 @@ export class SupabaseLineupStore implements LineupStore {
     });
     if (error) throw dbError(error, `listSeries (apply 0046_series_kind_and_place.sql): ${error.message}`);
     // The summary function predates 0058/0087/0103, so qualifier, brand_id, artist_keys, logos, and live brand name are read beside it.
-    let extraRes: { data: any; error: any } = this.logoColsSupported
-      ? await this.db
-          .from('event_series')
-          .select('slug, qualifier, brand_id, artist_keys, logo_key, logo_width, logo_height, logo_treatment, brands(name, logo_key, logo_width, logo_height, logo_treatment)')
-      : await this.runWithArtistKeysFallback(
-          async (cols) => await this.db.from('event_series').select(cols),
+    const slugs = [...new Set(((data ?? []) as any[]).map((r) => r.slug as string).filter(Boolean))];
+    const extras = new Map<string, any>();
+    for (let i = 0; i < slugs.length; i += 200) {
+      const chunk = slugs.slice(i, i + 200);
+      let extraRes: { data: any; error: any } = this.logoColsSupported
+        ? await this.db
+            .from('event_series')
+            .select('slug, qualifier, brand_id, artist_keys, logo_key, logo_width, logo_height, logo_treatment, brands(name, logo_key, logo_width, logo_height, logo_treatment)')
+            .in('slug', chunk)
+        : await this.runWithArtistKeysFallback(
+            async (cols) => await this.db.from('event_series').select(cols).in('slug', chunk),
+            'slug, qualifier, brand_id, artist_keys, brands(name)',
+            'slug, qualifier, brand_id, brands(name)',
+          );
+      if (this.isMissingLogoCols(extraRes.error)) {
+        this.logoColsSupported = false;
+        extraRes = await this.runWithArtistKeysFallback(
+          async (cols) => await this.db.from('event_series').select(cols).in('slug', chunk),
           'slug, qualifier, brand_id, artist_keys, brands(name)',
           'slug, qualifier, brand_id, brands(name)',
         );
-    if (this.isMissingLogoCols(extraRes.error)) {
-      this.logoColsSupported = false;
-      extraRes = await this.runWithArtistKeysFallback(
-        async (cols) => await this.db.from('event_series').select(cols),
-        'slug, qualifier, brand_id, artist_keys, brands(name)',
-        'slug, qualifier, brand_id, brands(name)',
-      );
+      }
+      const rows = this.check(extraRes, 'listSeries.qualifier (apply 0058_series_levels.sql)') as Array<any> | null;
+      for (const q of rows ?? []) extras.set(q.slug as string, q);
     }
-    const rows = this.check(extraRes, 'listSeries.qualifier (apply 0058_series_levels.sql)') as Array<any> | null;
-    const extras = new Map((rows ?? []).map((q) => [q.slug as string, q]));
     return ((data ?? []) as any[]).map((r) => {
       const ex = extras.get(r.slug);
       return {
@@ -928,7 +981,9 @@ export class SupabaseLineupStore implements LineupStore {
     const res = await this.db
       .from('event_series')
       .select('slug, name, kind, brand, brand_id, qualifier, aliases, city, region, country, artist_keys, brands(name)')
-      .contains('artist_keys', [key]);
+      .contains('artist_keys', [key])
+      .order('slug')
+      .limit(200);
     if (this.isMissingArtistKeys(res.error)) {
       this.artistKeysSupported = false;
       return [];
@@ -953,15 +1008,33 @@ export class SupabaseLineupStore implements LineupStore {
       }
       return out;
     };
+    const readAllWithOptionalArtistKeys = async (
+      runPage: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: any }>,
+    ): Promise<{ data: any[]; error: any }> => {
+      const out: any[] = [];
+      for (let from = 0; ; from += 1000) {
+        const res = await runPage(from, from + 999);
+        if (res.error) return { data: [], error: res.error };
+        const page = res.data ?? [];
+        out.push(...page);
+        if (page.length < 1000) return { data: out, error: null };
+      }
+    };
     const [seriesRes, brandsRes, editionsRes] = await Promise.all([
       this.artistKeysSupported
-        ? this.db.from('event_series').select('slug, artist_keys').contains('artist_keys', [from])
+        ? readAllWithOptionalArtistKeys((fromPage, toPage) =>
+            this.db.from('event_series').select('slug, artist_keys').contains('artist_keys', [from]).order('slug').range(fromPage, toPage),
+          )
         : Promise.resolve({ data: [], error: null }),
       this.artistKeysSupported
-        ? this.db.from('brands').select('id, artist_keys').contains('artist_keys', [from])
+        ? readAllWithOptionalArtistKeys((fromPage, toPage) =>
+            this.db.from('brands').select('id, artist_keys').contains('artist_keys', [from]).order('id').range(fromPage, toPage),
+          )
         : Promise.resolve({ data: [], error: null }),
       this.editionArtistKeysSupported
-        ? this.db.from('event_editions').select('id, artist_keys').contains('artist_keys', [from])
+        ? readAllWithOptionalArtistKeys((fromPage, toPage) =>
+            this.db.from('event_editions').select('id, artist_keys').contains('artist_keys', [from]).order('id').range(fromPage, toPage),
+          )
         : Promise.resolve({ data: [], error: null }),
     ]);
 
@@ -1064,11 +1137,11 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   private async loadEdition(row: any): Promise<Edition> {
-    const perfs = this.check(
-      await this.db.from('performances').select('*').eq('edition_id', row.id),
+    const perfs = await this.paginate<any>(
+      (from, to) => this.db.from('performances').select('*').eq('edition_id', row.id).order('id').range(from, to),
       'loadEdition performances',
     );
-    return this.toEdition(row, perfs ?? []);
+    return this.toEdition(row, perfs);
   }
 
   // One performances row as an edition performance (the row carries no edition ID).
@@ -1392,12 +1465,16 @@ export class SupabaseLineupStore implements LineupStore {
         return out;
       }
     }
-    const rows = this.check(
-      await this.db.from('performances').select('edition_id, status, sources').in('edition_id', ids),
-      'editionLineupFacts',
-    );
     const byEdition = new Map<string, any[]>();
-    for (const r of rows ?? []) byEdition.set(r.edition_id, [...(byEdition.get(r.edition_id) ?? []), r]);
+    for (let i = 0; i < ids.length; i += 100) {
+      const chunk = ids.slice(i, i + 100);
+      const rows = await this.paginate<any>(
+        (from, to) =>
+          this.db.from('performances').select('edition_id, status, sources').in('edition_id', chunk).order('id').range(from, to),
+        'editionLineupFacts',
+      );
+      for (const r of rows) byEdition.set(r.edition_id, [...(byEdition.get(r.edition_id) ?? []), r]);
+    }
     for (const id of ids) out[id] = lineupFacts({ performances: byEdition.get(id) ?? [] });
     return out;
   }
@@ -1440,12 +1517,18 @@ export class SupabaseLineupStore implements LineupStore {
     return (rows ?? []).map((r: any) => this.toEditionHeader(r));
   }
 
-  // One read: the acts with a set note are a few hundred at most.
   async listActSets(): Promise<ActSetRow[]> {
-    const rows = (this.check(
-      await this.db.from('performances').select('edition_id, artist_key, slot_id, name, set, sources').not('set', 'is', null).order('edition_id').limit(2000),
+    const rows = await this.paginate<any>(
+      (from, to) =>
+        this.db
+          .from('performances')
+          .select('edition_id, artist_key, slot_id, name, set, sources')
+          .not('set', 'is', null)
+          .order('edition_id')
+          .order('id')
+          .range(from, to),
       'listActSets',
-    ) ?? []) as any[];
+    );
     return rows.map((r) => {
       const quote = Array.isArray(r.sources) ? r.sources[0]?.quotedSpan : undefined;
       return {
@@ -1665,9 +1748,12 @@ export class SupabaseLineupStore implements LineupStore {
   // Learning --------------------------------------------------------------
 
   async getAliases() {
-    const rows = this.check(await this.db.from('artist_aliases').select('*'), 'getAliases');
+    const rows = await this.paginate<any>(
+      (from, to) => this.db.from('artist_aliases').select('*').order('alias_normalized').range(from, to),
+      'getAliases',
+    );
     const out: Record<string, string> = {};
-    for (const r of rows ?? []) out[r.alias_normalized] = r.canonical_name;
+    for (const r of rows) out[r.alias_normalized] = r.canonical_name;
     return out;
   }
 
@@ -1681,8 +1767,13 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async getBlocklist(domains: string[]) {
-    const rows = this.check(await this.db.from('extraction_blocklist').select('*').in('domain', domains), 'getBlocklist');
-    return (rows ?? []).map((r: any): BlocklistEntry => ({ domain: r.domain, normalized: r.normalized, rejections: r.rejections }));
+    if (!domains.length) return [];
+    const rows = await this.paginate<any>(
+      (from, to) =>
+        this.db.from('extraction_blocklist').select('*').in('domain', domains).order('domain').order('normalized').range(from, to),
+      'getBlocklist',
+    );
+    return rows.map((r: any): BlocklistEntry => ({ domain: r.domain, normalized: r.normalized, rejections: r.rejections }));
   }
 
   // One read and one write for the whole list.
@@ -1695,15 +1786,21 @@ export class SupabaseLineupStore implements LineupStore {
       c.rejections += 1;
       counts.set(k, c);
     }
-    const rows = this.check(
-      await this.db
-        .from('extraction_blocklist')
-        .select('*')
-        .in('domain', [...new Set(entries.map((e) => e.domain))])
-        .in('normalized', [...new Set(entries.map((e) => e.normalized))]),
+    const domains = [...new Set(entries.map((e) => e.domain))];
+    const normalizedList = [...new Set(entries.map((e) => e.normalized))];
+    const rows = await this.paginate<any>(
+      (from, to) =>
+        this.db
+          .from('extraction_blocklist')
+          .select('*')
+          .in('domain', domains)
+          .in('normalized', normalizedList)
+          .order('domain')
+          .order('normalized')
+          .range(from, to),
       'bumpBlocklist lookup',
     );
-    for (const r of rows ?? []) {
+    for (const r of rows) {
       const c = counts.get(`${r.domain}\u0000${r.normalized}`);
       if (c) c.rejections += r.rejections;
     }
@@ -1711,8 +1808,11 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async getSourceStats() {
-    const rows = this.check(await this.db.from('source_stats').select('*'), 'getSourceStats');
-    return (rows ?? []).map(
+    const rows = await this.paginate<any>(
+      (from, to) => this.db.from('source_stats').select('*').order('source_type').order('scope').range(from, to),
+      'getSourceStats',
+    );
+    return rows.map(
       (r: any): SourceStat => ({ sourceType: r.source_type, scope: r.scope, accepted: r.accepted, rejected: r.rejected }),
     );
   }
@@ -1728,15 +1828,21 @@ export class SupabaseLineupStore implements LineupStore {
       s.rejected += d.rejected;
       sums.set(k, s);
     }
-    const rows = this.check(
-      await this.db
-        .from('source_stats')
-        .select('*')
-        .in('source_type', [...new Set(deltas.map((d) => d.sourceType))])
-        .in('scope', [...new Set(deltas.map((d) => d.scope))]),
+    const sourceTypes = [...new Set(deltas.map((d) => d.sourceType))];
+    const scopes = [...new Set(deltas.map((d) => d.scope))];
+    const rows = await this.paginate<any>(
+      (from, to) =>
+        this.db
+          .from('source_stats')
+          .select('*')
+          .in('source_type', sourceTypes)
+          .in('scope', scopes)
+          .order('source_type')
+          .order('scope')
+          .range(from, to),
       'bumpSourceStats lookup',
     );
-    for (const r of rows ?? []) {
+    for (const r of rows) {
       const s = sums.get(`${r.source_type}\u0000${r.scope}`);
       if (s) {
         s.accepted += r.accepted;
@@ -1938,11 +2044,11 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listEvents() {
-    const rows = this.check(
-      await this.mine(this.own('logged_events_full').select('*').is('deleted_at', null)),
+    const rows = await this.paginate<any>(
+      (from, to) => this.mine(this.own('logged_events_full').select('*').is('deleted_at', null)).order('id').range(from, to),
       'listEvents',
     );
-    return (rows ?? []).map((r: any) => this.rowToEvent(r));
+    return rows.map((r: any) => this.rowToEvent(r));
   }
 
   // Hybrid read RPC (0098) bundling slim events, grouped sets, edition headers (with series/brands),
@@ -2007,14 +2113,20 @@ export class SupabaseLineupStore implements LineupStore {
   // Slim list projection (0091) for GET /api/events. Omits sources/captured/input and trims resolved details.
   // Falls back to listEvents() during the brief deploy window before migration 0091 is applied.
   async listEventSummaries(): Promise<LoggedEvent[]> {
-    const res = await this.mine(this.own('logged_events_slim').select('*'));
-    if (res.error) {
-      if (res.error.code === '42P01' || res.error.code === 'PGRST205' || /logged_events_slim/i.test(res.error.message ?? '')) {
-        return this.listEvents();
+    const rows: any[] = [];
+    for (let from = 0; ; from += 1000) {
+      const res = await this.mine(this.own('logged_events_slim').select('*')).order('id').range(from, from + 999);
+      if (res.error) {
+        if (from === 0 && (res.error.code === '42P01' || res.error.code === 'PGRST205' || /logged_events_slim/i.test(res.error.message ?? ''))) {
+          return this.listEvents();
+        }
+        throw dbError(res.error, `Supabase listEventSummaries failed: ${res.error.message}`);
       }
-      throw dbError(res.error, `Supabase listEventSummaries failed: ${res.error.message}`);
+      const page = res.data ?? [];
+      rows.push(...page);
+      if (page.length < 1000) break;
     }
-    return (res.data ?? []).map((r: any) => ({
+    return rows.map((r: any) => ({
       ...this.rowToEvent(r),
       fromEmail: Boolean(r.from_email),
       dateConfirmed: Boolean(r.date_confirmed),
@@ -2169,11 +2281,11 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listDeletedEvents() {
-    const rows = this.check(
-      await this.mine(this.own('logged_events_full').select('*').not('deleted_at', 'is', null)),
+    const rows = await this.paginate<any>(
+      (from, to) => this.mine(this.own('logged_events_full').select('*').not('deleted_at', 'is', null)).order('id').range(from, to),
       'listDeletedEvents',
     );
-    return (rows ?? []).map((r: any) => this.rowToEvent(r));
+    return rows.map((r: any) => this.rowToEvent(r));
   }
 
   // Erases Recently deleted shows older than the cutoff. Run by the nightly job, never from a member's scope.
@@ -2246,11 +2358,16 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   private async priorEvents(ids: string[]) {
-    const rows = this.check(
-      await this.mine(this.own('logged_events_full').select('*').in('id', ids)),
-      'priorEvents',
-    );
-    return new Map((rows ?? []).map((r: any) => [r.id as string, this.rowToEvent(r)]));
+    const out = new Map<string, LoggedEvent>();
+    for (let i = 0; i < ids.length; i += 200) {
+      const chunk = ids.slice(i, i + 200);
+      const rows = this.check(
+        await this.mine(this.own('logged_events_full').select('*').in('id', chunk).limit(200)),
+        'priorEvents',
+      );
+      for (const r of rows ?? []) out.set((r as any).id as string, this.rowToEvent(r));
+    }
+    return out;
   }
 
   // The Log rows for one save or one delete. Field values for sensitive fields are already blank in the draft.
@@ -2273,16 +2390,20 @@ export class SupabaseLineupStore implements LineupStore {
   // email_imports (0004) is optional: the app starts without it and only
   // email import asks for the migration.
   async listImports() {
-    const rows = this.check(await this.mine(this.own('email_imports').select('data')), 'listImports (apply 0004_email_imports.sql)');
-    return (rows ?? []).map((r: any) => r.data as EmailImport);
+    const rows = await this.paginate<any>(
+      (from, to) => this.mine(this.own('email_imports').select('data')).order('id').range(from, to),
+      'listImports (apply 0004_email_imports.sql)',
+    );
+    return rows.map((r: any) => r.data as EmailImport);
   }
 
   async listImportsByEvent(eventId: string): Promise<EmailImport[]> {
-    const rows = this.check(
-      await this.mine(this.own('email_imports').select('data').eq('status', 'added').eq('data->>eventId', eventId)),
+    const rows = await this.paginate<any>(
+      (from, to) =>
+        this.mine(this.own('email_imports').select('data').eq('status', 'added').eq('data->>eventId', eventId)).order('id').range(from, to),
       'listImportsByEvent (apply 0004_email_imports.sql)',
     );
-    return (rows ?? []).map((r: any) => r.data as EmailImport);
+    return rows.map((r: any) => r.data as EmailImport);
   }
 
   async putImports(rows: EmailImport[]) {
@@ -2598,8 +2719,11 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listArtistIdCollisions(): Promise<[string, string][]> {
-    const rows = this.check(await this.db.from('artist_id_collisions').select('artist_key, other_key'), 'listArtistIdCollisions');
-    return ((rows ?? []) as any[]).map((r) => [r.artist_key, r.other_key]);
+    const rows = await this.paginate<any>(
+      (from, to) => this.db.from('artist_id_collisions').select('artist_key, other_key').order('artist_key').order('other_key').range(from, to),
+      'listArtistIdCollisions',
+    );
+    return rows.map((r) => [r.artist_key, r.other_key]);
   }
 
   async recordArtistIdCollision(artistKey: string, mbid: string) {
@@ -2618,8 +2742,11 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listArtistNotSame(): Promise<[string, string][]> {
-    const rows = this.check(await this.db.from('artist_not_same').select('a_key, b_key'), 'listArtistNotSame');
-    return ((rows ?? []) as any[]).map((r) => [r.a_key, r.b_key]);
+    const rows = await this.paginate<any>(
+      (from, to) => this.db.from('artist_not_same').select('a_key, b_key').order('a_key').order('b_key').range(from, to),
+      'listArtistNotSame',
+    );
+    return rows.map((r) => [r.a_key, r.b_key]);
   }
 
   async addArtistNotSame(pairs: [string, string][]) {
@@ -2860,11 +2987,12 @@ export class SupabaseLineupStore implements LineupStore {
   async artistPerformances(keys: string[]): Promise<ArtistPerformanceRow[]> {
     const out: ArtistPerformanceRow[] = [];
     for (let i = 0; i < keys.length; i += 200) {
-      const rows = this.check(
-        await this.db.from('performances').select('*').in('artist_key', keys.slice(i, i + 200)),
+      const chunk = keys.slice(i, i + 200);
+      const rows = await this.paginate<any>(
+        (from, to) => this.db.from('performances').select('*').in('artist_key', chunk).order('id').range(from, to),
         'artistPerformances',
       );
-      for (const r of (rows ?? []) as any[]) out.push({ id: r.id, editionId: r.edition_id, ...this.toPerformance(r) });
+      for (const r of rows) out.push({ id: r.id, editionId: r.edition_id, ...this.toPerformance(r) });
     }
     return out;
   }
@@ -2873,11 +3001,12 @@ export class SupabaseLineupStore implements LineupStore {
   async guestPerformances(keys: string[]): Promise<ArtistPerformanceRow[]> {
     const out = new Map<string, ArtistPerformanceRow>();
     for (const key of [...new Set(keys)]) {
-      const rows = this.check(
-        await this.db.from('performances').select('*').filter('guests', 'cs', JSON.stringify([{ artistKey: key }])),
+      const rows = await this.paginate<any>(
+        (from, to) =>
+          this.db.from('performances').select('*').filter('guests', 'cs', JSON.stringify([{ artistKey: key }])).order('id').range(from, to),
         'guestPerformances',
       );
-      for (const r of (rows ?? []) as any[]) out.set(r.id, { id: r.id, editionId: r.edition_id, ...this.toPerformance(r) });
+      for (const r of rows) out.set(r.id, { id: r.id, editionId: r.edition_id, ...this.toPerformance(r) });
     }
     return [...out.values()];
   }
@@ -3402,12 +3531,20 @@ export class SupabaseLineupStore implements LineupStore {
 
   async listGenreVocabChanges(q: GenreVocabChangeQuery): Promise<GenreVocabChange[]> {
     this.ownerGenres();
-    let query: any = this.db.from('genre_changes').select('*');
-    if (q.id !== undefined) query = query.eq('id', q.id);
-    query = query.order('at', { ascending: false });
-    if (q.limit !== undefined) query = query.limit(q.limit);
-    const data = this.check(await query, 'listGenreVocabChanges (apply 0060_genre_vocabulary.sql)') as any[] | null;
-    return (data ?? []).map(vocabChangeFromRow);
+    const makeQuery = () => {
+      let query: any = this.db.from('genre_changes').select('*');
+      if (q.id !== undefined) query = query.eq('id', q.id);
+      return query.order('at', { ascending: false }).order('id', { ascending: true });
+    };
+    if (q.limit !== undefined) {
+      const data = this.check(await makeQuery().limit(q.limit), 'listGenreVocabChanges (apply 0060_genre_vocabulary.sql)') as any[] | null;
+      return (data ?? []).map(vocabChangeFromRow);
+    }
+    const data = await this.paginate<any>(
+      (from, to) => makeQuery().range(from, to),
+      'listGenreVocabChanges (apply 0060_genre_vocabulary.sql)',
+    );
+    return data.map(vocabChangeFromRow);
   }
 
   // The log is append-only: only undone_at may be set, once, so rows already undone are skipped.
@@ -3506,7 +3643,7 @@ export class SupabaseLineupStore implements LineupStore {
   private async allOrganizations(): Promise<any[]> {
     const out: any[] = [];
     for (let from = 0; ; from += 1000) {
-      const res = await this.db.from('organizations').select('*').range(from, from + 999);
+      const res = await this.db.from('organizations').select('*').order('id').range(from, from + 999);
       if (res.error) {
         if (this.isMissingOrganizationsTable(res.error)) {
           return this.all('entities', 'listEntities', 'organization');
@@ -3672,9 +3809,20 @@ export class SupabaseLineupStore implements LineupStore {
     return out;
   }
 
+  private async allOrganizationAliases(): Promise<{ data: any[]; error: any }> {
+    const out: any[] = [];
+    for (let from = 0; ; from += 1000) {
+      const res = await this.db.from('organizations').select('id, aliases').order('id').range(from, from + 999);
+      if (res.error) return { data: [], error: res.error };
+      const rows = res.data ?? [];
+      out.push(...rows);
+      if (rows.length < 1000) return { data: out, error: null };
+    }
+  }
+
   async listEntityAliases(opts: { kind?: EntityKind } = {}) {
     if (opts.kind === 'organization') {
-      const res = await this.db.from('organizations').select('id, aliases');
+      const res = await this.allOrganizationAliases();
       if (res.error) {
         if (this.isMissingOrganizationsTable(res.error)) {
           return (await this.all('entity_aliases', 'listEntityAliases', 'organization')).map(
@@ -3692,7 +3840,7 @@ export class SupabaseLineupStore implements LineupStore {
     }
     const [personalRows, orgRes] = await Promise.all([
       this.all('entity_aliases', 'listEntityAliases'),
-      this.db.from('organizations').select('id, aliases'),
+      this.allOrganizationAliases(),
     ]);
     const out = personalRows.map(
       (r): EntityAlias => ({ entityId: r.entity_id, kind: r.kind, aliasNormalized: r[this.aliasCol] }),
@@ -3754,11 +3902,16 @@ export class SupabaseLineupStore implements LineupStore {
     if (!list.length) return;
     const ids = [...new Set(list.flatMap((l) => [l.fromId, l.toId]))];
     const ownerId = await this.ensureOwnerStamp();
-    const rows = this.check(await this.applyOwner(this.ent('entities').select('*').in('id', ids), ownerId), 'addEntityLinks') ?? [];
-    const byId = new Map<string, Entity>(rows.map((r: any): [string, Entity] => [r.id, this.entityFromRow(r)]));
+    const byId = new Map<string, Entity>();
+    for (let i = 0; i < ids.length; i += 200) {
+      const chunk = ids.slice(i, i + 200);
+      const rows = this.check(await this.applyOwner(this.ent('entities').select('*').in('id', chunk).limit(200), ownerId), 'addEntityLinks') ?? [];
+      for (const r of rows as any[]) byId.set(r.id, this.entityFromRow(r));
+    }
     const missingIds = ids.filter((id) => !byId.has(id));
-    if (missingIds.length) {
-      const orgRes = await this.db.from('organizations').select('*').in('id', missingIds);
+    for (let i = 0; i < missingIds.length; i += 200) {
+      const chunk = missingIds.slice(i, i + 200);
+      const orgRes = await this.db.from('organizations').select('*').in('id', chunk).limit(200);
       if (!orgRes.error) {
         for (const r of orgRes.data ?? []) byId.set(r.id, this.orgFromRow(r));
       }
@@ -3801,8 +3954,14 @@ export class SupabaseLineupStore implements LineupStore {
   // Not one transaction: the delete and the insert are two requests. The
   // history entry written before them holds what to put back.
   async replaceEntityAliases(entityIds: string[], aliases: EntityAlias[]) {
-    const orgRes = entityIds.length ? await this.db.from('organizations').select('id').in('id', entityIds) : { data: [], error: null };
-    const orgIdSet = new Set<string>(!orgRes.error ? (orgRes.data ?? []).map((r: any) => r.id as string) : []);
+    const orgIdSet = new Set<string>();
+    for (let i = 0; i < entityIds.length; i += 200) {
+      const chunk = entityIds.slice(i, i + 200);
+      const orgRes = await this.db.from('organizations').select('id').in('id', chunk).limit(200);
+      if (!orgRes.error) {
+        for (const r of orgRes.data ?? []) orgIdSet.add((r as any).id as string);
+      }
+    }
     const orgEntityIds = entityIds.filter((id) => orgIdSet.has(id));
     const personalEntityIds = entityIds.filter((id) => !orgIdSet.has(id));
     const uniqueAliases = [...new Map(aliases.map((a) => [`${a.kind}\u0000${a.aliasNormalized}`, a])).values()];
@@ -3925,8 +4084,11 @@ export class SupabaseLineupStore implements LineupStore {
 
   // share_links (0015) is optional: only the share page needs it.
   async listShareLinks() {
-    const rows = this.check(await this.mine(this.own('share_links').select('*')), 'listShareLinks (apply 0015_share_links.sql)');
-    return (rows ?? []).map(rowToShareLink);
+    const rows = await this.paginate<any>(
+      (from, to) => this.mine(this.own('share_links').select('*')).order('id').range(from, to),
+      'listShareLinks (apply 0015_share_links.sql)',
+    );
+    return rows.map(rowToShareLink);
   }
 
   async getShareLinkByHash(codeHash: string) {
@@ -3956,11 +4118,11 @@ export class SupabaseLineupStore implements LineupStore {
   // Only the named columns are read, so private fields never leave the
   // database for the share page.
   async listShareEvents() {
-    const rows = this.check(
-      await this.mine(this.own('logged_events_full').select(SHARE_EVENT_COLUMNS.join(',')).is('deleted_at', null)),
+    const rows = await this.paginate<any>(
+      (from, to) => this.mine(this.own('logged_events_full').select(SHARE_EVENT_COLUMNS.join(',')).is('deleted_at', null)).order('id').range(from, to),
       'listShareEvents',
     );
-    return (rows ?? []).map((r: any) => this.rowToEvent(r));
+    return rows.map((r: any) => this.rowToEvent(r));
   }
 
   // AI call log (0038). Server-side only (service role), so the unscoped client is used. One insert per call.
@@ -4077,21 +4239,39 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listVenuesByAlias(aliasNormalized: string): Promise<CanonicalVenue[]> {
-    const hits = this.check(await this.db.from('venue_aliases').select('venue_id').eq('alias_normalized', aliasNormalized), 'listVenuesByAlias (apply 0041_shared_occurrences.sql)') as any[] | null;
+    const hits = this.check(
+      await this.db.from('venue_aliases').select('venue_id').eq('alias_normalized', aliasNormalized).order('venue_id').limit(100),
+      'listVenuesByAlias (apply 0041_shared_occurrences.sql)',
+    ) as any[] | null;
     const ids = [...new Set((hits ?? []).map((r) => r.venue_id as string))];
     if (!ids.length) return [];
-    const rows = this.check(await this.db.from('canonical_venues').select('*').in('id', ids), 'listVenuesByAlias') as any[] | null;
-    return (rows ?? []).map(rowToVenue);
+    const out: CanonicalVenue[] = [];
+    for (let i = 0; i < ids.length; i += 100) {
+      const rows = this.check(
+        await this.db.from('canonical_venues').select('*').in('id', ids.slice(i, i + 100)).limit(100),
+        'listVenuesByAlias',
+      ) as any[] | null;
+      for (const r of rows ?? []) out.push(rowToVenue(r));
+    }
+    return out;
   }
 
   async venueIdsInUse(ids: string[]): Promise<Set<string>> {
     const unique = [...new Set(ids)];
     if (!unique.length) return new Set();
-    const rows = this.check(
-      await this.db.from('event_editions').select('venue_id').in('venue_id', unique).limit(5000),
-      'venueIdsInUse',
-    ) as any[] | null;
-    return new Set((rows ?? []).map((r) => r.venue_id as string));
+    const used = new Set<string>();
+    for (let i = 0; i < unique.length; i += 100) {
+      const chunk = unique.slice(i, i + 100);
+      const rows = await this.paginate<{ venue_id: string }>(
+        (from, to) =>
+          this.db.from('event_editions').select('venue_id').in('venue_id', chunk).order('id').range(from, to),
+        'venueIdsInUse',
+      );
+      for (const r of rows) {
+        if (r.venue_id) used.add(r.venue_id);
+      }
+    }
+    return used;
   }
 
   async listVenuesByAliases(aliasesNormalized: string[]): Promise<Map<string, CanonicalVenue[]>> {
@@ -4102,11 +4282,19 @@ export class SupabaseLineupStore implements LineupStore {
     const allIds = new Set<string>();
     const CHUNK = 150;
     for (let i = 0; i < unique.length; i += CHUNK) {
-      const hits = this.check(
-        await this.db.from('venue_aliases').select('alias_normalized, venue_id').in('alias_normalized', unique.slice(i, i + CHUNK)),
+      const chunk = unique.slice(i, i + CHUNK);
+      const hits = await this.paginate<any>(
+        (from, to) =>
+          this.db
+            .from('venue_aliases')
+            .select('alias_normalized, venue_id')
+            .in('alias_normalized', chunk)
+            .order('alias_normalized')
+            .order('venue_id')
+            .range(from, to),
         'listVenuesByAliases',
-      ) as any[] | null;
-      for (const h of hits ?? []) {
+      );
+      for (const h of hits) {
         const alias = h.alias_normalized as string;
         const vid = h.venue_id as string;
         let set = byAlias.get(alias);
@@ -4120,7 +4308,7 @@ export class SupabaseLineupStore implements LineupStore {
     const idList = [...allIds];
     for (let i = 0; i < idList.length; i += CHUNK) {
       const rows = this.check(
-        await this.db.from('canonical_venues').select('*').in('id', idList.slice(i, i + CHUNK)),
+        await this.db.from('canonical_venues').select('*').in('id', idList.slice(i, i + CHUNK)).limit(CHUNK),
         'listVenuesByAliases venues',
       ) as any[] | null;
       for (const r of rows ?? []) {
@@ -4136,13 +4324,19 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listCanonicalVenues(): Promise<CanonicalVenue[]> {
-    const rows = this.check(await this.db.from('canonical_venues').select('*').limit(5000), 'listCanonicalVenues') as any[] | null;
-    return (rows ?? []).map(rowToVenue);
+    const rows = await this.paginate<any>(
+      (from, to) => this.db.from('canonical_venues').select('*').order('id').range(from, to),
+      'listCanonicalVenues',
+    );
+    return rows.map(rowToVenue);
   }
 
   async listCanonicalVenueNames(): Promise<string[]> {
-    const rows = this.check(await this.db.from('canonical_venues').select('name').limit(5000), 'listCanonicalVenueNames') as Array<{ name?: string }> | null;
-    return (rows ?? []).map((r) => String(r.name ?? '')).filter(Boolean);
+    const rows = await this.paginate<{ name?: string }>(
+      (from, to) => this.db.from('canonical_venues').select('name').order('id').range(from, to),
+      'listCanonicalVenueNames',
+    );
+    return rows.map((r) => String(r.name ?? '')).filter(Boolean);
   }
 
   async listCanonicalArtistNames(): Promise<Array<{ key: string; name: string }>> {
@@ -4165,13 +4359,8 @@ export class SupabaseLineupStore implements LineupStore {
     if (!unique.length) return out;
     const CHUNK = 100;
     for (let i = 0; i < unique.length; i += CHUNK) {
-      const res = await this.db
-        .from('event_editions')
-        .select('id, series_slug, start_date, city, venue, format, cancelled')
-        .in('series_slug', unique.slice(i, i + CHUNK))
-        .neq('status', 'draft')
-        .order('start_date', { ascending: true });
-      const rows = (this.check(res, 'listTourStopSiblings') ?? []) as Array<{
+      const chunk = unique.slice(i, i + CHUNK);
+      const rows = await this.paginate<{
         id: string;
         series_slug: string;
         start_date?: string | null;
@@ -4179,7 +4368,18 @@ export class SupabaseLineupStore implements LineupStore {
         venue?: string | null;
         format?: string | null;
         cancelled?: boolean | null;
-      }>;
+      }>(
+        (from, to) =>
+          this.db
+            .from('event_editions')
+            .select('id, series_slug, start_date, city, venue, format, cancelled')
+            .in('series_slug', chunk)
+            .neq('status', 'draft')
+            .order('start_date', { ascending: true })
+            .order('id')
+            .range(from, to),
+        'listTourStopSiblings',
+      );
       for (const r of rows) {
         const list = out.get(r.series_slug) ?? [];
         list.push({
@@ -4445,23 +4645,27 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listCatalogPlacesAndVenues() {
-    const [venueRes, editionRes] = await Promise.all([
-      this.db.from('canonical_venues').select('id, name, city, region, country').limit(5000),
-      this.db.from('event_editions').select('city, region, country, venue_id').limit(5000),
+    const [venues, editions] = await Promise.all([
+      this.paginate<{
+        id: string;
+        name: string;
+        city: string | null;
+        region: string | null;
+        country: string | null;
+      }>(
+        (from, to) => this.db.from('canonical_venues').select('id, name, city, region, country').order('id').range(from, to),
+        'listCatalogPlacesAndVenues venues',
+      ),
+      this.paginate<{
+        city: string | null;
+        region: string | null;
+        country: string | null;
+        venue_id: string | null;
+      }>(
+        (from, to) => this.db.from('event_editions').select('city, region, country, venue_id').order('id').range(from, to),
+        'listCatalogPlacesAndVenues editions',
+      ),
     ]);
-    const venues = (this.check(venueRes, 'listCatalogPlacesAndVenues venues') as Array<{
-      id: string;
-      name: string;
-      city: string | null;
-      region: string | null;
-      country: string | null;
-    }> | null) ?? [];
-    const editions = (this.check(editionRes, 'listCatalogPlacesAndVenues editions') as Array<{
-      city: string | null;
-      region: string | null;
-      country: string | null;
-      venue_id: string | null;
-    }> | null) ?? [];
 
     const placesByKey = new Map<string, { key: string; city: string; region?: string; country?: string; editionCount: number }>();
     const countsByVenueId = new Map<string, number>();
@@ -4516,16 +4720,12 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listCatalogPlaceSummaries() {
-    const rows = this.check(
-      await this.db
-        .from('event_editions')
-        .select('city, region, country')
-        .not('city', 'is', null)
-        .limit(5000),
+    const rows = await this.paginate<{ city: string | null; region: string | null; country: string | null }>(
+      (from, to) => this.db.from('event_editions').select('city, region, country').not('city', 'is', null).order('id').range(from, to),
       'listCatalogPlaceSummaries',
-    ) as Array<{ city: string | null; region: string | null; country: string | null }> | null;
+    );
     const byKey = new Map<string, { key: string; city: string; region?: string; country?: string; editionCount: number }>();
-    for (const r of rows ?? []) {
+    for (const r of rows) {
       const rawCity = (r.city ?? '').split(',')[0]?.trim() ?? '';
       if (!rawCity || !normalizeName(rawCity)) continue;
       const rawRegion = r.region?.trim() || undefined;
@@ -4549,18 +4749,22 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listCatalogVenueSummaries() {
-    const [venueRows, editionRows] = await Promise.all([
-      this.db.from('canonical_venues').select('id, name, city, region, country').limit(5000),
-      this.db.from('event_editions').select('venue_id').not('venue_id', 'is', null).limit(5000),
+    const [venues, editions] = await Promise.all([
+      this.paginate<{
+        id: string;
+        name: string;
+        city: string | null;
+        region: string | null;
+        country: string | null;
+      }>(
+        (from, to) => this.db.from('canonical_venues').select('id, name, city, region, country').order('id').range(from, to),
+        'listCatalogVenueSummaries venues',
+      ),
+      this.paginate<{ venue_id: string }>(
+        (from, to) => this.db.from('event_editions').select('venue_id').not('venue_id', 'is', null).order('id').range(from, to),
+        'listCatalogVenueSummaries editions',
+      ),
     ]);
-    const venues = (this.check(venueRows, 'listCatalogVenueSummaries venues') as Array<{
-      id: string;
-      name: string;
-      city: string | null;
-      region: string | null;
-      country: string | null;
-    }> | null) ?? [];
-    const editions = (this.check(editionRows, 'listCatalogVenueSummaries editions') as Array<{ venue_id: string }> | null) ?? [];
     const countsById = new Map<string, number>();
     for (const e of editions) {
       countsById.set(e.venue_id, (countsById.get(e.venue_id) ?? 0) + 1);
@@ -4598,10 +4802,10 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listTourLinks(seriesSlug: string): Promise<TourLinkRow[]> {
-    return this.check(
-      await this.db.from('tour_edition_links').select('*').eq('series_slug', seriesSlug),
+    return this.paginate<TourLinkRow>(
+      (from, to) => this.db.from('tour_edition_links').select('*').eq('series_slug', seriesSlug).order('id').range(from, to),
       'listTourLinks',
-    ) as TourLinkRow[];
+    );
   }
 
   // Only an open placeholder can be linked; the update matches nothing when the link is already linked.
@@ -4648,14 +4852,18 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listSeriesArtists(seriesSlug: string): Promise<SeriesArtistRow[]> {
-    return this.check(
-      await this.db.from('series_artists').select('*').eq('series_slug', seriesSlug),
+    return this.paginate<SeriesArtistRow>(
+      (from, to) =>
+        this.db.from('series_artists').select('*').eq('series_slug', seriesSlug).order('artist_key').order('leg_name').range(from, to),
       'listSeriesArtists',
-    ) as SeriesArtistRow[];
+    );
   }
 
   async findVenueByAlias(aliasNormalized: string): Promise<CanonicalVenue | null> {
-    const hits = this.check(await this.db.from('venue_aliases').select('venue_id').eq('alias_normalized', aliasNormalized), 'findVenueByAlias (apply 0041_shared_occurrences.sql)') as any[] | null;
+    const hits = this.check(
+      await this.db.from('venue_aliases').select('venue_id').eq('alias_normalized', aliasNormalized).order('venue_id').limit(100),
+      'findVenueByAlias (apply 0041_shared_occurrences.sql)',
+    ) as any[] | null;
     const ids = [...new Set((hits ?? []).map((r) => r.venue_id as string))];
     if (ids.length !== 1) return null;
     const row = this.check(await this.db.from('canonical_venues').select('*').eq('id', ids[0]).maybeSingle(), 'findVenueByAlias');
@@ -4667,11 +4875,19 @@ export class SupabaseLineupStore implements LineupStore {
     const names = [...new Set(aliasesNormalized.filter(Boolean))];
     const idsByAlias = new Map<string, Set<string>>();
     for (let i = 0; i < names.length; i += 100) {
-      const hits = this.check(
-        await this.db.from('venue_aliases').select('alias_normalized, venue_id').in('alias_normalized', names.slice(i, i + 100)),
+      const chunk = names.slice(i, i + 100);
+      const hits = await this.paginate<any>(
+        (from, to) =>
+          this.db
+            .from('venue_aliases')
+            .select('alias_normalized, venue_id')
+            .in('alias_normalized', chunk)
+            .order('alias_normalized')
+            .order('venue_id')
+            .range(from, to),
         'findVenuesByAliases (apply 0041_shared_occurrences.sql)',
-      ) as any[] | null;
-      for (const h of hits ?? []) {
+      );
+      for (const h of hits) {
         const set = idsByAlias.get(h.alias_normalized) ?? new Set<string>();
         set.add(h.venue_id);
         idsByAlias.set(h.alias_normalized, set);
@@ -4683,7 +4899,7 @@ export class SupabaseLineupStore implements LineupStore {
     const byId = new Map<string, CanonicalVenue>();
     for (let i = 0; i < venueIds.length; i += 100) {
       const rows = this.check(
-        await this.db.from('canonical_venues').select('*').in('id', venueIds.slice(i, i + 100)),
+        await this.db.from('canonical_venues').select('*').in('id', venueIds.slice(i, i + 100)).limit(100),
         'findVenuesByAliases',
       ) as any[] | null;
       for (const r of rows ?? []) byId.set(r.id, rowToVenue(r));
@@ -4710,21 +4926,34 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listAllVenueAliases(): Promise<Array<{ venueId: string; aliasNormalized: string }>> {
-    const rows = this.check(
-      await this.db.from('venue_aliases').select('venue_id, alias_normalized').limit(5000),
+    const rows = await this.paginate<{ venue_id: string; alias_normalized: string }>(
+      (from, to) =>
+        this.db.from('venue_aliases').select('venue_id, alias_normalized').order('venue_id').order('alias_normalized').range(from, to),
       'listAllVenueAliases',
-    ) as Array<{ venue_id: string; alias_normalized: string }> | null;
-    return (rows ?? []).map((r) => ({ venueId: r.venue_id, aliasNormalized: r.alias_normalized }));
+    );
+    return rows.map((r) => ({ venueId: r.venue_id, aliasNormalized: r.alias_normalized }));
   }
 
   async repointVenueAliases(fromVenueIds: string[], toVenueId: string): Promise<number> {
     const uniqueFrom = [...new Set(fromVenueIds)].filter((id) => id && id !== toVenueId);
     if (!uniqueFrom.length) return 0;
-    const rows = this.check(
-      await this.db.from('venue_aliases').select('alias_normalized').in('venue_id', uniqueFrom),
-      'repointVenueAliases select',
-    ) as Array<{ alias_normalized: string }> | null;
-    const aliases = [...new Set((rows ?? []).map((r) => r.alias_normalized).filter(Boolean))];
+    const rows: Array<{ alias_normalized: string }> = [];
+    for (let i = 0; i < uniqueFrom.length; i += 100) {
+      const chunk = uniqueFrom.slice(i, i + 100);
+      const page = await this.paginate<{ alias_normalized: string }>(
+        (from, to) =>
+          this.db
+            .from('venue_aliases')
+            .select('alias_normalized')
+            .in('venue_id', chunk)
+            .order('venue_id')
+            .order('alias_normalized')
+            .range(from, to),
+        'repointVenueAliases select',
+      );
+      rows.push(...page);
+    }
+    const aliases = [...new Set(rows.map((r) => r.alias_normalized).filter(Boolean))];
     if (!aliases.length) return 0;
     this.check(
       await this.db.from('venue_aliases').upsert(
@@ -4774,8 +5003,12 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listEditionChanges(editionId: string): Promise<EditionChange[]> {
-    const rows = this.check(await this.db.from('edition_changes').select('*').eq('edition_id', editionId).order('at', { ascending: false }), 'listEditionChanges (apply 0041_shared_occurrences.sql)') as any[] | null;
-    return (rows ?? []).map((r) => ({
+    const rows = await this.paginate<any>(
+      (from, to) =>
+        this.db.from('edition_changes').select('*').eq('edition_id', editionId).order('at', { ascending: false }).order('id').range(from, to),
+      'listEditionChanges (apply 0041_shared_occurrences.sql)',
+    );
+    return rows.map((r) => ({
       id: r.id, editionId: r.edition_id, at: r.at, actor: r.actor,
       reason: r.reason ?? undefined, before: r.before ?? undefined, after: r.after ?? undefined, undoneAt: r.undone_at ?? undefined,
     }));
@@ -4805,13 +5038,21 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listEditionInferences(editionId: string): Promise<EditionInference[]> {
-    const rows = this.check(await this.db.from('edition_inferences').select('*').eq('edition_id', editionId).order('created_at', { ascending: false }), 'listEditionInferences (apply 0055_edition_inferences.sql)') as any[] | null;
-    return (rows ?? []).map(mapEditionInference);
+    const rows = await this.paginate<any>(
+      (from, to) =>
+        this.db.from('edition_inferences').select('*').eq('edition_id', editionId).order('created_at', { ascending: false }).order('id').range(from, to),
+      'listEditionInferences (apply 0055_edition_inferences.sql)',
+    );
+    return rows.map(mapEditionInference);
   }
 
   async listInferenceChildren(id: string): Promise<EditionInference[]> {
-    const rows = this.check(await this.db.from('edition_inferences').select('*').contains('parents', [id]).order('created_at', { ascending: false }), 'listInferenceChildren (apply 0055_edition_inferences.sql)') as any[] | null;
-    return (rows ?? []).map(mapEditionInference);
+    const rows = await this.paginate<any>(
+      (from, to) =>
+        this.db.from('edition_inferences').select('*').contains('parents', [id]).order('created_at', { ascending: false }).order('id').range(from, to),
+      'listInferenceChildren (apply 0055_edition_inferences.sql)',
+    );
+    return rows.map(mapEditionInference);
   }
 
   async resolveEditionInference(id: string, r: { status: Exclude<InferenceStatus, 'active'>; by: string; reason: string }): Promise<EditionInference | null> {
@@ -4865,21 +5106,24 @@ export class SupabaseLineupStore implements LineupStore {
     const ids = [...new Set(inferenceIds)];
     const out: InferenceVote[] = [];
     for (let i = 0; i < ids.length; i += 100) {
-      const rows = this.check(
-        await this.db.from('inference_votes').select('*').in('inference_id', ids.slice(i, i + 100)).order('created_at', { ascending: true }),
+      const chunk = ids.slice(i, i + 100);
+      const rows = await this.paginate<any>(
+        (from, to) =>
+          this.db.from('inference_votes').select('*').in('inference_id', chunk).order('created_at', { ascending: true }).order('id').range(from, to),
         'listInferenceVotesFor (apply 0057_inference_votes.sql)',
-      ) as any[] | null;
-      out.push(...(rows ?? []).map(mapInferenceVote));
+      );
+      out.push(...rows.map(mapInferenceVote));
     }
     return out;
   }
 
   async listInferenceVotes(inferenceId: string): Promise<InferenceVote[]> {
-    const rows = this.check(
-      await this.db.from('inference_votes').select('*').eq('inference_id', inferenceId).order('created_at', { ascending: true }),
+    const rows = await this.paginate<any>(
+      (from, to) =>
+        this.db.from('inference_votes').select('*').eq('inference_id', inferenceId).order('created_at', { ascending: true }).order('id').range(from, to),
       'listInferenceVotes (apply 0057_inference_votes.sql)',
-    ) as any[] | null;
-    return (rows ?? []).map(mapInferenceVote);
+    );
+    return rows.map(mapInferenceVote);
   }
 
   async addReviewItem(i: { kind: ReviewQueueKind; editionId?: string; eventId?: string; payload: Record<string, unknown> }): Promise<ReviewQueueItem> {
@@ -4899,11 +5143,16 @@ export class SupabaseLineupStore implements LineupStore {
   }
 
   async listReviewItems(q: { status?: string; kind?: ReviewQueueKind } = {}): Promise<ReviewQueueItem[]> {
-    let query = this.db.from('review_queue').select('*');
-    if (q.status) query = query.eq('status', q.status);
-    if (q.kind) query = query.eq('kind', q.kind);
-    const rows = this.check(await query.order('created_at', { ascending: true }), 'listReviewItems (apply 0041_shared_occurrences.sql)') as any[] | null;
-    return (rows ?? []).map((r) => ({
+    const rows = await this.paginate<any>(
+      (from, to) => {
+        let query = this.db.from('review_queue').select('*');
+        if (q.status) query = query.eq('status', q.status);
+        if (q.kind) query = query.eq('kind', q.kind);
+        return query.order('created_at', { ascending: true }).order('id').range(from, to);
+      },
+      'listReviewItems (apply 0041_shared_occurrences.sql)',
+    );
+    return rows.map((r) => ({
       id: r.id, kind: r.kind, editionId: r.edition_id ?? undefined, eventId: r.event_id ?? undefined, payload: r.payload ?? {},
       status: r.status, createdAt: r.created_at, resolvedAt: r.resolved_at ?? undefined, resolvedBy: r.resolved_by ?? undefined,
     }));
