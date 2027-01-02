@@ -99,7 +99,7 @@ jobs:
             SELECT COALESCE(SUM(pg_total_relation_size(relid) - pg_indexes_size(relid)), 0)
             FROM pg_stat_user_tables
             WHERE schemaname = 'public'
-              AND relname NOT IN ('lookup_jobs', 'source_response_cache', 'quota_ledger');
+              AND relname NOT IN ('lookup_jobs', 'performer_claims', 'source_response_cache', 'quota_ledger');
           ")
           est_mb=$(awk -v b="$est_bytes" 'BEGIN { printf "%.2f", b / 1048576 }')
           max_bytes=$(( MAX_DB_MB * 1048576 ))
@@ -124,6 +124,7 @@ jobs:
             --no-owner \
             --no-privileges \
             --exclude-table-data=public.lookup_jobs \
+            --exclude-table-data=public.performer_claims \
             --exclude-table-data=public.source_response_cache \
             --exclude-table-data=public.quota_ledger \
             --file="$DUMP_FILE"
@@ -248,7 +249,7 @@ jobs:
             echo "| Estimated wire egress | ~${{ steps.preflight.outputs.est_mb }} MB (ceiling: ${MAX_DB_MB} MB) |"
             echo "| Compressed archive size | ${{ steps.dump.outputs.dump_mb }} MB |"
             echo "| Restore drill | Passed (\`${{ steps.verify_restore.outputs.row_summary }}\`) |"
-            echo "| Excluded table data | \`lookup_jobs\`, \`source_response_cache\`, \`quota_ledger\` |"
+            echo "| Excluded table data | \`lookup_jobs\`, \`performer_claims\`, \`source_response_cache\`, \`quota_ledger\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Clean up temporary dump
